@@ -15,7 +15,7 @@ The corresponding source for these deployed contracts is the upstream source at 
 
 ## Website (bundled into the built site)
 
-- React and react-dom 19.3.1 — MIT. viem 2.57.16 and its dependencies — MIT.
+- React and react-dom 19.3.1 — MIT. viem 2.58.14 and its dependencies — MIT.
 - TradingView Lightweight Charts™ 5.3.0 — Apache-2.0, with its NOTICE and attribution.
   https://github.com/tradingview/lightweight-charts. The chart keeps the library's attribution link and logo.
   TradingView Lightweight Charts™ — Copyright (с) 2025 TradingView, Inc. https://www.tradingview.com/
@@ -24,6 +24,10 @@ Full texts shipped with the site: `packages/wallet-check/public/DEPENDENCY_LICEN
 `lightweight-charts-LICENSE.txt`.
 
 ## Development and test tools (not distributed with the site)
+
+The local agent connector uses `@modelcontextprotocol/server` 2.6.0 (Apache-2.0) and Zod 4.6.7 (MIT).
+Its protocol tests use `@modelcontextprotocol/client` 2.6.0 (Apache-2.0). These are installed by npm with
+their upstream licences and are not included in the browser bundle.
 
 solc 0.8.28 (npm wrapper MIT; the bundled Solidity compiler is GPL-3.0), Hardhat 3.22.0 and its EDR runtime (MIT), Vite, Vitest,
 TypeScript and tsx. Their transitive dependencies carry their own licences (MIT, ISC, Apache-2.0, BSD, MPL-2.0 and

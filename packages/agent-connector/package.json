@@ -1,0 +1,19 @@
+{
+  "name": "@error402/agent-connector",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local MCP market reads and wallet-reviewed spot-trade intents; no signing",
+  "scripts": {
+    "start": "node --import tsx src/server.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "viem": "2.58.14",
+    "zod": "4.6.7",
+    "@modelcontextprotocol/server": "2.6.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0"
+  }
+}

@@ -5,6 +5,10 @@ import {marketHistory,readHistoryCache,saveHistoryCache,type Trade,type MarketHi
 import {readPool,positionOf,withdrawal,checkWithdrawal,type PoolSnapshot} from './position';
 import {checkDeposit} from './deposit';
 import './approved-glass.css';
+import './agent.css';
+import {AgentPanel} from './AgentPanel';
+import {intentForm,assertFreshAgentBlock,type AgentIntent} from '../../dex/src/agent-intent';
+import {readAgentHandoff} from '../../dex/src/agent-handoff';
 import {getAddress,encodeFunctionData,type Address,type Hex,type Abi,parseAbi} from 'viem';
 import {transactionDeadline,client,guard,send,amount,balance,switchNetwork,formatUnits,erc20,routerAbi,pairAbi,minimumOutput,chainReader,releasesLock,TxError,type Connection,type Provider} from './wallet';
 import {TESTNET_TREASURY,factoryAbi,ZKSYS,TUSD,EXPLORER,route,type Deployment} from '../../dex/src/shared';
@@ -34,8 +38,13 @@ const store=storeLock();
 function storedLocks():{locks:PendingRecord[];ok:boolean}{try{return {locks:readLocks(localStorage,Date.now(),false),ok:true}}catch{return {locks:[],ok:false}}}
 
 export function App(){
+ const [agentHandoff,setAgentHandoff]=useState(()=>readAgentHandoff(typeof window==='undefined'?'':window.location.hash));
  const [mode,setMode]=useState<'light'|'dark'>(()=>remembered('error402-mode')==='dark'?'dark':'light');
- const [page,setPage]=useState<'trade'|'pools'|'agents'>('trade'),[market,setMarket]=useState<1|2>(1),[period,setPeriod]=useState(900);
+ const [page,setPage]=useState<'trade'|'pools'|'agents'>(agentHandoff.open?'agents':'trade'),[market,setMarket]=useState<1|2>(1),[period,setPeriod]=useState(900);
+ useEffect(()=>{
+  const read=()=>{const next=readAgentHandoff(window.location.hash);if(next.open){setAgentHandoff(next);setPage('agents');window.history.replaceState(null,'',window.location.pathname+window.location.search)}};
+  read();window.addEventListener('hashchange',read);return()=>window.removeEventListener('hashchange',read);
+ },[]);
  const [mobilePane,setMobilePane]=useState<'swap'|'chart'>('swap');
  const [clock,setClock]=useState(Date.now()),[chooser,setChooser]=useState(false);
  const [history,setHistory]=useState<MarketHistory>(),[historySaved,setHistorySaved]=useState(false),[historyFailed,setHistoryFailed]=useState(false),[historyLoading,setHistoryLoading]=useState(true);
@@ -62,6 +71,7 @@ export function App(){
  const [quoting,setQuoting]=useState(false),[quoteRetry,setQuoteRetry]=useState(0);
  const [approvalMode,setApprovalMode]=useState<ApprovalMode>('unlimited'),[customLimit,setCustomLimit]=useState(''),[approvalEdited,setApprovalEdited]=useState(false);
  const [step,setStep]=useState('');
+ const [agentDraft,setAgentDraft]=useState(false);
  function clearQuote(){quoteBook.current.reset();setQuotes(quoteBook.current.snapshot());}
  function syncQuote(){setQuotes(quoteBook.current.snapshot());}
  const [balances,setBalances]=useState<string[]>([]),[pool,setPool]=useState<PoolSnapshot>();
@@ -122,7 +132,7 @@ export function App(){
   const start=setTimeout(()=>void update(),400),timer=setInterval(()=>void update(),10000);
   const visible=()=>{if(!document.hidden)void update()};document.addEventListener('visibilitychange',visible);
   return()=>{cancelled=true;book.cancel();clearTimeout(start);clearInterval(timer);document.removeEventListener('visibilitychange',visible)};
- },[from,to,input,connection,busy,!!pending,page,refresh,quoteRetry]);
+ },[from,to,input,connection,busy,!!pending,page,refresh,quoteRetry,agentDraft]);
  useEffect(()=>{
   if(!connection)return;
   const changed=()=>{clearQuote();setConnection(undefined);setBalances([]);setStatus('Wallet changed. Reconnect and review the amounts again.')};
@@ -253,6 +263,7 @@ export function App(){
  async function approval(token:Address,value:bigint,label:string){const allowed=await client.readContract({address:token,abi:erc20,functionName:'allowance',args:[connection!.address,deployment.router!]});if(allowed>=value)return true;await transact('approve',label,token,erc20,'approve',[deployment.router!,value]);setStatus('Exact allowance approved. Review again, then click the action to continue.');return false;}
  async function fetchQuote(){if(!ready)throw new Error('Testnet deployment is not yet confirmed');if(connection)await guard(connection);await checkFees();
   const blockNumber=await client.getBlockNumber({cacheTime:0});
+  if(agentDraft)assertFreshAgentBlock((await client.getBlock({blockNumber})).timestamp);
   const value=amount(input,assets[from].decimals),path=route(assets[from].address??deployment.wrappedSYS!,assets[to].address??deployment.wrappedSYS!,deployment.wrappedSYS!);
   const out=await client.readContract({address:deployment.router!,abi:routerAbi,functionName:'getAmountsOut',blockNumber,args:[value,path]});const output=out.at(-1)!;
   let spot=value;
@@ -260,6 +271,13 @@ export function App(){
   const impact=spot>0n?Number((spot-output)*10000n/spot)/100:0;
   const allowance=connection&&assets[from].address?await client.readContract({address:assets[from].address!,abi:erc20,functionName:'allowance',args:[connection.address,deployment.router!]}):0n;
   return {allowance,quote:{input:value,output,impact,minimum:minimumOutput(output,SLIPPAGE_BPS),path,time:Date.now(),from,to,text:input}};
+ }
+ function reviewAgentIntent(intent:AgentIntent){
+  const form=intentForm(intent,busy||locked.current||locks.length>0||!storageOk);
+  clearQuote();setFrom(form.from);setTo(form.to);setInput(form.amount);
+  setMarket((form.to===0?form.from:form.to) as 1|2);setApprovalMode(form.approvalMode);setApprovalEdited(true);
+  setAgentDraft(true);setPage('trade');setMobilePane('swap');
+  setStatus('Agent draft loaded for review. A new quote is required. Check the amount and minimum received; nothing has been sent.');
  }
  async function swap(){
   if(!connection||!quote)throw new Error('Wait for a price and connect your wallet.');
@@ -270,6 +288,7 @@ export function App(){
   quoteBook.current.cancel();setStep('Checking trade…');
   try{
    await guard(connection);
+   if(agentDraft)assertFreshAgentBlock((await client.getBlock()).timestamp);
    const latest=await fetchQuote();
    if(latest.quote.impact>5)throw new Error('Reduce the amount: price difference exceeds 5% in this thin test pool.');
    const stillGood=quoteBook.current.confirm(floor,latest.quote);setAllowance(latest.allowance);syncQuote();
@@ -379,7 +398,7 @@ export function App(){
     <div className="g-position"><p className="g-kicker">Your position · TSYS / {selected.symbol}</p><h3>{!connection?'Connect to see your position':position?`${fmt(position.lp)} LP tokens`:'Loading your position…'}</h3>{exit&&<p>Withdrawing now returns about {fmt(exit.native)} TSYS + {fmt(exit.token,selected.decimals)} {selected.symbol}. Minimum sent with it: {fmt(exit.minNative)} TSYS + {fmt(exit.minToken,selected.decimals)} {selected.symbol}.</p>}<p>Pool: {pool?`${fmt(pool.native)} TSYS + ${fmt(pool.token,selected.decimals)} ${selected.symbol}`:'Loading…'}</p><p className="g-fine">{freshnessText('Pool figures',poolState,poolAt)}</p><p>Creating a pool gives no extra fee entitlement. Protocol fees mint LP shares to the treasury. Withdrawals return your share of the current reserves, which may differ from your deposit.</p>{external(`${EXPLORER}/address/${pair}`,'View pool contract ↗')}</div></div>
     <aside className="g-pool-detail"><h3>TSYS / {selected.symbol}</h3><p className="g-pool-description">Add both assets at the current ratio.</p><div className="g-field"><label htmlFor="deposit-native">TSYS to deposit</label><div className="g-amountrow"><input id="deposit-native" inputMode="decimal" autoComplete="off" disabled={busy} value={nativeDeposit} onChange={e=>setDeposit(e.target.value)}/></div></div><div className="g-field"><label htmlFor="deposit-token">{selected.symbol} to deposit</label><div className="g-amountrow"><input id="deposit-token" inputMode="decimal" autoComplete="off" disabled={busy} value={tokenDeposit} onChange={e=>setTokenDeposit(e.target.value)}/></div></div><p className="g-fine">Changing TSYS fills the matching token amount. Minimum amounts allow 0.5% variation.{connection&&balances.length>Math.max(0,market)?` Your wallet: ${Number(balances[0]).toLocaleString('en-US',{maximumSignificantDigits:6})} TSYS · ${Number(balances[market]).toLocaleString('en-US',{maximumSignificantDigits:6})} ${selected.symbol}.`:''}</p><button className="g-action" disabled={busy||!connection||!pool||!!pending||!storageOk} onClick={()=>void run(addLiquidity)}>Approve token / add liquidity</button><button className="g-secondary" disabled={busy||!connection||!position?.lp||!!pending||!storageOk} onClick={()=>void run(removeLiquidity)}>Approve LP / remove my position</button><p className="g-fine">If approval is requested, confirm it first, then click again to deposit or withdraw. Removal returns your entire position; the minimum shown is sent with it.</p></aside>
    </div></section>}
-  {page==='agents'&&<section className="g-section g-agent-section"><div className="g-agent-heading"><p className="g-kicker">Built for what comes next</p><h2>A home for your agents.</h2><p>Choose how you want to connect. Agent access is on the way.</p></div><div className="g-agent-options">{[['Claude Code','✳','Your coding companion.'],['Codex','>_','From intent to execution.'],['Personal agent','{ }','Your agent, your workflow.']].map(([name,mark,desc])=><div className="g-agent-option" key={name}><div className="g-agent-bubble" aria-hidden="true"><span className={`g-agent-glyph${name==='Codex'?' g-agent-terminal':name==='Personal agent'?' g-agent-personal':''}`}>{mark}</span></div><h3>{name}</h3><p>{desc}</p><span className="g-coming">Coming soon</span></div>)}</div><div className="g-agent-foot"><span className="g-agent-dot"/>No agent connections or trading permissions are enabled.</div></section>}
+  {page==='agents'&&<AgentPanel key={agentHandoff.text+agentHandoff.error} initialText={agentHandoff.text} initialError={agentHandoff.error} blocked={busy||locks.length>0||!storageOk} onReview={reviewAgentIntent}/> }
   <section className="g-transaction" aria-label="Transaction status" aria-live="polite"><strong>Transaction status{pending&&!busy?` · ${stageLabels[explain(pending,resolution).stage]}`:stage!=='idle'?` · ${stageLabels[stage]}`:''}</strong>
    {pending&&!busy?<><p>{explain(pending,resolution).text}</p><p>Trading stays locked meanwhile so nothing is sent twice. Nothing is re-sent automatically.</p>{pending.hash&&external(`${EXPLORER}/tx/${pending.hash}`,'View this transaction ↗')}<button className="g-connect" onClick={()=>void run(()=>recoverLocks(true))}>Check status now</button>{resolution&&!isFinal(resolution)&&resolution.dismissible&&<button className="g-secondary" onClick={()=>dismiss(pending)}>{dismissLabel(pending)}</button>}</>:<><p>{status}</p>{tx&&external(`${EXPLORER}/tx/${tx}`,'View transaction ↗')}{busy&&(stage==='awaiting-wallet'||stage==='submitted')&&<button className="g-secondary" onClick={()=>stopWaiting.current?.()}>Wallet closed or showing an error? Stop waiting</button>}</>}
    {stalled&&<p role="status">{stalled}</p>}

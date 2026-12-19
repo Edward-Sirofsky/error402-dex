@@ -42,6 +42,12 @@ npm run build
   connecting Pali or MetaMask is optional).
 - `npm run demo` runs a scripted swap on the local in-memory EVM.
 
+## Connect Claude Code or Codex
+
+The Agents page supports saved local MCP connections for desktop and terminal clients. Agents read markets and prepare unsigned testnet trade drafts; a review link opens the draft in error402 for a fresh quote and wallet confirmation. No signing key is needed by the connector.
+
+After installing dependencies, run `node scripts/agent-config.mjs commands` for registration commands tailored to your computer. See [the agent integration guide](docs/AGENT_INTEGRATION.md) and the website's **Agents → Set up connection** instructions. Client settings persist across sessions; the client, PC and testnet still need to be available.
+
 ## Live testnet deployment
 
 | Contract | Address |
