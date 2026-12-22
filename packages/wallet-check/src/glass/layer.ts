@@ -9,13 +9,13 @@ export type Pane = { kind: Kind; x: number; y: number; w: number; h: number; rad
 // see: how clearly the light shows (0 frosted, 1 clear). dim: how much of it comes through. bend: refraction in pixels.
 // edge: width of the rounded edge. rim: brightness of the edge line. glow: heat at rest. cap: brightest it may get behind text.
 const LOOK: Record<Kind, { see: number; dim: number; bend: number; edge: number; rim: number; glow: number; cap: number; fill: number; white: number; shade: number }> = {
-  panel: { see: 0, dim: 1.15, bend: 58, edge: 30, rim: 1, glow: 0, cap: 0.05, fill: 0.8, white: 0.46, shade: 0.5 },
-  bar: { see: 0.12, dim: 1, bend: 26, edge: 20, rim: 1.15, glow: 0, cap: 0.06, fill: 1.5, white: 0.52, shade: 0.35 },
-  well: { see: 0, dim: 0.62, bend: 14, edge: 12, rim: 0.5, glow: 0, cap: 0.034, fill: 0.2, white: 0.34, shade: 0 },
-  button: { see: 0.1, dim: 1, bend: 16, edge: 14, rim: 1.25, glow: 0.12, cap: 0.06, fill: 2, white: 0.66, shade: 0.25 },
+  panel: { see: 0, dim: 1.15, bend: 58, edge: 30, rim: 1, glow: 0, cap: 0.05, fill: 0.8, white: 0.56, shade: 0.5 },
+  bar: { see: 0.12, dim: 1, bend: 26, edge: 20, rim: 1.15, glow: 0, cap: 0.06, fill: 1.5, white: 0.6, shade: 0.35 },
+  well: { see: 0, dim: 0.62, bend: 14, edge: 12, rim: 0.5, glow: 0, cap: 0.034, fill: 0.2, white: 0.4, shade: 0 },
+  button: { see: 0.1, dim: 1, bend: 16, edge: 14, rim: 1.25, glow: 0.12, cap: 0.06, fill: 2, white: 0.72, shade: 0.25 },
   primary: { see: 0, dim: 0.5, bend: 14, edge: 14, rim: 1.7, glow: 0.62, cap: 0.05, fill: 0, white: 0, shade: 0.5 },
-  tile: { see: 0, dim: 0.5, bend: 10, edge: 12, rim: 0.55, glow: 0.05, cap: 0.045, fill: 1.1, white: 0.4, shade: 0 },
-  lit: { see: 0, dim: 0.7, bend: 14, edge: 14, rim: 1.4, glow: 0.4, cap: 0.06, fill: 2.4, white: 0.8, shade: 0.2 },
+  tile: { see: 0, dim: 0.5, bend: 10, edge: 12, rim: 0.55, glow: 0.05, cap: 0.045, fill: 1.1, white: 0.5, shade: 0 },
+  lit: { see: 0, dim: 0.7, bend: 14, edge: 14, rim: 1.4, glow: 0.4, cap: 0.06, fill: 2.4, white: 0.85, shade: 0.2 },
 };
 
 const vertex = `#version 300 es
@@ -26,7 +26,7 @@ precision highp float; precision highp sampler2D; out vec4 colour;
 const lightPass = `${head}uniform vec2 uView, uOrigin; uniform float uScale, uTime, uDark, uHeat; uniform vec4 uPose; uniform vec3 uPage;
 ${LIGHT_GLSL}
 void main(){
-  colour=vec4(lit(labToLinear(uPage),silk(gl_FragCoord.xy/uScale+uOrigin,uView,uPose,uHeat,uTime),uDark),1.);
+  vec2 p=gl_FragCoord.xy/uScale+uOrigin, s=silk(p,uView,uPose,uHeat,uTime); s.x*=quiet(p.x,uView,uDark); colour=vec4(lit(labToLinear(uPage),s,uDark),1.);
 }`;
 // Shrinks to a quarter first; blurring the small picture is cheap and leaves no steps.
 const shrinkPass = `${head}uniform sampler2D uFrom; uniform vec2 uStep; uniform float uGamma;
@@ -37,9 +37,9 @@ void main(){ vec2 t=gl_FragCoord.xy/vec2(textureSize(uFrom,0)); vec3 sum=texture
   sum+=(texture(uFrom,t+uStep*1.4117647).rgb+texture(uFrom,t-uStep*1.4117647).rgb)*.2969069; sum+=(texture(uFrom,t+uStep*3.2941176).rgb+texture(uFrom,t-uStep*3.2941176).rgb)*.0944704; sum+=(texture(uFrom,t+uStep*5.1764706).rgb+texture(uFrom,t-uStep*5.1764706).rgb)*.0103814; colour=vec4(sum,1.); }`;
 const backPass = `${head}uniform sampler2D uSharp, uSoft; uniform vec2 uSize; uniform float uTime, uDark;
 ${LIGHT_GLSL}
-void main(){ vec2 t=gl_FragCoord.xy/uSize; vec3 c=texture(uSharp,t).rgb; c+=textureLod(uSoft,t,1.5).rgb*.3*uDark; colour=vec4(toScreen(c)+(hash(gl_FragCoord.xy+fract(uTime)*61.)+hash(gl_FragCoord.yx+37.)-1.)/255.*1.4,1.); }`;
+void main(){ vec2 t=gl_FragCoord.xy/uSize; vec3 c=texture(uSharp,t).rgb; vec3 haze=textureLod(uSoft,t,1.5).rgb; c+=haze*.3*uDark; c=mix(c,min(c,haze*1.02),.34*(1.-uDark)); colour=vec4(toScreen(c)+(hash(gl_FragCoord.xy+fract(uTime)*61.)+hash(gl_FragCoord.yx+37.)-1.)/255.*1.4,1.); }`;
 const glassPass = `${head}uniform sampler2D uSharp, uSoft; uniform vec2 uSize, uCursor; uniform float uDpr, uTime, uDark, uGamma;
-uniform vec4 uRect, uShape, uA, uB; uniform vec3 uTone, uC; // tone.x<0: use the heat scale
+uniform vec4 uRect, uShape, uA, uB; uniform vec3 uTone, uC; // tone.x<0: use the heat scale. uC.z: 1 a filled button, -1 a sunken field
 ${LIGHT_GLSL}
 float box(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
 vec2 facing(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r, s=vec2(p.x<0.?-1.:1.,p.y<0.?-1.:1.); if(q.x>0.&&q.y>0.) return s*normalize(q); return q.x>q.y?vec2(s.x,0.):vec2(0.,s.y); }
@@ -47,15 +47,26 @@ vec3 clearAt(vec2 p){ vec3 c=texture(uSharp,p*uDpr/uSize).rgb; return uGamma>.5?
 vec3 softAt(vec2 p,float l){ return textureLod(uSoft,p*uDpr/uSize,l).rgb; }
 vec3 burn(float t){ return uTone.x<0.?labToLinear(heatLab(min(t,1.)))*smoothstep(0.,.3,t):uTone*t*1.15; }
 float lum(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); }
+vec3 vivid(vec3 c,float k){ return max(mix(vec3(lum(c)),c,k),0.); }
+// The same heat as ink on white: pale at first, then a full, clear colour.
+vec3 ink(float t){ return uTone.x<0.?mix(toLinear(vec3(.24,.66,1.)),toLinear(vec3(.0,.42,.90)),smoothstep(.1,.8,t)):vivid(uTone,1.25); }
 void main(){
-  vec2 at=gl_FragCoord.xy/uDpr, p=at-uRect.xy, b=uRect.zw; float small=min(b.x,b.y), r=min(uShape.x,small), hover=uShape.y, press=uShape.z, primary=uC.z;
+  vec2 at=gl_FragCoord.xy/uDpr, p=at-uRect.xy, b=uRect.zw; float small=min(b.x,b.y), r=min(uShape.x,small), hover=uShape.y, press=uShape.z, primary=max(uC.z,0.), sunk=max(-uC.z,0.);
   float d=box(p,b,r), px=1./uDpr, inside=clamp(.5-d*uDpr,0.,1.);
   float heat=uB.y+hover*(primary>.5?.42:.5)+press*.35;
   if(inside<=0.){
     // Around the pane: a soft shadow, and on hover the heat it throws on its surroundings.
     float fall=box(p+vec2(0.,uC.y*10.),b,r); float under=exp(-pow((p.x-uCursor.x*hover)/(min(b.x,64.)+26.),2.))*(p.y<0.?1.:.3);
     vec3 halo=toScreen(burn(.36*hover+primary*.12))*exp(-max(d,0.)/15.)*(hover*.42+primary*.1)*(.12+.88*under)*uDark;
-    float a=exp(-max(fall,0.)/(uDark>.5?20.:15.))*uC.y*mix(.26,.6,uDark); vec3 shadow=mix(vec3(.10,.22,.40),vec3(0.),uDark);
+    float a=exp(-max(fall,0.)/20.)*uC.y*.6;
+    if(uDark<.5){
+      // On white: a tight contact line, a wide and very soft blue shade that falls downwards, and the light the glass lets through.
+      float drop=box(p+vec2(0.,10.+uC.y*14.),b-vec2(6.),r), close=box(p+vec2(0.,1.5),b,r); vec3 through=textureLod(uSoft,(at+vec2(0.,26.))*uDpr/uSize,2.).rgb;
+      float wide=exp(-max(drop,0.)/17.)*step(.01,uC.y)*(.085+.13*uC.y+primary*.12), tight=exp(-max(close,0.)/2.2)*step(.01,uC.y)*(.05+.10*uC.y); a=min(1.,wide+tight);
+      vec3 shade=toScreen(mix(vec3(.008,.12,.32),vivid(through,2.2)*vec3(.35,.5,.8),.45)); float warm=exp(-max(d,0.)/13.)*(hover*.5+primary*.16)*(.1+.9*under)*(1.-a);
+      colour=vec4(shade*a+toScreen(ink(.3+.4*hover))*warm,a+warm)*uShape.w; return;
+    }
+    vec3 shadow=vec3(0.);
     colour=vec4(shadow*a+halo,a)*uShape.w; return;
   }
   float edge=min(uA.w,small*.96), e=clamp(1.+d/edge,0.,1.); vec2 n=facing(p,b,max(r,edge));
@@ -66,24 +77,31 @@ void main(){
   // Dark glass keeps what is behind it under a ceiling, so text on it is always readable.
   float ceiling=uB.z*(1.+2.6*pow(e,7.)); vec3 thru=back*uA.y; float l=lum(thru); thru*=ceiling*(1.-exp(-l/ceiling))/max(l,1e-4);
   vec3 night=thru+vec3(.0052,.0058,.0078)*uB.w*(.7+.6*up)+beside*exp(d/5.)*.2*uB.x;
-  vec3 day=mix(back,vec3(1.),uC.x)+beside*exp(d/9.)*.05;
+  // White glass is clearer towards its edge, where it gathers the colours around it, and a little cooler where it is thickest.
+  vec3 day=mix(azure(back),vec3(1.),uC.x*(1.-.62*e*e*e*step(.05,uA.z)*(1.-sunk)))*mix(vec3(.955,.98,1.),vec3(1.),smoothstep(0.,.8,up));
+  day=mix(day,min(day,vivid(beside,1.25)),e*e*.5*(1.-sunk)*clamp(uB.x*1.4-.4,.2,1.)); day*=1.-sunk*(vec3(.085,.045,.012)+vec3(.14,.085,.035)*exp(-(b.y-p.y)/5.));
   vec3 c=mix(day,night,uDark);
-  if(primary>.5) c=mix(toLinear(vec3(.055,.20,.41)),toLinear(vec3(.12,.375,.68)),.15+.5*(1.-up))*(1.-.18*press)+thru*.5;
+  if(primary>.5) c=mix(mix(toLinear(vec3(.02,.33,.74)),toLinear(vec3(.05,.44,.87)),up),mix(toLinear(vec3(.055,.20,.41)),toLinear(vec3(.12,.375,.68)),.15+.5*(1.-up)),uDark)*(1.-.18*press)+thru*.5*uDark;
   // Heat from below, centred on the pointer, with a fainter answer in the opposite top corner.
   float cx=mix(0.,uCursor.x,hover), span=mix(b.x*.62+8.,min(b.x*.9,70.)+14.,hover*.8);
   float side=exp(-pow((p.x-cx)/span,2.)), rise=exp(-low/(small*.3+3.+hover*3.)), t=heat*(.16+.84*side)*rise;
-  float glowing=mix(.75,1.,uDark); c+=burn(t)*glowing*(.35+t*1.15)*(primary>.5||uDark>.5||uTone.x>=0.?1.:.0);
-  if(uDark<.5&&primary<.5) c=mix(c,uTone.x>=0.?uTone:toLinear(vec3(.42,.68,.95)),clamp(t*.62,0.,.6));
-  c+=burn(heat*.42*exp(-pow((p.x+cx+b.x*.35)/(b.x*.5),2.))*exp(-(b.y-p.y)/(small*.22+2.)))*.4*uDark;
+  float glowing=mix(.75,1.,uDark); c+=(uDark>.5?burn(t):mix(vec3(.06,.42,1.),vec3(.75,.95,1.),smoothstep(.25,.7,t))*smoothstep(0.,.5,t))*glowing*(.35+t*1.15)*max(primary,step(.5,uDark));
+  if(uDark<.5&&primary<.5){ float warm=clamp(t*2.5,0.,1.); c=toLinear(mix(toScreen(c),toScreen(ink(heat)),warm*(uTone.x<0.?.82:.95))); }
+  if(uDark>.5) c+=burn(heat*.42*exp(-pow((p.x+cx+b.x*.35)/(b.x*.5),2.))*exp(-(b.y-p.y)/(small*.22+2.)))*.4*uDark;
   // The dotted spotlight under the pointer.
   float s=hover*exp(-dot(p-uCursor,p-uCursor)/(small*small*2.6+260.)); vec2 cell=fract(at/4.)-.5; float dotted=smoothstep(.09,-.09,length(cell)-.5*sqrt(s)*.86);
-  c+=(uDark>.5||primary>.5?burn(.2+.26*s)*.3:-vec3(.10,.05,.0))*dotted*s*(1.-.35*primary);
+  if(uDark>.5||primary>.5) c+=burn(.2+.26*s)*.3*dotted*s*(1.-.35*primary); else c=mix(c,ink(.5),dotted*s*.42);
   // The rim: a hairline that is faint by itself and bright wherever the light runs past behind it.
   float line=clamp(1.-abs(d+.75)/.95,0.,1.), top=max(n.y,0.), corner=pow(max(dot(n,normalize(vec2(-.55,.84))),0.),5.);
   vec3 lineNight=vec3(.026,.030,.040)*(.5+1.5*top)+beside*2.1+corner*.13+burn(clamp(heat*(.25+.95*side)*exp(-low/(small*.5+4.)),0.,1.))*1.1;
-  vec3 lineDay=vec3(1.)*(.30+.5*top)+corner*.2;
-  c=mix(c,mix(c*.0+lineDay,c+lineNight,max(uDark,primary)),line*clamp(uB.x,0.,1.)*mix(.8,1.,uDark)); c+=lineNight*line*max(uB.x-1.,0.)*max(uDark,primary);
-  if(uDark<.5&&primary<.5) c=mix(c,vec3(.12,.28,.50),clamp(1.-abs(d+.2)/.7,0.,1.)*.22*min(uB.x+.3,1.));
+  if(uDark>.5){ c=mix(c,c+lineNight,line*clamp(uB.x,0.,1.)); c+=lineNight*line*max(uB.x-1.,0.); }
+  else {
+    // On white: a fine cool outline, a bright bevel just inside it, brightest at the top, and full colour where the button is hot.
+    float bevel=clamp(1.-abs(d+1.9)/1.1,0.,1.), hot=clamp(heat*(.2+.95*side)*exp(-low/(small*.4+3.))*2.6,0.,1.);
+    c=mix(c,mix(vec3(1.),vec3(.26,.62,1.),primary),bevel*(.35+.6*top+.25*corner)*(1.-sunk)*(1.-primary*.5)); c=mix(c,vec3(1.),bevel*max(-n.y,0.)*sunk*.9);
+    vec3 fine=mix(vec3(.11,.33,.60),vivid(beside,2.4)*.62,.45); c=mix(c,mix(fine,ink(heat),hot),clamp(1.-abs(d+.35)/.85,0.,1.)*mix(mix(.26,.12,top)*min(uB.x+.35,1.1)+sunk*.05,.95,hot)*(1.-primary*.6));
+    c+=primary*line*(vec3(.12,.45,.8)*(.10+.5*top)+vec3(.35,.8,1.)*hot*.7);
+  }
   float a=inside*uShape.w; colour=vec4((toScreen(c)+(hash(gl_FragCoord.xy+fract(uTime)*61.)+hash(gl_FragCoord.yx+37.)-1.)/255.*1.2)*a,a);
 }`;
 
@@ -176,7 +194,7 @@ export class GlassLayer {
       if (x1 <= x0 || y1 <= y0 || g.alpha <= 0.003) continue;
       const sx = Math.floor(x0 * dpr), sy = Math.floor((H - y1) * dpr); gl.scissor(sx, sy, Math.ceil(x1 * dpr) - sx, Math.ceil((H - y0) * dpr) - sy);
       gl.uniform4f(p.at('uRect'), g.x + g.w / 2, H - g.y - g.h / 2, g.w / 2, g.h / 2); gl.uniform4f(p.at('uShape'), g.radius, g.hover, g.press, g.alpha); gl.uniform2f(p.at('uCursor'), g.cx - g.w / 2, g.h / 2 - g.cy);
-      gl.uniform4f(p.at('uA'), k.see, k.dim, k.bend, k.edge); gl.uniform4f(p.at('uB'), k.rim, k.glow, k.cap, k.fill); gl.uniform3f(p.at('uC'), k.white, k.shade, g.kind === 'primary' ? 1 : 0); gl.uniform3f(p.at('uTone'), ...(g.tone ?? [-1, 0, 0] as const)); this.draw();
+      gl.uniform4f(p.at('uA'), k.see, k.dim, k.bend, k.edge); gl.uniform4f(p.at('uB'), k.rim, k.glow, k.cap, k.fill); gl.uniform3f(p.at('uC'), k.white, k.shade, g.kind === 'primary' ? 1 : g.kind === 'well' ? -1 : 0); gl.uniform3f(p.at('uTone'), ...(g.tone ?? [-1, 0, 0] as const)); this.draw();
     }
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
   }

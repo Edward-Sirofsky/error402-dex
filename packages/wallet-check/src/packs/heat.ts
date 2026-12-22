@@ -19,8 +19,9 @@ export function fromLab([L, a, b]: Vec3): Vec3 {
 
 /** Nine evenly spaced colours, cold to hot. The first is close to the page, so the glow has no visible border. */
 export const DARK = ['#070a12', '#0d2850', '#1c5aa6', '#4c95e4', '#b4d6f6', '#fdf0dc', '#ffd896', '#ffbf58', '#ffa92b'].map(toLab);
-export const LIGHT = ['#e2ecf7', '#c4dcf5', '#96c2f2', '#a6cdf5', '#dceaf9', '#fff5e4', '#ffe6bb', '#ffd68f', '#ffc764'].map(toLab);
-export const PAGE = { dark: '#070709', light: '#e7eff7' };
+// On white the light works like dyed silk: it takes colour away instead of adding brightness, so the middle is a full blue.
+export const LIGHT = ['#d9ecfe', '#9ccdfd', '#3795f5', '#0056d8', '#3d9af8', '#fff0cf', '#ffd071', '#ffae26', '#ff9200'].map(toLab);
+export const PAGE = { dark: '#070709', light: '#f6fafe' };
 
 export function heatColour(heat: number, ramp: Vec3[] = DARK): string {
   const last = ramp.length - 1, x = Math.min(1, Math.max(0, heat)) * last, i = Math.min(last - 1, Math.floor(x)), f = x - i;

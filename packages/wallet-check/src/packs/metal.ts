@@ -1,7 +1,12 @@
 // The pack surface: heat-tinted metal cut with fine ridges, polished lettering, and one light that slides across it.
 // The room is described by a small function instead of an image, so the light can be moved exactly where it is wanted.
 // Ridges too fine for the screen are averaged instead of drawn, which keeps distant packs calm instead of shimmering.
+import { SHORT } from '../mark';
+import { ART_H, ART_W, STAMP } from './art';
 import { RAMP_GLSL } from './heat';
+
+const n = (v: number) => v.toFixed(3), atX = (x: number) => STAMP.left + (x - SHORT.left) * STAMP.scale, atY = (y: number) => STAMP.base + (y - SHORT.base) * STAMP.scale;
+const [cutX, cutY, endX, endY] = SHORT.zero.cut;
 
 export const CUTS = ['Pokémon', 'One Piece', 'Sports', 'Watches', 'Dragon Ball', 'Lorcana', 'Riftbound'];
 
@@ -82,11 +87,14 @@ void main(){
 
   // Polished lettering: silver, smooth, with a bevel that catches the light first.
   vec3 LN=normalize(N-(T*bevel.x+B*bevel.y)*2.6);
-  vec3 silver=vec3(.86,.92,1.)*(room(reflect(-V,LN))*.62+.17+uAmbient*.35);
+  vec3 silver=vec3(.86,.92,1.)*(room(reflect(-V,LN))*.6+.3+uAmbient*.35);
+  // The zero of 402 keeps the two colours of the logo: a cold half above its cut and a hot half below it.
+  vec2 at=vec2(uv.x*${n(ART_W)},(1.-uv.y)*${n(ART_H)});
+  if(at.x>${n(atX(SHORT.zero.left))}&&at.x<${n(atX(SHORT.zero.right))}&&at.y>${n(atY(SHORT.top) - 14)}) silver*=at.y<${n(atY(cutY))}+(at.x-${n(atX(cutX))})*(${n((endY - cutY) / (endX - cutX))})?vec3(.24,.56,1.25):vec3(1.45,.72,.16);
   float edge=clamp(length(bevel)*1.7,0.,1.);
   // The metal is burnished dark around the lettering, so silver stays readable on the pale, hot packs too.
   float plate=smoothstep(.05,.95,art.b);
-  colour=mix(colour*(1.-.74*plate)*(1.-.7*smoothstep(.02,.5,art.g)*(1.-letter)),silver,letter);
+  colour=mix(colour*(1.-mix(.74,.9,uHeat)*plate)*(1.-mix(.7,.86,uHeat)*smoothstep(.02,.5,art.g)*(1.-letter)),silver,letter);
   colour+=vec3(.8,.9,1.)*room(reflect(-V,LN)).g*edge*.22;
   float rim=pow(1.-max(dot(N,V),0.),3.2); colour+=vec3(.55,.75,1.)*rim*.38;
   if(!gl_FrontFacing) colour=vec3(.35,.4,.46)*lit*.5+ramp(uInner)*uInner*.7;

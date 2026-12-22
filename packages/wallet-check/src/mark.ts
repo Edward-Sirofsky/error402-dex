@@ -12,3 +12,10 @@ export const WORDMARK = {
   cold: 'M162.2 5.87 157.09 9.85V9.34Q157.09 7.92 156.22 7.21Q155.35 6.5 153.37 6.5Q151.33 6.5 150.47 7.2Q149.61 7.9 149.61 9.34V15.7L144.52 19.67Q143.74 18.3 143.74 16.33V9.21Q143.74 5.77 146.12 4.17Q148.5 2.57 153.37 2.57Q158.23 2.57 160.61 4.17Q161.62 4.86 162.2 5.87Z',
   hot: 'M156.29 20.69Q151.4 20.69 149.03 19.09Q148.02 18.4 147.44 17.39L152.53 13.42V13.9Q152.53 15.34 153.39 16.05Q154.26 16.76 156.29 16.76Q158.25 16.76 159.13 16.05Q160.01 15.33 160.01 13.9V7.57L165.11 3.59Q165.9 4.96 165.9 6.93V14.05Q165.9 17.48 163.53 19.09Q161.16 20.69 156.29 20.69Z',
 } as const;
+/** "402" by itself, for the packs: the last two letters of the wordmark around the same cut zero, in wordmark units. */
+export const SHORT = {
+  left: 121.91, right: 187.99, top: 1.43, base: 21.6,
+  letters: WORDMARK.letters.split(/(?=M)/).filter(part => parseFloat(part.slice(1)) > 125).join(''),
+  /** The zero, and the diagonal it is cut along: everything above that line is the cold half. */
+  zero: { left: 143.2, right: 166.4, cut: [144.52, 19.67, 162.2, 5.87] },
+} as const;

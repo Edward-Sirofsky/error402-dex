@@ -6,7 +6,7 @@ import { GLOW_GLSL } from '../glow-shader';
 import { GlassField, setGlass, wantsSolid } from '../glass/field';
 import { GlassLayer } from '../glass/layer';
 import { LIGHT_GLSL, POSES } from '../glass/light';
-import { loadDisplayFont, packArt, titleArt } from './art';
+import { loadDisplayFont, packArt } from './art';
 import { DARK, LIGHT, PAGE, priceHeat, RAMP_GLSL, TIER_HEAT, toLab, type Vec3 } from './heat';
 import { HeatField, CATCH_AT, GRID_H, GRID_W } from './heat-field';
 import { CUTS, metalFragment, metalVertex } from './metal';
@@ -15,12 +15,12 @@ import type { PackSound } from './sound';
 export type Phase = 'browse' | 'clearing' | 'sealed' | 'melting' | 'climbing' | 'facedown' | 'turning' | 'shown' | 'selling' | 'tally';
 export type Rect = { left: number; top: number; width: number; height: number };
 type Body = {
-  group: THREE.Group; front: THREE.Mesh; skins: THREE.ShaderMaterial[]; art: THREE.CanvasTexture; gone: number;
+  group: THREE.Group; front: THREE.Mesh; shade: THREE.Mesh; skins: THREE.ShaderMaterial[]; art: THREE.CanvasTexture; gone: number;
   p: THREE.Vector3; v: THREE.Vector3; home: THREE.Vector3; rot: THREE.Vector3; spin: THREE.Vector3; lean: number;
   scale: number; toScale: number; loose: number; seed: number; radius: number;
 };
 type Slab = { group: THREE.Group; front: THREE.ShaderMaterial; back: THREE.ShaderMaterial; edge: THREE.MeshBasicMaterial; textures: THREE.Texture[]; height: number };
-type Drag = { body: Body | null; id: number; x: number; y: number; at: number; sx: number; sy: number; st: number; moved: boolean; off: THREE.Vector3; u: number; v: number; torch: boolean };
+type Drag = { body: Body | null; id: number; x: number; y: number; at: number; sx: number; sy: number; st: number; moved: boolean; off: THREE.Vector3; u: number; v: number; torch: boolean; twice: boolean };
 
 const FOV = 30, VIEW = 10, DEPTH = VIEW / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 const PACK_W = 2, PACK_H = 3;
@@ -47,23 +47,15 @@ function pillow(): THREE.BufferGeometry {
 
 const backdropFragment = `
 precision highp float;
-uniform vec2 uView; uniform float uDpr, uTime, uHeat, uRise, uGlow, uTitleMix, uTitleShow, uSweep, uClock, uDark, uShow;
-uniform vec4 uStage, uTitle, uPose; uniform vec3 uPage, uInk; uniform sampler2D uTitleA, uTitleB;
+uniform vec2 uView; uniform float uDpr, uTime, uHeat, uRise, uGlow, uClock, uDark, uShow;
+uniform vec4 uStage, uPose; uniform vec3 uPage;
 ${LIGHT_GLSL}${GLOW_GLSL}
-float word(sampler2D map, vec2 q){ vec2 t=(q-(uTitle.xy-uTitle.zw*.5))/uTitle.zw; if(t.x<0.||t.x>1.||t.y<0.||t.y>1.) return 0.; return texture2D(map,t).a; }
 void main(){
   vec2 p=gl_FragCoord.xy/uDpr;
   vec4 light=glow(p,vec4(uStage.xy,uStage.z*.5,uStage.w*uRise),uHeat,uTime);
   vec3 page=labToRgb(mix(uPage,light.rgb,light.a*uGlow));
   // While browsing it is the same silk as on every other page, warmer for dearer packs. An opening turns it into the glow.
-  if(uShow<1.) page=mix(toScreen(lit(labToLinear(uPage),silk(p,uView,uPose,clamp(uHeat*1.6-.3,.35,1.),uClock),uDark)),page,uShow);
-  // The name behind the packs. Towards the light it wavers a little, like air above something hot, and fades into it.
-  float k=smoothstep(uTitle.y+uTitle.w*.3,uTitle.y-uTitle.w*.42,p.y);
-  vec2 q=p+vec2(sin(p.y*.07+uTime*1.3)*2.4+sin(p.y*.17-uTime*1.9)*1.2,0.)*k*k;
-  float turn=smoothstep(0.,.3,uTitleMix*1.3-clamp((p.x-uTitle.x)/uTitle.z+.5,0.,1.));
-  float w=mix(word(uTitleA,q),word(uTitleB,q),turn)*uTitleShow;
-  float shine=exp(-pow(((p.x-uTitle.x)/uTitle.z-uSweep*.62+(p.y-uTitle.y)/uTitle.z*.5)/.1,2.));
-  page=mix(page,uInk,w*(.8+.2*shine)*(1.-k*.55));
+  if(uShow<1.){ vec2 s=silk(p,uView,uPose,clamp(uHeat*1.6-.3,.35,1.),uClock); s.x*=quiet(p.x,uView,uDark); page=mix(toScreen(lit(labToLinear(uPage),s,uDark)),page,uShow); }
   gl_FragColor=vec4(dither(page,gl_FragCoord.xy,uTime),1.);
 }`;
 
@@ -90,6 +82,8 @@ const emberVertex = `attribute float aSize; attribute float aLife; varying float
 const emberFragment = `precision highp float; varying float vLife; uniform float uTop; ${RAMP_GLSL} void main(){ float d=length(gl_PointCoord-.5)*2.; if(d>1.||vLife<=0.) discard; float core=smoothstep(.42,.0,d), halo=pow(1.-d,2.5)*.5; float age=1.-vLife; vec3 c=ramp(uTop*(1.-age*age*age*.82)); gl_FragColor=vec4(mix(c,vec3(1.),core*.55*vLife),(core+halo)*smoothstep(0.,.25,vLife)); }`;
 const haloFragment = `precision highp float; varying vec2 vUv; uniform float uHeat, uPower; ${RAMP_GLSL} void main(){ float d=length((vUv-.5)*2.); float g=pow(max(0.,1.-d),2.2); gl_FragColor=vec4(ramp(uHeat)*g*uPower+(hash(gl_FragCoord.xy)-.5)/255.,1.); }`;
 
+// The soft shade a pack throws on a white page. Dark pages have no use for it.
+const shadeFragment = `precision highp float; varying vec2 vUv; uniform float uPower; void main(){ vec2 q=abs((vUv-.5)*vec2(4.,5.))-vec2(.62,1.12); float d=length(max(q,0.))+min(max(q.x,q.y),0.); gl_FragColor=vec4(.02,.17,.40,uPower*pow(clamp(1.-d/.86,0.,1.),2.2)); }`;
 const EMBERS = 900;
 const PAGES = { dark: toLab(PAGE.dark), light: toLab(PAGE.light) };
 
@@ -100,7 +94,8 @@ export class PackScene {
   private backScene = new THREE.Scene();
   private backCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private backdrop: THREE.ShaderMaterial;
-  private shape = pillow();
+  private shape = pillow(); private flat = new THREE.PlaneGeometry(4, 5);
+  private shadeSkin = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: shadeFragment, uniforms: { uPower: { value: 0 } } });
   private bodies: Body[] = [];
   /** Packs that made way for another price and are on their way out. */
   private leaving: Body[] = [];
@@ -122,9 +117,8 @@ export class PackScene {
   private stage: Rect = { left: 0, top: 0, width: 1, height: 1 };
   private frame = 0; private last = 0; private time = 0; private slow = 0; private disposed = false;
   private look = { x: 0, y: 0, tx: 0, ty: 0 };
-  private mood = { dark: 1, toDark: 1, heat: 0.8, rise: 0.4, glow: 1, immersive: 0, show: 1, titleMix: 1, shake: 0 };
-  private title = ''; private titleSize = '';
-  private drag: Drag | null = null;
+  private mood = { dark: 1, toDark: 1, heat: 0.8, rise: 0.4, glow: 1, immersive: 0, shake: 0 };
+  private drag: Drag | null = null; private tapped: { x: number; y: number; at: number } | null = null;
   private tweens = new Set<{ t: number; d: number; f: (k: number) => void; e: (t: number) => number; done: () => void }>();
   private fast = false; private run = 0; private released: (() => void) | null = null; private auto = 0;
   /** Free space for the finished card, in page pixels. The page measures it once the details are on screen. */
@@ -134,16 +128,15 @@ export class PackScene {
   /** Glass panes in front of the packs, drawn here so they bend what floats behind them. Only while the page itself does not scroll. */
   private glass: GlassLayer | null = null; private panes: GlassField | null = null; private drawn = false; private still = matchMedia('(min-width:1051px) and (min-height:650px)');
 
-  constructor(private canvas: HTMLCanvasElement, private on: { phase: (phase: Phase) => void; tier: (index: number) => void; melted: (share: number) => void }, private sound: PackSound, private calm: boolean) {
+  constructor(private canvas: HTMLCanvasElement, private on: { phase: (phase: Phase) => void; tier: (index: number) => void; melted: (share: number) => void; open: () => void }, private sound: PackSound, private calm: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.autoClear = false;
     this.camera.position.z = DEPTH;
     const map = (bytes: Uint8Array, w: number, h: number) => { const t = new THREE.DataTexture(bytes, w, h); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
     this.fieldMap = map(this.field.bytes, GRID_W, GRID_H); this.coldMap = map(new Uint8Array(4), 1, 1);
-    const empty = map(new Uint8Array(4), 1, 1);
     this.backdrop = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: backdropFragment, uniforms: {
-      uRamp: { value: vec3s(DARK) }, uView: { value: new THREE.Vector2() }, uDpr: { value: 1 }, uTime: { value: 0 }, uHeat: { value: 0 }, uRise: { value: 0 }, uGlow: { value: 1 }, uSweep: { value: 0 }, uClock: { value: 0 }, uDark: { value: 1 }, uShow: { value: 0 }, uPose: { value: new THREE.Vector4(...POSES.packs) },
-      uTitleMix: { value: 1 }, uTitleShow: { value: 1 }, uStage: { value: new THREE.Vector4() }, uTitle: { value: new THREE.Vector4(0, 0, 1, 1) }, uPage: { value: new THREE.Vector3() }, uInk: { value: new THREE.Vector3() }, uTitleA: { value: empty }, uTitleB: { value: empty } } });
+      uRamp: { value: vec3s(DARK) }, uView: { value: new THREE.Vector2() }, uDpr: { value: 1 }, uTime: { value: 0 }, uHeat: { value: 0 }, uRise: { value: 0 }, uGlow: { value: 1 }, uClock: { value: 0 }, uDark: { value: 1 }, uShow: { value: 0 }, uPose: { value: new THREE.Vector4(...POSES.packs) },
+      uStage: { value: new THREE.Vector4() }, uPage: { value: new THREE.Vector3() } } });
     this.backScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.backdrop));
     this.halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: haloFragment, uniforms: { uRamp: { value: vec3s(DARK) }, uHeat: { value: 0.2 }, uPower: { value: 0 } } }));
     this.halo.position.z = -0.8; this.scene.add(this.halo);
@@ -186,20 +179,6 @@ export class PackScene {
     if (!resized && this.phase === 'browse') for (const b of this.bodies) { const depth = (DEPTH - b.p.z) / DEPTH; b.p.x += dx * depth; b.p.y += dy * depth; }
   }
   setTheme(dark: boolean, now = false) { this.fresh = 120; this.mood.toDark = dark ? 1 : 0; if (now) this.mood.dark = this.mood.toDark; }
-  async setTitle(text: string) {
-    this.title = text; await loadDisplayFont();
-    if (!this.disposed && this.title === text) this.drawTitle(true);
-  }
-  private drawTitle(fade: boolean) {
-    const w = this.stage.width, h = Math.min(this.stage.height * 0.62, w * 0.3), size = `${this.title}|${Math.round(w)}|${Math.round(h)}`;
-    if (!this.title || w < 40 || size === this.titleSize) return;
-    this.titleSize = size;
-    const map = new THREE.CanvasTexture(titleArt(this.title, w, h, Math.min(2, this.view.dpr))); map.generateMipmaps = false; map.minFilter = THREE.LinearFilter;
-    const u = this.backdrop.uniforms, old = u.uTitleA.value as THREE.Texture;
-    u.uTitleA.value = fade ? u.uTitleB.value : map; u.uTitleB.value = map;
-    if (old !== u.uTitleA.value && old !== map) old.dispose();
-    this.mood.titleMix = fade && !this.calm ? 0 : 1;
-  }
   /** Fills the stage with packs of one kind; `count` of them stand in front, ready to be opened. */
   async setPack(pack: Pack, count: number) {
     this.wanted = { pack, count };
@@ -232,13 +211,13 @@ export class PackScene {
       uMelt: { value: 0 }, uTime: { value: 0 }, uMirror: { value: mirror }, uInner: { value: 0 }, uCut: { value: Math.max(0, CUTS.indexOf(pack.category)) } } });
     const skins = [make(0), make(1)], front = new THREE.Mesh(this.shape, skins[0]), back = new THREE.Mesh(this.shape, skins[1]);
     back.rotation.y = Math.PI;
-    const group = new THREE.Group(); group.add(front, back); this.scene.add(group);
+    const group = new THREE.Group(); group.add(front, back); const shade = new THREE.Mesh(this.flat, this.shadeSkin); this.scene.add(group, shade);
     const seed = Math.random() * 100, side = index % 2 ? 1 : -1;
     // Newcomers fly in from the side they will live on.
-    return { group, front, skins, art, gone: 0, p: new THREE.Vector3(side * (6 + index), (Math.random() - 0.5) * 5, -2), v: new THREE.Vector3(), home: new THREE.Vector3(), rot: new THREE.Vector3(0, side * 1.6, side * 0.6), spin: new THREE.Vector3(), lean: 0, scale: 0.4, toScale: 0.5, loose: 0, seed, radius: 1 };
+    return { group, front, shade, skins, art, gone: 0, p: new THREE.Vector3(side * (6 + index), (Math.random() - 0.5) * 5, -2), v: new THREE.Vector3(), home: new THREE.Vector3(), rot: new THREE.Vector3(0, side * 1.6, side * 0.6), spin: new THREE.Vector3(), lean: 0, scale: 0.4, toScale: 0.5, loose: 0, seed, radius: 1 };
   }
   private remove(body: Body) {
-    this.scene.remove(body.group); body.skins.forEach(s => s.dispose());
+    this.scene.remove(body.group, body.shade); body.skins.forEach(s => s.dispose());
     if (![...this.bodies, ...this.leaving].some(b => b !== body && b.art === body.art)) body.art.dispose();
   }
 
@@ -248,9 +227,9 @@ export class PackScene {
   private toWorld(x: number, y: number, z = 0) { const k = this.unit() * (DEPTH - z) / DEPTH; return { x: (x - this.view.w / 2) * k, y: (this.view.h / 2 - y) * k }; }
   private layout() {
     // The last strip of the stage belongs to the hint under the packs.
-    const s = this.stage, k = this.unit(), tall = s.height - 40, centre = this.toWorld(s.left + s.width / 2, s.top + tall * 0.61), hw = s.width * k / 2, hh = tall * k / 2;
+    const s = this.stage, k = this.unit(), tall = s.height - 40, centre = this.toWorld(s.left + s.width / 2, s.top + tall * 0.5), hw = s.width * k / 2, hh = tall * k / 2;
     const front = this.bodies.slice(0, this.chosen), others = this.bodies.slice(this.chosen), n = others.length, wide = hw > hh * 1.1, many = front.length > 1;
-    const big = Math.min(hh * 1.52 / PACK_H, hw * (wide ? 0.62 : 0.92) / PACK_W) * (many ? 0.9 : 1);
+    const big = Math.min(hh * 1.86 / PACK_H, hw * (wide ? 0.62 : 0.92) / PACK_W) * (many ? 0.9 : 1);
     front.forEach((b, i) => {
       // Several packs stand like a hand of cards, the next one to open in front.
       const side = i % 2 ? 1 : -1, rank = Math.ceil(i / 2), depth = (DEPTH - 0.7 + rank * 0.34) / (DEPTH - 0.7);
@@ -260,13 +239,11 @@ export class PackScene {
     others.forEach((b, i) => {
       // Two loose groups either side of the chosen packs.
       const side = i % 2 ? 1 : -1, rank = Math.floor(i / 2), rows = Math.ceil(n / 2), col = rank % 2, row = Math.floor(rank / 2), deep = Math.ceil(rows / 2);
-      // The upper row stays below the category name, so the name can be read.
-      const y = deep > 1 ? 0.27 - row / (deep - 1) * 0.84 : rows > 1 ? (col ? -0.36 : 0.02) : -0.06;
-      const x = (wide ? 0.56 + col * 0.3 : 0.62 + col * 0.2) + (front.length > 3 ? 0.1 : many ? 0.05 : 0), z = -1.1 - (b.seed % 1) * 1.5, depth = (DEPTH - z) / DEPTH;
+      const y = deep > 1 ? 0.54 - row / (deep - 1) * 0.98 : rows > 1 ? (col ? -0.3 : 0.26) : 0;
+      const x = (wide ? 0.54 + col * 0.31 : 0.62 + col * 0.2) + (front.length > 3 ? 0.1 : many ? 0.05 : 0), z = -1.1 - (b.seed % 1) * 1.5, depth = (DEPTH - z) / DEPTH;
       b.home.set((centre.x + side * hw * x) * depth, (centre.y + hh * (y + (deep > 1 && col ? -0.1 : 0))) * depth, z); b.lean = (b.seed % 1 - 0.5) * 0.5;
-      b.toScale = big * clamp((n > 6 ? 0.47 : 0.55) * (wide ? 1 : 0.8), 0.2, 1) * depth; b.radius = b.toScale * 1.15;
+      b.toScale = big * clamp((n > 6 ? 0.42 : 0.5) * (wide ? 1 : 0.8), 0.2, 1) * depth; b.radius = b.toScale * 1.15;
     });
-    this.drawTitle(false);
   }
 
   // ---- Pointer -----------------------------------------------------------------------------------------------------
@@ -284,10 +261,13 @@ export class PackScene {
     return { u: (o.x + d.x * t) / PACK_W + 0.5, v: (o.y + d.y * t) / PACK_H + 0.5 };
   }
   down(x: number, y: number, id: number): boolean {
-    const now = performance.now(), base = { id, x, y, at: now, sx: x, sy: y, st: now, moved: false, off: new THREE.Vector3(), u: 0, v: 0, torch: false, body: null };
+    const now = performance.now(), base = { id, x, y, at: now, sx: x, sy: y, st: now, moved: false, off: new THREE.Vector3(), u: 0, v: 0, torch: false, twice: false, body: null };
     if (this.phase === 'sealed') { const uv = this.packUv(x, y); this.auto = 0; this.drag = { ...base, torch: true, u: uv?.u ?? 0, v: uv?.v ?? 0 }; return true; }
     if (this.phase === 'facedown' || this.phase === 'shown') { this.drag = base; return true; }
     if (this.phase !== 'browse') return false;
+    // A second press on the same spot opens the pack that was just picked, even though that pack is already on its way to the front.
+    const t = this.tapped; this.tapped = null;
+    if (t && now - t.at < 450 && Math.hypot(x - t.x, y - t.y) < 28) { this.drag = { ...base, twice: true }; return true; }
     const body = this.packAt(x, y); if (!body) return false;
     const at = this.toWorld(x, y, body.p.z); this.drag = { ...base, body, off: new THREE.Vector3(body.p.x - at.x, body.p.y - at.y, 0) };
     body.loose = 1; this.sound.brush(); return true;
@@ -307,8 +287,9 @@ export class PackScene {
   up() {
     const d = this.drag; this.drag = null; if (!d) return;
     const tap = !d.moved && performance.now() - d.st < 450;
+    if (d.twice) { if (tap && this.phase === 'browse') this.on.open(); return; }
     if (d.body) {
-      if (tap) { d.body.loose = 0; this.choose(d.body); return; }
+      if (tap) { d.body.loose = 0; this.choose(d.body); this.tapped = { x: d.sx, y: d.sy, at: performance.now() }; return; }
       if (performance.now() - d.at > 90) d.body.v.multiplyScalar(0.1);
       d.body.v.clampLength(0, 26); d.body.spin.set(-d.body.v.y * 0.16, d.body.v.x * 0.24, -d.body.v.x * 0.09); d.body.loose = 1;
       if (d.body.v.length() > 4) this.sound.whoosh(0.35);
@@ -388,7 +369,7 @@ export class PackScene {
     else this.bodies.forEach((b, i) => { if (b === hero) return; const away = Math.sign(b.p.x - hero.p.x) || 1; void this.hold(this.calm ? 0 : 0.05 * i).then(() => { if (live()) { b.loose = 2; b.v.set(away * (15 + i), (b.p.y - hero.p.y) * 2.4 + 2.5, -3); b.spin.set(3 * away, 7 * away, -3 * away); } }); });
     const from = hero.p.clone(), scale = hero.scale, rot = hero.rot.clone(), size = Math.min(0.62 * VIEW / PACK_H, this.view.w * this.unit() * 0.68 / PACK_W);
     await this.tween(this.calm ? 0.3 : following ? 0.7 : 1.05, k => {
-      if (!following) { this.mood.immersive = Math.min(1, k * 1.3); this.mood.show = 1 - Math.min(1, k * 2.2); }
+      if (!following) this.mood.immersive = Math.min(1, k * 1.3);
       this.mood.heat = heat0 + (0.2 - heat0) * k; this.mood.rise = rise0 + (0.3 - rise0) * k;
       hero.p.set(from.x * (1 - k), from.y * (1 - k) + 0.12 * k, from.z + (0 - from.z) * k + (this.calm ? 0 : Math.sin(k * Math.PI) * 1.9)); hero.scale = scale + (size - scale) * k;
       hero.rot.set(rot.x * (1 - k), rot.y * (1 - k) + (this.calm || following ? 0 : k * Math.PI * 2), rot.z * (1 - k));
@@ -453,7 +434,7 @@ export class PackScene {
     for (const b of this.bodies) if (b !== hero) { b.loose = 0; const side = Math.sign(b.home.x - (hero?.home.x ?? 0)) || 1; b.p.set(b.home.x + side * 7, b.home.y, b.home.z); b.v.set(0, 0, 0); b.spin.set(0, 0, 0); b.rot.set(0, side * 1.4, side * 0.4); }
     const m = { ...this.mood }, run = this.run;
     await this.tween(this.calm ? 0.2 : 0.6, k => {
-      this.mood.immersive = m.immersive * (1 - k); this.mood.show = m.show + (1 - m.show) * k;
+      this.mood.immersive = m.immersive * (1 - k);
       if (slab && !sold && this.slab === slab) { slab.group.scale.setScalar(this.slabSize() * (1 - k * 0.6)); this.slabPose.y += k * 0.5; this.fade(slab, 1 - k); }
     }, ease.inOut);
     if (run === this.run) this.clearSlab();
@@ -497,7 +478,7 @@ export class PackScene {
   private update(dt: number) {
     for (const t of [...this.tweens]) { t.t += dt; const k = Math.min(1, t.t / t.d); t.f(t.e(k)); if (k >= 1) { this.tweens.delete(t); t.done(); } }
     const m = this.mood, near = 1 - Math.exp(-dt * 5);
-    m.dark += (m.toDark - m.dark) * near; m.titleMix = Math.min(1, m.titleMix + dt * 1.5); m.shake = Math.max(0, m.shake - dt * 1.9);
+    m.dark += (m.toDark - m.dark) * near; m.shake = Math.max(0, m.shake - dt * 1.9);
     this.look.x += (this.look.tx - this.look.x) * near; this.look.y += (this.look.ty - this.look.y) * near;
     if (this.phase === 'browse') { const hot = this.pack ? priceHeat(this.pack.price) : 0.3; m.heat += (0.4 + hot * 0.4 - m.heat) * near * 0.5; m.rise += (1.16 + hot * 0.2 - m.rise) * near * 0.5; }
     this.movePacks(dt);
@@ -594,10 +575,14 @@ export class PackScene {
   private draw(dt = 1 / 60) {
     const u = this.backdrop.uniforms, m = this.mood, { w, h } = this.view, s = this.stage, i = m.immersive, dark = Math.max(m.dark, i), mix = (a: number, b: number) => a + (b - a) * i;
     (u.uRamp.value as THREE.Vector3[]).forEach((v, n) => v.set(...LIGHT[n]).lerp(new THREE.Vector3(...DARK[n]), dark));
-    u.uPage.value.set(...PAGES.light).lerp(new THREE.Vector3(...PAGES.dark), dark); u.uInk.value.set(0.09, 0.172, 0.275).lerp(new THREE.Vector3(0.9, 0.94, 0.99), dark);
-    u.uTime.value = this.calm ? 0 : this.time; u.uHeat.value = m.heat; u.uRise.value = m.rise; u.uGlow.value = m.glow; u.uTitleMix.value = m.titleMix; u.uTitleShow.value = m.show; u.uSweep.value = this.sweep(); u.uClock.value = this.calm ? 40 : performance.now() / 1000 % 3600; u.uDark.value = dark; u.uShow.value = i;
-    u.uStage.value.set(mix(s.left + s.width / 2, w / 2), -h * 0.06, w * 1.24, h * 0.9); u.uTitle.value.set(s.left + s.width / 2, h - (s.top + s.height * 0.24), s.width, Math.min(s.height * 0.62, s.width * 0.3));
-    const ambient = 0.1 + (1 - dark) * 0.16, sweep = this.sweep();
+    u.uPage.value.set(...PAGES.light).lerp(new THREE.Vector3(...PAGES.dark), dark);
+    u.uTime.value = this.calm ? 0 : this.time; u.uHeat.value = m.heat; u.uRise.value = m.rise; u.uGlow.value = m.glow; u.uClock.value = this.calm ? 40 : performance.now() / 1000 % 3600; u.uDark.value = dark; u.uShow.value = i;
+    u.uStage.value.set(mix(s.left + s.width / 2, w / 2), -h * 0.06, w * 1.24, h * 0.9);
+    const ambient = 0.1 + (1 - dark) * 0.34, sweep = this.sweep(), shade = (1 - dark) * 0.5; this.shadeSkin.uniforms.uPower.value = shade;
+    for (const b of [...this.bodies, ...this.leaving]) {
+      // Seen edge-on a turning pack throws a narrow shade. Nearer packs throw theirs a little further away.
+      b.shade.visible = b.group.visible && shade > 0.01; b.shade.position.set(b.p.x + 0.05 * b.scale, b.p.y - (0.3 + (b.p.z + 3) * 0.03) * b.scale, b.p.z - 0.45); b.shade.rotation.z = b.rot.z; b.shade.scale.set(b.scale * Math.max(0.25, Math.abs(Math.cos(b.rot.y))), b.scale, 1);
+    }
     for (const b of [...this.bodies, ...this.leaving]) for (const skin of b.skins) { skin.uniforms.uSweep.value = sweep * 0.9; skin.uniforms.uAmbient.value = ambient; skin.uniforms.uTime.value = this.time; }
     const shake = m.shake * m.shake * 0.16; this.camera.position.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, DEPTH);
     this.renderer.clear(); this.renderer.render(this.backScene, this.backCamera); this.renderer.clearDepth(); this.renderer.render(this.scene, this.camera);
@@ -614,7 +599,7 @@ export class PackScene {
 
   dispose() {
     this.disposed = true; cancelAnimationFrame(this.frame); document.removeEventListener('visibilitychange', this.visibility); ++this.run; this.tweens.clear();
-    this.clearSlab(); const all = [...this.bodies, ...this.leaving]; this.bodies = []; this.leaving = []; all.forEach(b => this.remove(b)); this.shape.dispose(); this.fieldMap.dispose(); this.coldMap.dispose(); this.backdrop.dispose(); this.embers.points.geometry.dispose(); this.embers.points.material.dispose(); this.halo.geometry.dispose(); this.halo.material.dispose();
+    this.clearSlab(); const all = [...this.bodies, ...this.leaving]; this.bodies = []; this.leaving = []; all.forEach(b => this.remove(b)); this.shape.dispose(); this.flat.dispose(); this.shadeSkin.dispose(); this.fieldMap.dispose(); this.coldMap.dispose(); this.backdrop.dispose(); this.embers.points.geometry.dispose(); this.embers.points.material.dispose(); this.halo.geometry.dispose(); this.halo.material.dispose();
     this.panes?.dispose(); this.glass?.dispose(); this.panes = this.glass = null; setGlass(wantsSolid() ? 'solid' : 'css');
     this.renderer.dispose(); this.renderer.forceContextLoss(); // browsers allow only a few 3D canvases at a time
   }

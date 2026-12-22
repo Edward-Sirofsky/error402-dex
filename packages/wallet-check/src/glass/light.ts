@@ -36,9 +36,16 @@ vec2 silk(vec2 p,vec2 view,vec4 pose,float heat,float time){
   float power=(one*along+two*(.12+.5*near)*.6)*drift*pose.w;
   return vec2(power,clamp(power*.62+.12,0.,1.)*mix(.5,1.,near*heat));
 }
+// Blue thinned with white drifts towards lilac. This keeps it a clear sky blue; other colours are left alone.
+vec3 azure(vec3 c){ float k=max(c.b-c.r,0.); return vec3(max(c.r-k*.27*smoothstep(.03,.3,k),0.),c.gb); }
+// On white, strong colour behind plain text makes it hard to read, so the light thins out under the left column of a wide page.
+float quiet(float x,vec2 view,float dark){ return mix(mix(.2,1.,smoothstep(150.,330.,x)),1.,max(dark,step(view.x,1050.))); }
 // Dark pages: light is added, and its hottest edge burns to white. Light pages: it tints the paper instead. Linear colours.
 vec3 lit(vec3 page,vec2 s,float dark){
   vec3 c=labToLinear(heatLab(s.y)), night=page+c*smoothstep(0.,.5,s.x)*(.55*s.x+.18)+vec3(1.,.9,.74)*pow(clamp(s.x-.62,0.,1.5),2.)*.9;
-  return mix(mix(page,c,smoothstep(0.,.62,s.x)*.95),night,dark);
+  // Thin threads only tint the paper, thick ones carry the full colour, and the fold along the edge catches a white gleam.
+  float dye=smoothstep(0.,.62,s.x)*.6+.4*(1.-exp(-s.x*3.4)); vec3 day=mix(page,c,dye); day*=mix(vec3(1.),vec3(.55,.80,.98),smoothstep(.3,.95,s.x)*(1.-smoothstep(.46,.6,s.y)));
+  day=mix(day,vec3(1.),smoothstep(1.15,1.7,s.x)*.8);
+  return mix(azure(day),night,dark);
 }
 `;

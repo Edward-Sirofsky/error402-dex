@@ -3,7 +3,7 @@ import type { Kind, Pane } from './layer';
 
 // Later rules win, so a chosen button can look different from its neighbours. glass.css clears the same elements' own backgrounds.
 export const RULES: [string, Kind][] = [
-  ['.g-center, .g-ticket, .g-pool-detail, .g-transaction, .g-footer, .a-connect, .a-draft, .a-more, .a-problem, .w-panel, .w-switch, .w-pitch, .k-result, .k-tally footer', 'panel'],
+  ['.g-center, .g-ticket, .g-pool-detail, .g-pool-panel, .g-transaction, .g-footer, .a-connect, .a-draft, .a-more, .a-problem, .w-panel, .w-switch, .w-pitch, .k-result, .k-tally footer', 'panel'],
   ['.g-nav, .w-ways, .g-theme-toggle', 'bar'],
   ['.g-field, .g-sides, .a-code, .a-asks li, .w-list li, .k-switch, .k-count, .g-mobile-switch', 'well'],
   ['.g-connect, .g-secondary, .g-status, .n-button, .g-downarrow, .k-hint, .k-corner button, .a-agents label', 'button'],
@@ -45,7 +45,8 @@ export class GlassField {
     for (const el of this.root.querySelectorAll<HTMLElement>(ALL)) {
       if (el.closest(NOT_IN) || (phone && el.closest('.g-nav'))) continue;
       let kind: Kind = 'panel'; for (const [rule, k] of RULES) if (el.matches(rule)) kind = k;
-      const css = getComputedStyle(el), old = this.items.get(el), tone = /rgb\((\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(el.style.getPropertyValue('--heat'));
+      const css = getComputedStyle(el); if (css.visibility === 'hidden') continue;
+      const old = this.items.get(el), tone = /rgb\((\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(el.style.getPropertyValue('--heat'));
       const clips: Element[] = []; for (let up = el.parentElement; up && up !== this.root; up = up.parentElement) if (getComputedStyle(up).overflow !== 'visible') clips.push(up);
       const item: Item = Object.assign(old ?? { el, x: 0, y: 0, w: 0, h: 0, hover: 0, press: 0, alpha: 0, cx: 0, cy: 0, clip: [0, 0, 0, 0] as Pane['clip'], born: now, still: true }, {
         kind, clips, bare: kind === 'tile' && el.matches(BARE), radius: css.borderTopLeftRadius.endsWith('%') ? 999 : parseFloat(css.borderTopLeftRadius) || 0,

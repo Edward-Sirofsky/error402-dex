@@ -64,6 +64,8 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
   const inside = useLive<Card[]>(pack && board === 'inside' ? `cards?pack=${pack.code}&tier=${tier}` : null);
   const ripping = phase !== 'browse' || opening !== null;
 
+  /** What a double click on a pack does: the same as the button. */
+  const ripNow = useRef(() => {}), [touch] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
   const linked = useRef(link?.intent?.pack);
   useEffect(() => {
     if (!linked.current || !list.value) return;
@@ -75,7 +77,7 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
   useEffect(() => {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, noise = new PackSound(); sound.current = noise; setSoundOn(noise.on);
     let made: PackScene | null = null;
-    try { made = new PackScene(canvas.current!, { phase: setPhase, tier: setReached, melted: share => { melted.current?.style.setProperty('--done', String(share)); } }, noise, calm); } catch { setFlat(true); setGlass(wantsSolid() ? 'solid' : 'css'); }
+    try { made = new PackScene(canvas.current!, { phase: setPhase, tier: setReached, melted: share => { melted.current?.style.setProperty('--done', String(share)); }, open: () => ripNow.current() }, noise, calm); } catch { setFlat(true); setGlass(wantsSolid() ? 'solid' : 'css'); }
     scene.current = made;
     if (import.meta.env.DEV) (window as unknown as { packScene?: PackScene | null }).packScene = made;
     const measure = () => { const e = stage.current, r = e?.getBoundingClientRect(); if (e && r) made?.setStage({ left: r.left, top: r.top, width: r.width, height: getComputedStyle(e).visibility === 'hidden' ? 0 : r.height }); };
@@ -90,7 +92,6 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
   useEffect(() => { place3d.current(); }, [tall]);
   const first = useRef(true);
   useEffect(() => { scene.current?.setTheme(mode === 'dark', first.current); first.current = false; }, [mode, flat]);
-  useEffect(() => { void scene.current?.setTitle(category); }, [category]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the scene only cares which pack it is, not every stock change
   useEffect(() => { if (pack && !ripping) void scene.current?.setPack(pack, count); }, [pack?.code, count, ripping]);
 
@@ -121,6 +122,7 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
     } catch (error) { setProblem((error as Error).message); if (opening) void close(); }
     finally { setPreparing(false); }
   }, [pack, preparing, pulls.value, count, autoSell, record, close, opening]);
+  ripNow.current = () => { if (!opening) void start(); };
   const next = () => {
     if (!opening) return; const at = opening.at + 1;
     setReached(-1); setOpening({ ...opening, at }); if (scene.current) void scene.current.open(opening.rips[at].card, pictures.current[at]!); else setPhase('shown');
@@ -174,7 +176,7 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
 
       <section className="k-stage" ref={stage} aria-label={`${category} packs`} {...pointer}>
         <h2 className={flat ? 'k-flat-title' : 'k-hidden'}>{category}</h2>
-        {pack && !flat && <span className="k-hint">Tap the {money(pack.price)} pack you want. Grab one to throw it.</span>}
+        {pack && !flat && <span className="k-hint">{touch ? 'Double-tap' : 'Double-click'} a {money(pack.price)} pack to open it. Grab one to throw it.</span>}
       </section>
 
       <section className="g-center k-board" aria-label="Prizes and pulls">

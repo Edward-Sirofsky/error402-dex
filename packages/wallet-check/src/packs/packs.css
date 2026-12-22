@@ -29,6 +29,8 @@
 #glass402 .k-tiers { display: flex; }
 #glass402 .k-tiers small { margin-left: 6px; font-size: 11px; opacity: .75; font-variant-numeric: tabular-nums; }
 #glass402 :is(.k-tiers, .k-card, .k-rarity, .k-editions, .k-tally li) i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--heat); margin-right: 7px; flex: none; }
+#glass402 .daylight :is(.k-tiers, .k-card, .k-editions) i { box-shadow: 0 0 0 1px rgba(8, 40, 86, .22); }
+#glass402 .daylight .k-odds b { box-shadow: 0 0 0 .5px rgba(8, 40, 86, .28); }
 #glass402 .k-row { --tall: clamp(118px, 18.5vh, 210px); display: flex; gap: 10px; overflow-x: auto; padding: 10px 12px 12px; min-height: calc(var(--tall) + 98px); scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 #glass402 .k-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 20px; }
 #glass402 .k-card { display: grid; grid-template-rows: var(--tall) auto; gap: 9px; flex: 0 0 auto; width: calc(var(--tall) * .84); min-width: 116px; padding: 10px 10px 9px; text-align: left; border: 1px solid var(--edge); border-radius: 18px; background: radial-gradient(120% 74% at 50% 0, color-mix(in srgb, var(--heat) 26%, transparent), transparent), var(--inset); }

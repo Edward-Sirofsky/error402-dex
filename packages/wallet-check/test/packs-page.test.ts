@@ -5,7 +5,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CATCH_AT, HeatField } from '../src/packs/heat-field';
 import { DARK, heatColour, LIGHT, priceHeat, TIER_HEAT } from '../src/packs/heat';
-import { MARK, WORDMARK } from '../src/mark';
+import { MARK, SHORT, WORDMARK } from '../src/mark';
+import page from '../src/packs/PacksPage.tsx?raw';
 import { CUTS } from '../src/packs/metal';
 import { CATEGORY_ORDER } from '../../packs/src/normalize';
 import { TIERS } from '../../packs/src/types';
@@ -61,6 +62,15 @@ describe('wiring', () => {
     for (const initialNetwork of ['zksys-testnet', 'solana-devnet'] satisfies NetworkId[]) { const html = renderToStaticMarkup(createElement(App as (props: { initialNetwork: NetworkId }) => ReturnType<typeof App>, { initialNetwork })); expect(html).toMatch(/>Packs<\/button>/); expect(html).toMatch(/role="img" aria-label="error402"/); expect(html).toContain(WORDMARK.hot); }
   });
   it('shows one network button with a name and a badge, and explains itself to screen readers', () => { const html = renderToStaticMarkup(createElement(App)); expect(html).toContain('aria-haspopup="listbox"'); expect(html).toContain('aria-label="Network: zkSYS, Testnet"'); expect(html).not.toContain('aria-label="Network" value'); });
+  it('stamps only the 402 of the logo on the packs, and keeps the two halves of its zero apart', () => {
+    const starts = SHORT.letters.split(/(?=M)/).map(part => parseFloat(part.slice(1)));
+    expect(starts).toHaveLength(3); // the 4 is drawn in two pieces, the 2 in one
+    expect(starts.every(x => x >= SHORT.left && x <= SHORT.right)).toBe(true);
+    const [x0, y0, x1, y1] = SHORT.zero.cut, line = (x: number) => y0 + (x - x0) * (y1 - y0) / (x1 - x0), corner = (path: string) => /^M([\d.]+) ([\d.]+)/.exec(path)!.slice(1).map(Number);
+    const [coldX, coldY] = corner(WORDMARK.cold), [hotX, hotY] = corner(WORDMARK.hot);
+    expect(coldY).toBeLessThan(line(coldX) + 0.1); expect(hotY).toBeGreaterThan(line(hotX));
+  });
+  it('says how to open a pack, on the packs themselves', () => { expect(page).toContain("'Double-tap' : 'Double-click'"); });
   it('uses the same mark in the browser icon', () => { expect(icon).toContain(MARK.cold); expect(icon).toContain(MARK.hot); });
   it('never connects a wallet or sends a transaction from the Packs page', () => {
     const files = import.meta.glob<string>('../src/packs/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true });
