@@ -8,9 +8,9 @@ const ASKS = [
   { say: 'Which Pokémon packs on error402 cost $100 or less? Show me the odds.', gives: 'Prices, exact odds and the sell-back rate' },
   { say: 'Set up three $50 Pokémon packs on error402 and sell the commons.', gives: 'A link that fills in the Packs page' },
 ];
-const isLocal = (host: string) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
+export const isLocal = (host: string) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 
-function Copy({ text, label }: { text: string; label: string }) {
+export function Copy({ text, label }: { text: string; label: string }) {
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle'), timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
@@ -19,7 +19,7 @@ function Copy({ text, label }: { text: string; label: string }) {
   };
   return <button type="button" className="a-copy" aria-label={`Copy ${label}`} onClick={() => void copy()}><span aria-live="polite">{state === 'done' ? 'Copied' : state === 'failed' ? 'Select it by hand' : 'Copy'}</span></button>;
 }
-const Code = ({ text, label }: { text: string; label: string }) => <div className="a-code"><code tabIndex={0} aria-label={label}>{text}</code><Copy text={text} label={label}/></div>;
+export const Code = ({ text, label }: { text: string; label: string }) => <div className="a-code"><code tabIndex={0} aria-label={label}>{text}</code><Copy text={text} label={label}/></div>;
 const Step = ({ title, children }: { title: string; children?: ReactNode }) => <li><h4>{title}</h4>{children}</li>;
 
 /** How to connect an agent. The same on every network, because the connection itself is. */
@@ -36,7 +36,6 @@ export function AgentConnect() {
   // A copy on somebody's own computer can never be reached by a phone, whatever its own connector says.
   const ready = phone && local ? false : online;
   return <>
-    <div className="g-agent-heading"><h2>Tell your agent. You approve.</h2><p>Connect Claude or Codex once. Then ask it for prices, trades and packs in your own words. It prepares everything and hands you a link; only you can approve.</p></div>
     <div className="a-agents" role="radiogroup" aria-label="Your agent">{AGENTS.map(a => <label key={a.id} data-soon={a.id === 'personal' || undefined}>
       <input type="radio" name={`${group}-agent`} value={a.id} disabled={a.id === 'personal'} checked={agent === a.id} onChange={() => setAgent(a.id as Agent)}/>
       <span className="a-mark" aria-hidden="true">{a.mark}</span><span><strong>{a.name}</strong><small>{a.about}</small></span></label>)}</div>

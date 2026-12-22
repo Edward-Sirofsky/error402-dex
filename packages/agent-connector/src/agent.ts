@@ -6,6 +6,8 @@ import { parseAgentIntent } from '../../dex/src/agent-intent.js';
 import { MAX_PACKS } from '../../packs/src/handoff.js';
 import { TIERS } from '../../packs/src/types.js';
 import { listPacks, lookInside, PackReadError, preparePackRip, type PacksData } from './pack-tools.js';
+import { addWalletTools, WALLET_INSTRUCTIONS } from './wallet-tools.js';
+import type { AgentWallet } from '../../agent-wallet/src/service.js';
 import { AgentReadError, capabilities, markets, prepare, quoteSwap, reviewBase } from './tools.js';
 
 const INSTRUCTIONS = `error402 is a testnet exchange with a Packs page for graded card packs.
@@ -14,9 +16,11 @@ Packs: list_packs shows prices and odds, look_inside_pack shows the best cards s
 You prepare, the person approves. Always give them the link and say what it will do. Never ask for keys or seed phrases, and never say that a trade or a purchase happened.
 Card packs are a game of chance. State the odds plainly, do not predict a result and do not encourage anyone to spend more.`;
 
-/** `site`: where review links point. `packs`: the pack data service, shared with the website so both use one cache. */
-export function createAgentServer({ site = reviewBase(), packs }: { site?: string; packs?: PacksData } = {}) {
-  const server = new McpServer({ name: 'error402', version: '0.2.0' }, { instructions: INSTRUCTIONS });
+/** `site`: where review links point. `packs`: the pack data service, shared with the website so both use one cache.
+ *  `wallet`: only for a personal connection address. Adds the tools that act with practice money. */
+export function createAgentServer({ site = reviewBase(), packs, wallet }: { site?: string; packs?: PacksData; wallet?: AgentWallet } = {}) {
+  const server = new McpServer({ name: 'error402', version: '0.3.0' }, { instructions: wallet ? `${INSTRUCTIONS.split('\n').slice(0, 2).join('\n')}\n${WALLET_INSTRUCTIONS}` : INSTRUCTIONS });
+  if (wallet) addWalletTools(server, wallet);
   const noArgs = z.strictObject({}), read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }, live = { ...read, openWorldHint: true };
   const swap = z.strictObject({ from: z.enum(['TSYS', 'ZKSYS', 'tUSD']), to: z.enum(['TSYS', 'ZKSYS', 'tUSD']), amount: z.string().max(80).describe('Decimal amount of the asset you pay with, for example "0.0001"') });
   const result = (value: object) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }], structuredContent: value as Record<string, unknown> });
@@ -25,7 +29,7 @@ export function createAgentServer({ site = reviewBase(), packs }: { site?: strin
 
   server.registerTool('get_dex_capabilities', { title: 'What error402 can do', description: 'Report supported networks, the Packs demo and the absence of signing or autonomous execution.', inputSchema: noArgs, annotations: read }, async () => result(capabilities(site)));
   server.registerTool('list_spot_markets', { title: 'List markets', description: 'List the configured zkSYS testnet pools. Does not verify current liquidity.', inputSchema: noArgs, annotations: read }, async () => result(markets()));
-  server.registerTool('quote_spot_swap', { title: 'Get a swap price', description: 'Read an indicative zkSYS testnet spot quote. Rejects stale blocks, wrong chains and excessive price difference. No wallet access.', inputSchema: swap, annotations: live }, async input => {
+  server.registerTool('quote_spot_swap', { title: 'Get a swap price', description: 'Read an indicative zkSYS testnet spot quote. Rejects a wrong chain, a network connection that is stuck or behind, and excessive price difference. An old block is normal on this testnet; blockNote says when that is the case. No wallet access.', inputSchema: swap, annotations: live }, async input => {
     try { return result(await quoteSwap(parseAgentIntent({ version: 1, chainId: 57057, kind: 'spot-swap', ...input, slippageBps: 50 }))); }
     catch (error) { return failed(error instanceof AgentReadError ? error.message : 'Quote unavailable or input invalid. Check the amount and testnet RPC. Nothing was sent.'); }
   });

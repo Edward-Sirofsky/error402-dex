@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { AgentConnect } from './AgentConnect';
+import { AgentHome } from './AgentHome';
 import { Brand } from './Brand';
 import { Glow } from './Glow';
 import { NetworkSelector } from './NetworkSelector';
@@ -75,7 +75,7 @@ export function SolanaApp({ network, onNetwork }: { network: SolanaNetwork; onNe
       </aside>
     </div>}
     {page === 'pools' && <section className="g-section"><div className="g-section-head"><div><p className="g-kicker">Solana liquidity</p><h2>ERR / USDC</h2><p>The pool will appear here after the token, trading program and liquidity are configured.</p></div><span className="g-status">Not deployed</span></div><p>Pool balances and liquidity positions belong to {networks[network].label}. zkSYS positions remain in the zkSYS view.</p><p>A zero platform sell fee is planned. Pool fees and network fees still need validation.</p></section>}
-    {page === 'agents' && <section className="g-section g-agent-section"><AgentConnect/>
+    {page === 'agents' && <section className="g-section g-agent-section"><AgentHome/>
       <div className="a-billing"><h3>One ERR balance for your AI usage</h3><p>Planned: each API key gets its own spending limit, separate from trading. No API keys or AI spending are enabled yet.</p></div>
       {ledger}<p className="g-fine">This does not top up a ChatGPT or Claude subscription. Provider credits are funded separately from the token pool.</p></section>}
     {page !== 'packs' && <section className="g-transaction" aria-label="Solana status" aria-live="polite"><strong>{devnet ? 'Devnet preview' : 'Mainnet disabled'}</strong><p>{status}</p></section>}

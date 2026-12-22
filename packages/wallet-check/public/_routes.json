@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/mcp", "/mcp/*", "/api/packs/*"],
+  "include": ["/mcp", "/mcp/*", "/api/packs/*", "/api/wallet"],
   "exclude": []
 }

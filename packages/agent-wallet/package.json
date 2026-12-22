@@ -1,0 +1,10 @@
+{
+  "name": "@error402/agent-wallet",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Practice-money wallet an AI agent can use inside limits and saved wallets that only its owner can set",
+  "dependencies": {
+    "viem": "2.58.14"
+  }
+}

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { parseAgentIntentText, type AgentIntent } from '../../dex/src/agent-intent';
-import { AgentConnect } from './AgentConnect';
+import { AgentHome } from './AgentHome';
+import type { Connection } from './wallet';
 
-export function AgentPanel({ blocked, onReview, initialText = '', initialError = '' }: { blocked: boolean; onReview: (intent: AgentIntent) => void; initialText?: string; initialError?: string }) {
+export function AgentPanel({ connection, blocked, onReview, initialText = '', initialError = '' }: { connection?: Connection; blocked: boolean; onReview: (intent: AgentIntent) => void; initialText?: string; initialError?: string }) {
   const [text, setText] = useState(initialText);
   const [error, setError] = useState(initialError);
   let intent: AgentIntent | undefined;
@@ -16,7 +17,7 @@ export function AgentPanel({ blocked, onReview, initialText = '', initialError =
   return <section className="g-section g-agent-section">
     {intent && <div className="a-draft"><div><h3>Your agent prepared a trade</h3><p><strong>{intent.amount} {intent.from} → {intent.to}</strong></p><p>zkSYS testnet · Test tokens only · 0.50% slippage. You see a fresh price before you approve anything.</p></div>{load}</div>}
     {problem && <p className="a-problem" role="alert">{problem}</p>}
-    <AgentConnect/>
+    <AgentHome connection={connection} start={initialText || initialError ? 'links' : 'wallet'}/>
     <div className="a-more">
       <details><summary>Paste a trade draft by hand</summary><label htmlFor="agent-intent">Trade draft (JSON)</label><textarea id="agent-intent" rows={4} maxLength={2048} value={text} disabled={blocked} spellCheck={false} onChange={event => { setText(event.target.value); setError(''); }} placeholder={'{"version":1,"chainId":57057,"kind":"spot-swap","from":"TSYS","to":"tUSD","amount":"0.0001","slippageBps":50}'}/>{!intent && load}</details>
       <p><a href="/agent-setup.html" target="_blank" rel="noreferrer">Full guide and running it yourself ↗</a></p>

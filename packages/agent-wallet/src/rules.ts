@@ -1,0 +1,106 @@
+// The rules every agent action has to pass. They run on the server and look only at the wallet's own record, never at what
+// the agent says about itself, so a confused or tricked agent meets the same limits as a careful one.
+import { sellBack, drawPulls } from '../../packs/src/demo.js';
+import type { Pack, Pull } from '../../packs/src/types.js';
+import { looksSecret, readAddress, shortAddress } from './address.js';
+import { DAY_STOPS, MAX_AGENTS, MAX_SAVED, PACK_STOPS, START_CENTS, usd, WAIT_MS, type Activity, type HeldCard, type Saved, type WalletDoc, type WalletView } from './types.js';
+
+/** A "no" that the person can read or hear. Nothing changed. */
+export class Refusal extends Error {}
+const DAY_MS = 86_400_000, OFFER_MS = 72 * 3_600_000, MAX_CARDS = 200;
+const plain = (text: string) => text.normalize('NFKC').trim().replace(/\s+/g, ' ');
+const same = (a: string, b: string) => plain(a).toLowerCase() === plain(b).toLowerCase();
+
+export const emptyWallet = (owner: string, now: number): WalletDoc => ({ v: 1, owner: owner.toLowerCase(), made: now, count: 0, balance: START_CENTS, paused: false, limits: { perPack: 100, perDay: 500 }, spends: [], saved: [], cards: [], agents: [], activity: [], lastSale: null, done: [] });
+export const spentToday = (doc: WalletDoc, now: number) => doc.spends.filter(s => s.at > now - DAY_MS).reduce((sum, s) => sum + s.amount, 0);
+export function note(doc: WalletDoc, entry: Omit<Activity, 'id'>) { doc.activity.unshift({ id: ++doc.count, ...entry }); doc.activity.length = Math.min(doc.activity.length, 60); }
+export const view = (doc: WalletDoc, now: number): WalletView => ({ owner: doc.owner, balance: doc.balance, paused: doc.paused, limits: doc.limits, saved: doc.saved, cards: doc.cards, agents: doc.agents, activity: doc.activity, spentToday: spentToday(doc, now), now });
+
+const cardAnswer = (card: HeldCard) => ({ card: card.id, name: card.name, grade: card.grade || 'not listed', rarity: card.tier, worth: usd(card.value), sellBackOffer: usd(card.offer) });
+const awake = (doc: WalletDoc) => { if (doc.paused) throw new Refusal('This agent wallet is paused. Only its owner can switch it back on, on the Agents page.'); };
+
+export function status(doc: WalletDoc, now: number) {
+  const spent = spentToday(doc, now);
+  return { practiceMoney: true, paused: doc.paused, balance: usd(doc.balance), limits: { biggestPack: usd(doc.limits.perPack * 100), perDay: usd(doc.limits.perDay * 100), leftToday: usd(Math.max(0, doc.limits.perDay * 100 - spent)) },
+    savedWallets: doc.saved.map(s => ({ name: s.name, address: shortAddress(s.address), ...(s.readyAt > now ? { readyInSeconds: Math.ceil((s.readyAt - now) / 1000) } : { ready: true }) })),
+    cards: doc.cards.slice(0, 20).map(cardAnswer), ...(doc.cards.length > 20 ? { moreCards: doc.cards.length - 20 } : {}), lastSale: doc.lastSale ? usd(doc.lastSale.amount) : 'none yet' };
+}
+
+export function buy(doc: WalletDoc, by: string, pack: Pack & { title: string }, count: number, history: readonly Pull[], now: number, random?: () => number) {
+  awake(doc);
+  const price = Math.round(pack.price * 100), total = price * count, day = doc.limits.perDay * 100, spent = spentToday(doc, now);
+  if (price > doc.limits.perPack * 100) throw new Refusal(`${pack.title} costs ${usd(price)}, and the limit is ${usd(doc.limits.perPack * 100)} per pack. Only the owner can raise it, on the Agents page.`);
+  if (spent + total > day) throw new Refusal(`That is ${usd(total)}, and ${usd(Math.max(0, day - spent))} of the ${usd(day)} daily limit is left. Only the owner can raise it, on the Agents page.`);
+  if (total > doc.balance) throw new Refusal(`That is ${usd(total)}, and the agent wallet holds ${usd(doc.balance)}.`);
+  if (doc.cards.length + count > MAX_CARDS) throw new Refusal('The agent wallet is full of cards. Sell some first.');
+  const held = new Set(doc.cards.map(c => c.pull)), fresh = history.filter(p => !held.has(p.id));
+  if (fresh.length < count) throw new Refusal('There are not enough recent pulls to replay for that many packs. Try fewer, or another pack.');
+  const drawn = drawPulls(fresh, count, random), order = ++doc.count;
+  const cards: HeldCard[] = drawn.map(p => ({ id: `c${++doc.count}`, pull: p.id, name: p.name, grade: p.grade, tier: p.tier, front: p.front, value: Math.round(p.value * 100), offer: Math.round(sellBack(p.value, pack.buyback) * 100), offerUntil: now + OFFER_MS, pack: pack.title, order }));
+  doc.balance -= total; doc.spends = [...doc.spends.filter(s => s.at > now - DAY_MS), { at: now, amount: total }]; doc.cards.unshift(...cards);
+  note(doc, { at: now, by, kind: 'bought', amount: -total, text: `Opened ${count === 1 ? '' : `${count} × `}${pack.title}`, cards: cards.slice(0, 10).map(({ name, tier, front, value }) => ({ name, tier, front, value })) });
+  return { done: true, practiceMoney: true, opened: `${count} × ${pack.title}`, paid: usd(total), pulled: cards.map(cardAnswer), totalWorth: usd(cards.reduce((s, c) => s + c.value, 0)), balance: usd(doc.balance) };
+}
+
+/** Without a list it sells the cards from the newest opening, which is what "sell it" means. */
+export function sell(doc: WalletDoc, by: string, ids: string[] | undefined, now: number) {
+  awake(doc);
+  if (!doc.cards.length) throw new Refusal('There are no cards in the agent wallet.');
+  const newest = Math.max(...doc.cards.map(c => c.order)), chosen = ids ? [...new Set(ids)].map(id => { const card = doc.cards.find(c => c.id === id); if (!card) throw new Refusal(`Card ${id.slice(0, 12)} is not in the agent wallet.`); return card; }) : doc.cards.filter(c => c.order === newest);
+  if (!chosen.length) throw new Refusal('Choose at least one card.');
+  const late = chosen.find(c => c.offerUntil <= now); if (late) throw new Refusal(`The sell-back offer for ${late.name} has ended. Offers last 72 hours.`);
+  const paid = chosen.reduce((sum, c) => sum + c.offer, 0), gone = new Set(chosen.map(c => c.id));
+  doc.cards = doc.cards.filter(c => !gone.has(c.id)); doc.balance += paid; doc.lastSale = { amount: paid, sent: 0 };
+  note(doc, { at: now, by, kind: 'sold', amount: paid, text: chosen.length === 1 ? `Sold ${chosen[0]!.name}` : `Sold ${chosen.length} cards`, cards: chosen.slice(0, 10).map(({ name, tier, front, value }) => ({ name, tier, front, value })) });
+  return { done: true, practiceMoney: true, sold: chosen.map(c => c.name), received: usd(paid), balance: usd(doc.balance) };
+}
+
+export type Part = { amountUsd: number } | { percent: number; of: 'last_sale' | 'balance' };
+export function send(doc: WalletDoc, by: string, name: string, part: Part, now: number) {
+  awake(doc);
+  const to = doc.saved.find(s => same(s.name, name));
+  if (!to) throw new Refusal(doc.saved.length ? `There is no saved wallet with that name. Saved: ${doc.saved.map(s => s.name).join(', ')}. Only the owner can add one, on the Agents page.` : 'There are no saved wallets yet. Only the owner can add one, on the Agents page.');
+  if (to.readyAt > now) throw new Refusal(`${to.name} is new and can be used in ${Math.ceil((to.readyAt - now) / 1000)} seconds.`);
+  let amount: number;
+  if ('amountUsd' in part) amount = Math.round(part.amountUsd * 100);
+  else if (part.of === 'balance') amount = Math.floor(doc.balance * part.percent / 100);
+  else {
+    if (!doc.lastSale) throw new Refusal('Nothing has been sold yet, so there is no sale to take a share of.');
+    amount = Math.floor(doc.lastSale.amount * part.percent / 100);
+    if (doc.lastSale.sent + amount > doc.lastSale.amount) throw new Refusal(`${usd(doc.lastSale.sent)} of the last sale (${usd(doc.lastSale.amount)}) has already been sent.`);
+  }
+  if (!Number.isSafeInteger(amount) || amount < 1) throw new Refusal('That amount is too small to send.');
+  if (amount > doc.balance) throw new Refusal(`That is ${usd(amount)}, and the agent wallet holds ${usd(doc.balance)}.`);
+  doc.balance -= amount; to.received += amount; if (!('amountUsd' in part) && part.of === 'last_sale') doc.lastSale!.sent += amount;
+  note(doc, { at: now, by, kind: 'sent', amount: -amount, text: `Sent to ${to.name}` });
+  return { done: true, practiceMoney: true, sent: usd(amount), to: to.name, address: shortAddress(to.address), balance: usd(doc.balance) };
+}
+
+// ---- Changes by the owner ----
+export function cleanName(value: unknown): string {
+  const name = typeof value === 'string' ? plain(value) : '';
+  // Agents read these names, so they stay short and cannot carry instructions or markup.
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} .'&-]{0,23}$/u.test(name)) throw new Refusal('Use a short name with letters and numbers, up to 24 characters.');
+  return name;
+}
+export function refuseSecret(text: string) { if (looksSecret(text)) throw new Refusal('That looks like a private key or seed phrase. Never paste it anywhere. Use the public address.'); }
+export function saveWallet(doc: WalletDoc, rawName: unknown, rawAddress: unknown, now: number): Saved {
+  const name = cleanName(rawName), text = typeof rawAddress === 'string' ? rawAddress : '';
+  refuseSecret(text);
+  const found = readAddress(text); if (!found) throw new Refusal('That is not a complete Solana or 0x address. Copy it again from your wallet.');
+  if (doc.saved.length >= MAX_SAVED) throw new Refusal(`You can save up to ${MAX_SAVED} wallets.`);
+  if (doc.saved.some(s => same(s.name, name))) throw new Refusal('You already have a saved wallet with that name.');
+  if (doc.saved.some(s => s.address.toLowerCase() === found.address.toLowerCase())) throw new Refusal('That address is already saved.');
+  const saved: Saved = { id: `w${++doc.count}`, name, ...found, readyAt: now + WAIT_MS, received: 0 };
+  doc.saved.push(saved); note(doc, { at: now, by: 'You', kind: 'rules', text: `Saved the wallet ${name}` }); return saved;
+}
+export function setLimits(doc: WalletDoc, perPack: unknown, perDay: unknown, now: number) {
+  if (!(PACK_STOPS as readonly unknown[]).includes(perPack) || !(DAY_STOPS as readonly unknown[]).includes(perDay)) throw new Refusal('Choose one of the offered limits.');
+  doc.limits = { perPack: perPack as number, perDay: perDay as number };
+  note(doc, { at: now, by: 'You', kind: 'rules', text: `Set limits: ${usd(doc.limits.perPack * 100)} per pack, ${usd(doc.limits.perDay * 100)} per day` });
+}
+export function addAgent(doc: WalletDoc, rawName: unknown, now: number) {
+  const name = cleanName(rawName); if (doc.agents.length >= MAX_AGENTS) throw new Refusal(`You can connect up to ${MAX_AGENTS} agents. Disconnect one first.`);
+  const agent = { id: `a${++doc.count}`, name, made: now, used: 0 }; doc.agents.push(agent);
+  note(doc, { at: now, by: 'You', kind: 'rules', text: `Connected ${name}` }); return agent;
+}

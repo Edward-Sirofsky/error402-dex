@@ -1,5 +1,4 @@
 /* The Packs page. It reuses the site's glass panels; what is new here is the stage, the heat scale and the opening. */
-@font-face { font-family: "Anybody Variable"; src: url(../fonts/anybody-latin-wdth-normal.woff2) format("woff2-variations"); font-weight: 100 900; font-stretch: 50% 150%; font-display: swap; }
 
 #glass402 .g-app[data-page=packs]::before, #glass402 .g-app[data-page=packs]::after { display: none; }
 #glass402 .k-canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: -1; pointer-events: none; }

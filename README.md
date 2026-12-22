@@ -46,6 +46,8 @@ npm run build
 
 Claude and Codex can connect to error402 at `/mcp` and prepare trades and pack openings. They return a link; the person opens it, checks it and approves in their own wallet. The connector needs no key and cannot sign or spend.
 
+An agent can also get its own **agent wallet**: it buys packs, sells cards and sends money to wallets the owner saved by name, inside limits the owner set. It holds practice money only. Its rules are in `packages/agent-wallet`.
+
 The steps are on the **Agents** page. See [the agent integration guide](docs/AGENT_INTEGRATION.md) for the tools, for hosting `/mcp`, and for running the connector as a local program instead.
 
 ## Live testnet deployment
