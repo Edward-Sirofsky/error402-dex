@@ -8,7 +8,7 @@ export const deployment = zksysTestnet as Deployment;
 export const rpc = createPublicClient({ chain, transport: http(RPC, { timeout: 8_000, retryCount: 0 }) });
 export class AgentReadError extends Error {}
 /** Where links point when the tools run as a local program. The web version points at the site it is served from. */
-export const reviewBase = () => reviewSite(process.env.ERROR402_REVIEW_URL);
+export const reviewBase = () => reviewSite((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.ERROR402_REVIEW_URL);
 export function capabilities(site = reviewBase()) {
   return { network: 'zksys-testnet', chainId: CHAIN_ID, testAssetsOnly: true, mode: 'wallet-reviewed-spot',
     signingEnabled: false, autonomousExecution: false, supportedAssets: AGENT_ASSETS,

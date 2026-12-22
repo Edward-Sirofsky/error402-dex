@@ -9,15 +9,9 @@ The Agents page shows the steps for each app. `/agent-setup.html` is the longer 
 
 ## Hosting the web version
 
-The public site is static, so `/mcp` and `/api/packs` need a small function next to it. Both handlers use only web standards:
+The public site is static files on Cloudflare Pages. `/mcp` and `/api/packs` run in a small Worker next to them, `packages/wallet-check/hosting/worker.ts`, which `npm run build` bundles into `dist/_worker.js`. `public/_routes.json` sends only those addresses to it. It needs no key, secret or environment variable.
 
-```ts
-const packs = createPacksService();
-const agent = createAgentEndpoint({ hosts: ['beta.error402.io'], packs });
-export const handle = async (request: Request) => await agent(request) ?? await packs(request);
-```
-
-`hosts` is the list of names the endpoint answers to. Requests for another host, or from another website, get 403. Put a rate limit in front of it before publishing. Review links lead back to the site that served the request, and only to the beta address or a loopback address.
+`HOSTS` in that file is the list of names the agent endpoint answers to. Requests for another host, or from another website, get 403. One visitor can make 90 agent calls a minute in each copy of the Worker; for a public launch, add a Cloudflare rate-limiting rule as well. Review links always lead to the beta address, or to a loopback address when run locally.
 
 ## Tools
 

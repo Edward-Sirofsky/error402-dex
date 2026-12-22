@@ -16,7 +16,8 @@ const MAX_ENTRIES = 300;
 class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 type Entry = { at: number; value: unknown };
 
-export function createPacksService({ fetch: get = fetch, now = Date.now }: { fetch?: typeof fetch; now?: () => number } = {}) {
+/** `share`: let visitors who ask at the same moment wait for one supplier call. Cloudflare Workers do not allow that. */
+export function createPacksService({ fetch: get = fetch, now = Date.now, share = true }: { fetch?: typeof fetch; now?: () => number; share?: boolean } = {}) {
   const cache = new Map<string, Entry>(), running = new Map<string, Promise<unknown>>();
 
   async function supplier(path: string): Promise<unknown> {
@@ -28,7 +29,8 @@ export function createPacksService({ fetch: get = fetch, now = Date.now }: { fet
   async function cached<T>(key: string, fresh: number, load: () => Promise<T>): Promise<{ data: T; at: number; stale: boolean }> {
     const hit = cache.get(key);
     if (hit && now() - hit.at < fresh) return { data: hit.value as T, at: hit.at, stale: false };
-    let work = running.get(key) as Promise<T> | undefined;
+    let work = share ? running.get(key) as Promise<T> | undefined : undefined;
+    if (!work && !share) work = load();
     if (!work) { work = load().finally(() => running.delete(key)); running.set(key, work); }
     try {
       const value = await work, at = now();

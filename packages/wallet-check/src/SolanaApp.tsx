@@ -38,7 +38,7 @@ export function SolanaApp({ network, onNetwork }: { network: SolanaNetwork; onNe
       if (data.mode !== 'simulation' || data.network !== network || !Array.isArray(data.steps)) throw new Error('Unexpected preview response.');
       if (controller.signal.aborted) return;
       setResult(data); setStatus('Example complete. These are simulated amounts, not your wallet balance or an executed trade.');
-    } catch { if (!controller.signal.aborted) setStatus('The local billing preview is unavailable. No payment or AI request was made.'); else setStatus('Preview stopped. No funds moved.'); }
+    } catch { if (!controller.signal.aborted) setStatus('This example is not online yet. No payment or AI request was made.'); else setStatus('Preview stopped. No funds moved.'); }
     finally { clearTimeout(timeout); if (pending.current === controller) { pending.current = null; setBusy(false); } }
   }
   const ledger = <section className="g-trades"><div className="g-trades-head"><strong>AI billing activity</strong><span className="muted">{result ? 'Simulated ledger' : 'No activity yet'}</span></div>
