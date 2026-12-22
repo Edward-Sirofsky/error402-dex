@@ -77,14 +77,14 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
   useEffect(() => {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, noise = new PackSound(); sound.current = noise; setSoundOn(noise.on);
     let made: PackScene | null = null;
-    try { made = new PackScene(canvas.current!, { phase: setPhase, tier: setReached, melted: share => { melted.current?.style.setProperty('--done', String(share)); }, open: () => ripNow.current() }, noise, calm); } catch { setFlat(true); setGlass(wantsSolid() ? 'solid' : 'css'); }
+    try { made = new PackScene(canvas.current!, { phase: setPhase, tier: setReached, melted: share => { melted.current?.style.setProperty('--done', String(share)); }, open: () => ripNow.current(), hover: over => { if (stage.current) stage.current.style.cursor = over ? 'pointer' : ''; } }, noise, calm); } catch { setFlat(true); setGlass(wantsSolid() ? 'solid' : 'css'); }
     scene.current = made;
     if (import.meta.env.DEV) (window as unknown as { packScene?: PackScene | null }).packScene = made;
     const measure = () => { const e = stage.current, r = e?.getBoundingClientRect(); if (e && r) made?.setStage({ left: r.left, top: r.top, width: r.width, height: getComputedStyle(e).visibility === 'hidden' ? 0 : r.height }); };
     place3d.current = measure;
     const resize = () => { made?.resize(); measure(); };
     const watch = new ResizeObserver(measure); if (stage.current) watch.observe(stage.current);
-    const move = (e: PointerEvent) => { if (e.pointerType === 'mouse') made?.move(e.clientX, e.clientY); };
+    const move = (e: PointerEvent) => { if (e.pointerType !== 'mouse') return; made?.move(e.clientX, e.clientY); made?.over((e.target as Element | null)?.closest?.('.k-stage') ? { x: e.clientX, y: e.clientY } : null); };
     measure(); addEventListener('resize', resize); addEventListener('scroll', measure, { passive: true, capture: true }); addEventListener('pointermove', move, { passive: true });
     const clock = setInterval(() => setNow(Date.now()), 30_000);
     return () => { clearInterval(clock); watch.disconnect(); removeEventListener('resize', resize); removeEventListener('scroll', measure, { capture: true }); removeEventListener('pointermove', move); made?.dispose(); noise.dispose(); scene.current = null; };
@@ -176,7 +176,7 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
 
       <section className="k-stage" ref={stage} aria-label={`${category} packs`} {...pointer}>
         <h2 className={flat ? 'k-flat-title' : 'k-hidden'}>{category}</h2>
-        {pack && !flat && <span className="k-hint">{touch ? 'Double-tap' : 'Double-click'} a {money(pack.price)} pack to open it. Grab one to throw it.</span>}
+        {pack && !flat && <span className="k-hint">{touch ? 'Double-tap' : 'Double-click'} any {money(pack.price)} pack to open it. Grab one to throw it.</span>}
       </section>
 
       <section className="g-center k-board" aria-label="Prizes and pulls">
@@ -217,7 +217,7 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
       {(phase === 'climbing' || phase === 'facedown' || phase === 'turning') && <ol className="k-scale" aria-hidden="true">{TIERS.map((t, i) => <li key={t} style={heat(t)} data-lit={i <= reached} data-now={i === reached}>{TIER_NAME[t]}</li>)}</ol>}
       {phase === 'facedown' && <div className="k-prompt k-prompt-low"><button className="g-connect" data-next onClick={() => scene.current?.release()}>Turn it over</button></div>}
       {phase === 'shown' && <Result key={current.key} opening={opening} flat={flat} busy={preparing} ago={ago(current.card.at, now)} onPlace={place} onNext={next} onRest={layOut} onFinish={finish}/>}
-      {phase === 'tally' && <Tally opening={opening} busy={preparing} onTurn={t => sound.current?.step(TIERS.indexOf(t), true)} onFinish={finish}/>}
+      {phase === 'tally' && <Tally opening={opening} busy={preparing} onTurn={t => sound.current?.card(t)} onFinish={finish}/>}
     </div>}
   </>;
 }

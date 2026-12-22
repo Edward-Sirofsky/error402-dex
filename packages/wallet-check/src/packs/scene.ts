@@ -18,6 +18,8 @@ type Body = {
   group: THREE.Group; front: THREE.Mesh; shade: THREE.Mesh; skins: THREE.ShaderMaterial[]; art: THREE.CanvasTexture; gone: number;
   p: THREE.Vector3; v: THREE.Vector3; home: THREE.Vector3; rot: THREE.Vector3; spin: THREE.Vector3; lean: number;
   scale: number; toScale: number; loose: number; seed: number; radius: number;
+  /** Its place in the circle, as a share of one lap, and the place it is moving to. */
+  slot: number; toSlot: number;
 };
 type Slab = { group: THREE.Group; front: THREE.ShaderMaterial; back: THREE.ShaderMaterial; edge: THREE.MeshBasicMaterial; textures: THREE.Texture[]; height: number };
 type Drag = { body: Body | null; id: number; x: number; y: number; at: number; sx: number; sy: number; st: number; moved: boolean; off: THREE.Vector3; u: number; v: number; torch: boolean; twice: boolean };
@@ -28,6 +30,9 @@ const ease = { out: (t: number) => 1 - (1 - t) ** 3, inOut: (t: number) => t < 0
 const TIER_STEPS = Object.values(TIER_HEAT);
 /** Packs on the stage, all of the chosen kind, and how many of them can stand together in front when several are bought. */
 const FLOATING = { wide: 9, narrow: 7 }, FAN = 5;
+/** How fast the packs circle the stage, in world units a second. */
+const PACE = 0.5;
+const wrap = (v: number) => v - Math.round(v);
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const vec3s = (ramp: Vec3[]) => ramp.map(c => new THREE.Vector3(...c));
 
@@ -84,7 +89,26 @@ const haloFragment = `precision highp float; varying vec2 vUv; uniform float uHe
 
 // The soft shade a pack throws on a white page. Dark pages have no use for it.
 const shadeFragment = `precision highp float; varying vec2 vUv; uniform float uPower; void main(){ vec2 q=abs((vUv-.5)*vec2(4.,5.))-vec2(.62,1.12); float d=length(max(q,0.))+min(max(q.x,q.y),0.); gl_FragColor=vec4(.02,.17,.40,uPower*pow(clamp(1.-d/.86,0.,1.),2.2)); }`;
-const EMBERS = 900;
+// Behind the card: slow rays of light, up to three rings running outwards, and one soft flash. Rarer cards get more of each.
+const auraFragment = `precision highp float; varying vec2 vUv; uniform float uHeat, uRays, uSpin, uFlash; uniform vec3 uRings; ${RAMP_GLSL}
+float ring(float r,float k){ float w=.05+k*.5, d=(r-.5-k*8.)/w; return exp(-d*d)*(1.-k)*(1.-k)*step(k,.999); }
+void main(){
+  vec2 p=(vUv-.5)*20.; float r=length(p); vec2 d=p/max(r,.001), s=vec2(cos(uSpin),sin(uSpin)), t=vec2(s.x,-s.y);
+  float a=noise(vec2(d.x*s.x-d.y*s.y,d.x*s.y+d.y*s.x)*2.6+9.), b=noise(vec2(d.x*t.x-d.y*t.y,d.x*t.y+d.y*t.x)*6.5+31.);
+  float rays=pow(smoothstep(.28,.95,a*.62+b*.5),1.7)*exp(-r*.3)*smoothstep(.2,1.5,r)*uRays;
+  float rings=ring(r,uRings.x)+ring(r,uRings.y)+ring(r,uRings.z), flash=exp(-r*r*.055)*uFlash, edge=1.-smoothstep(7.,10.,r);
+  vec3 c=ramp(uHeat); vec3 col=c*rays*1.15+mix(c,vec3(1.),.35)*rings*.75+mix(c,vec3(1.),.5)*flash*.8;
+  gl_FragColor=vec4(col*edge+(hash(gl_FragCoord.xy)-.5)/255.,1.);
+}`;
+/** What each rarity adds to the moment a card turns over. `beat`: seconds between heartbeats while it waits face down. */
+const SHOW: Record<Card['tier'], { rays: number; rings: number[]; rain: number; push: number; beat: number; breath: number }> = {
+  common: { rays: 0.28, rings: [0], rain: 0, push: 0, beat: 1.9, breath: 0 },
+  uncommon: { rays: 0.5, rings: [0, 0.3], rain: 0.9, push: 0, beat: 1.4, breath: 0 },
+  rare: { rays: 0.85, rings: [0, 0.34], rain: 2.6, push: 0.7, beat: 1.05, breath: 0.3 },
+  // The rings land on the three chords of the fanfare, and the gold starts to fall with the last one.
+  epic: { rays: 1.15, rings: [0, 0.5, 1], rain: 6, push: 1.3, beat: 0.76, breath: 0.55 },
+};
+const EMBERS = 1200;
 const PAGES = { dark: toLab(PAGE.dark), light: toLab(PAGE.light) };
 
 export class PackScene {
@@ -95,13 +119,19 @@ export class PackScene {
   private backCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private backdrop: THREE.ShaderMaterial;
   private shape = pillow(); private flat = new THREE.PlaneGeometry(4, 5);
-  private shadeSkin = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: shadeFragment, uniforms: { uPower: { value: 0 } } });
+  private shadeSkin = new THREE.ShaderMaterial({ blending: THREE.CustomBlending, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: shadeFragment, uniforms: { uPower: { value: 0 } } });
   private bodies: Body[] = [];
   /** Packs that made way for another price and are on their way out. */
   private leaving: Body[] = [];
   private pack: Pack | null = null; private wanted: { pack: Pack; count: number } | null = null;
   /** How many packs stand in front, ready to be opened. The first of `bodies` is always the next one. */
   private chosen = 1;
+  /** One pack was picked by hand and stands in front. Until then they all circle the stage as equals. */
+  private picked = false; private front: Body[] = [];
+  /** The packs that circle the stage, in order, and the same packs from the furthest to the nearest. */
+  private orbit: Body[] = []; private pile: Body[] = [];
+  private track = { x: 0, y: 0, r: 1, line: 0, squeeze: 1, size: 0.5 }; private flow = 0; private pace = 1;
+  private hover: Body | null = null; private mouse: { x: number; y: number } | null = null;
   /** True from the second pack of a run on, when there is nothing else left on the stage. */
   private solo = false;
   private get hero(): Body | null { return this.bodies[0] ?? null; }
@@ -111,7 +141,9 @@ export class PackScene {
   private slab: Slab | null = null;
   private retired = new Set<Slab>();
   private halo: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  private embers: { points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>; v: Float32Array; next: number };
+  private embers: { points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>; v: Float32Array; lift: Float32Array; next: number };
+  private aura: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private show = { tier: 'common' as Card['tier'], rays: 0, toRays: 0, flash: 0, tremble: 0, push: 0, toPush: 0, beat: 0, kick: 0, rain: 0, drops: 0, ring: 0 };
   private ray = new THREE.Raycaster();
   private view = { w: 1, h: 1, dpr: 1 };
   private stage: Rect = { left: 0, top: 0, width: 1, height: 1 };
@@ -128,7 +160,7 @@ export class PackScene {
   /** Glass panes in front of the packs, drawn here so they bend what floats behind them. Only while the page itself does not scroll. */
   private glass: GlassLayer | null = null; private panes: GlassField | null = null; private drawn = false; private still = matchMedia('(min-width:1051px) and (min-height:650px)');
 
-  constructor(private canvas: HTMLCanvasElement, private on: { phase: (phase: Phase) => void; tier: (index: number) => void; melted: (share: number) => void; open: () => void }, private sound: PackSound, private calm: boolean) {
+  constructor(private canvas: HTMLCanvasElement, private on: { phase: (phase: Phase) => void; tier: (index: number) => void; melted: (share: number) => void; open: () => void; hover?: (over: boolean) => void }, private sound: PackSound, private calm: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.autoClear = false;
     this.camera.position.z = DEPTH;
@@ -140,11 +172,13 @@ export class PackScene {
     this.backScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.backdrop));
     this.halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: haloFragment, uniforms: { uRamp: { value: vec3s(DARK) }, uHeat: { value: 0.2 }, uPower: { value: 0 } } }));
     this.halo.position.z = -0.8; this.scene.add(this.halo);
+    this.aura = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: auraFragment, uniforms: { uRamp: { value: vec3s(DARK) }, uHeat: { value: 0.3 }, uRays: { value: 0 }, uSpin: { value: 0 }, uFlash: { value: 0 }, uRings: { value: new THREE.Vector3(1, 1, 1) } } }));
+    this.aura.position.z = -1; this.aura.renderOrder = -1; this.aura.visible = false; this.scene.add(this.aura);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(EMBERS * 3), 3)); g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(EMBERS), 1)); g.setAttribute('aLife', new THREE.BufferAttribute(new Float32Array(EMBERS), 1));
     const points = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: emberVertex, fragmentShader: emberFragment, uniforms: { uRamp: { value: vec3s(DARK) }, uPx: { value: 1 }, uTop: { value: 1 } } }));
     points.frustumCulled = false; this.scene.add(points);
-    this.embers = { points, v: new Float32Array(EMBERS * 4), next: 0 };
+    this.embers = { points, v: new Float32Array(EMBERS * 4), lift: new Float32Array(EMBERS), next: 0 };
     const app = canvas.closest<HTMLElement>('.g-app');
     if (app && !wantsSolid()) try { this.glass = new GlassLayer(this.renderer.getContext() as WebGL2RenderingContext); this.panes = new GlassField(app, calm); } catch (error) { if (import.meta.env.DEV) console.error(error); }
     this.resize();
@@ -185,7 +219,7 @@ export class PackScene {
     await loadDisplayFont();
     if (this.disposed || this.wanted.pack !== pack || this.wanted.count !== count) return;
     if (this.pack?.code !== pack.code) {
-      this.drag = null; this.bodies.forEach(b => this.leave(b));
+      this.drag = null; this.picked = false; this.orbit = []; this.bodies.forEach(b => this.leave(b));
       const art = new THREE.CanvasTexture(packArt(pack)); art.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
       this.bodies = Array.from({ length: this.view.w < 760 ? FLOATING.narrow : FLOATING.wide }, (_, i) => this.create(pack, art, i));
       if (this.pack) this.sound.whoosh(0.25);
@@ -193,10 +227,17 @@ export class PackScene {
     }
     this.chosen = clamp(count, 1, Math.min(FAN, this.bodies.length)); this.layout();
   }
-  /** Brings a floating pack to the front; the one that was there takes its place. */
+  /** Brings a pack to the front; the one that was there takes its place in the circle. */
   private choose(body: Body) {
-    const at = this.bodies.indexOf(body); if (at < 1) return;
-    [this.bodies[0], this.bodies[at]] = [body, this.bodies[0]]; this.layout();
+    const old = this.front[0]; if (old === body) return;
+    const at = this.bodies.indexOf(body), place = this.orbit.indexOf(body); [this.bodies[0], this.bodies[at]] = [body, this.bodies[0]]; this.picked = true;
+    if (old && place >= 0) {
+      this.orbit[place] = old; old.slot = body.slot;
+      // They change places around each other, not through each other.
+      const dx = old.p.x - body.p.x, dy = old.p.y - body.p.y, d = Math.hypot(dx, dy) || 1, turn = this.calm ? 0 : 5.5 * (dx * (body.p.y - this.track.y) > 0 ? -1 : 1);
+      body.v.x -= dy / d * turn; body.v.y += dx / d * turn; old.v.x += dy / d * turn; old.v.y -= dx / d * turn;
+    }
+    this.layout();
   }
   private leave(body: Body) {
     if (this.calm) { this.remove(body); return; }
@@ -211,10 +252,11 @@ export class PackScene {
       uMelt: { value: 0 }, uTime: { value: 0 }, uMirror: { value: mirror }, uInner: { value: 0 }, uCut: { value: Math.max(0, CUTS.indexOf(pack.category)) } } });
     const skins = [make(0), make(1)], front = new THREE.Mesh(this.shape, skins[0]), back = new THREE.Mesh(this.shape, skins[1]);
     back.rotation.y = Math.PI;
+    front.onBeforeRender = this.whole;
     const group = new THREE.Group(); group.add(front, back); const shade = new THREE.Mesh(this.flat, this.shadeSkin); this.scene.add(group, shade);
     const seed = Math.random() * 100, side = index % 2 ? 1 : -1;
     // Newcomers fly in from the side they will live on.
-    return { group, front, shade, skins, art, gone: 0, p: new THREE.Vector3(side * (6 + index), (Math.random() - 0.5) * 5, -2), v: new THREE.Vector3(), home: new THREE.Vector3(), rot: new THREE.Vector3(0, side * 1.6, side * 0.6), spin: new THREE.Vector3(), lean: 0, scale: 0.4, toScale: 0.5, loose: 0, seed, radius: 1 };
+    return { group, front, shade, skins, art, gone: 0, p: new THREE.Vector3(side * (6 + index), (Math.random() - 0.5) * 5, -2), v: new THREE.Vector3(), home: new THREE.Vector3(), rot: new THREE.Vector3(0, side * 1.6, side * 0.6), spin: new THREE.Vector3(), lean: 0, scale: 0.4, toScale: 0.5, loose: 0, seed, radius: 1, slot: index / 9, toSlot: index / 9 };
   }
   private remove(body: Body) {
     this.scene.remove(body.group, body.shade); body.skins.forEach(s => s.dispose());
@@ -228,31 +270,75 @@ export class PackScene {
   private layout() {
     // The last strip of the stage belongs to the hint under the packs.
     const s = this.stage, k = this.unit(), tall = s.height - 40, centre = this.toWorld(s.left + s.width / 2, s.top + tall * 0.5), hw = s.width * k / 2, hh = tall * k / 2;
-    const front = this.bodies.slice(0, this.chosen), others = this.bodies.slice(this.chosen), n = others.length, wide = hw > hh * 1.1, many = front.length > 1;
-    const big = Math.min(hh * 1.86 / PACK_H, hw * (wide ? 0.62 : 0.92) / PACK_W) * (many ? 0.9 : 1);
+    const front = this.front = this.picked || this.chosen > 1 ? this.bodies.slice(0, this.chosen) : [], wide = hw > hh * 1.1, many = front.length > 1;
+    const big = Math.min(hh * 1.86 / PACK_H, hw * (hw > hh * 1.5 ? 0.62 : 0.86) / PACK_W) * (many ? 0.84 : 0.88);
     front.forEach((b, i) => {
       // Several packs stand like a hand of cards, the next one to open in front.
       const side = i % 2 ? 1 : -1, rank = Math.ceil(i / 2), depth = (DEPTH - 0.7 + rank * 0.34) / (DEPTH - 0.7);
       b.home.set((centre.x + side * rank * big * (wide ? 0.62 : 0.42)) * depth, (centre.y - rank * rank * big * 0.07) * depth, 0.7 - rank * 0.34);
       b.lean = -side * rank * 0.13; b.toScale = big * 0.94; b.radius = big * 1.1;
     });
-    others.forEach((b, i) => {
-      // Two loose groups either side of the chosen packs.
-      const side = i % 2 ? 1 : -1, rank = Math.floor(i / 2), rows = Math.ceil(n / 2), col = rank % 2, row = Math.floor(rank / 2), deep = Math.ceil(rows / 2);
-      const y = deep > 1 ? 0.54 - row / (deep - 1) * 0.98 : rows > 1 ? (col ? -0.3 : 0.26) : 0;
-      const x = (wide ? 0.54 + col * 0.31 : 0.62 + col * 0.2) + (front.length > 3 ? 0.1 : many ? 0.05 : 0), z = -1.1 - (b.seed % 1) * 1.5, depth = (DEPTH - z) / DEPTH;
-      b.home.set((centre.x + side * hw * x) * depth, (centre.y + hh * (y + (deep > 1 && col ? -0.1 : 0))) * depth, z); b.lean = (b.seed % 1 - 0.5) * 0.5;
-      b.toScale = big * clamp((n > 6 ? 0.42 : 0.5) * (wide ? 1 : 0.8), 0.2, 1) * depth; b.radius = b.toScale * 1.15;
-    });
+    // Everyone else circles the stage: the near half along the bottom, the far half along the top.
+    const n = Math.max(1, this.bodies.length - front.length), size = Math.min(hh * 0.98 / PACK_H, (4 * hw + 2.3 * hh) * 0.75 / n * (hw > hh * 1.5 ? 0.86 : 0.7) / PACK_W), r = Math.max(0.2, hh - size * PACK_H * 0.5 - 0.06), a = Math.max(0.3, hw - size * PACK_W * 0.55 - 0.08);
+    this.track = { x: centre.x, y: centre.y, r, line: Math.max(0, 2 * (a - r)), squeeze: Math.min(1, a / r), size };
+    this.orbit = this.orbit.filter(b => this.bodies.includes(b) && !front.includes(b));
+    for (const b of this.bodies) if (!front.includes(b) && !this.orbit.includes(b)) { if (this.pack && this.orbit.length) b.slot = this.nearest(b); this.orbit.push(b); }
+    const lap = (v: number) => v - Math.floor(v); this.orbit.sort((p, q) => lap(p.slot) - lap(q.slot));
+    // Even gaps, found by moving everyone as little as possible.
+    let sx = 0, sy = 0; this.orbit.forEach((b, i) => { const d = (b.slot - i / this.orbit.length) * Math.PI * 2; sx += Math.cos(d); sy += Math.sin(d); });
+    const shift = Math.atan2(sy, sx) / Math.PI / 2; this.orbit.forEach((b, i) => { b.toSlot = i / this.orbit.length + shift; b.lean = (b.seed % 1 - 0.5) * 0.42; });
+    this.circle(0);
   }
+  /** A point on the lap around the stage; `u` counts laps. */
+  private along(u: number) {
+    const { r, line, squeeze } = this.track, half = Math.PI * r; let d = (u - Math.floor(u)) * (2 * line + 2 * half), x: number, y: number;
+    if (d < line) { x = line / 2 - d; y = -r; } else if ((d -= line) < half) { const a = -Math.PI / 2 - d / r; x = -line / 2 + r * Math.cos(a); y = r * Math.sin(a); } else if ((d -= half) < line) { x = -line / 2 + d; y = r; } else { const a = Math.PI / 2 - (d - line) / r; x = line / 2 + r * Math.cos(a); y = r * Math.sin(a); }
+    return { x: x * squeeze, y, up: y / r };
+  }
+  private nearest(b: Body) {
+    const depth = (DEPTH - b.p.z) / DEPTH; let best = 0, least = Infinity;
+    for (let i = 0; i < 48; i++) { const p = this.along(i / 48), d = Math.hypot(this.track.x + p.x - b.p.x / depth, this.track.y + p.y - b.p.y / depth); if (d < least) { least = d; best = i / 48; } }
+    return best - this.flow;
+  }
+  /** Moves the circle on and tells every pack in it where to be. */
+  private circle(dt: number) {
+    const { x, y, r, line, size } = this.track, t = this.calm ? 0 : this.time, near = 1 - Math.exp(-dt * 2.4);
+    // It almost stops while the pointer rests on a pack, so any of them is easy to pick.
+    this.pace += ((this.hover || this.drag?.body ? 0.08 : 1) - this.pace) * (1 - Math.exp(-dt * 5));
+    if (!this.calm && this.phase === 'browse') this.flow = (this.flow + dt * this.pace * PACE / (2 * line + 2 * Math.PI * r)) % 1;
+    for (const b of this.orbit) {
+      b.slot += wrap(b.toSlot - b.slot) * near;
+      const p = this.along(b.slot + this.flow), over = b === this.hover, z = -1.35 - p.up * 0.95 + (b.seed % 1 - 0.5) * 0.4 + (over ? 0.5 : 0), depth = (DEPTH - z) / DEPTH;
+      b.home.set((x + p.x + Math.sin(t * 0.5 + b.seed) * 0.15) * depth, (y + p.y + (Math.sin(t * 0.62 + b.seed * 1.7) * 0.07 + Math.sin(p.x * 1.3 + b.seed * 3) * 0.05) * Math.min(1, r)) * depth, z);
+      b.toScale = size * (1 - p.up * 0.13 + (b.seed * 7 % 1 - 0.5) * 0.08) * (over ? 1.13 : 1) * depth; b.radius = b.toScale * 1.15;
+    }
+  }
+  /**
+   * Decides which pack is in front of which. Each one is then drawn whole over the ones behind it, with a clean depth
+   * buffer, so two packs can never cut into each other. In the circle two packs only change order while they are apart.
+   */
+  private stack() {
+    const pile = this.pile = [...this.pile.filter(b => this.orbit.includes(b)), ...this.orbit.filter(b => !this.pile.includes(b))];
+    const flat = (b: Body) => { const d = DEPTH / (DEPTH - b.p.z); return { x: b.p.x * d, y: b.p.y * d, s: b.scale * d }; };
+    for (let i = 0; i + 1 < pile.length; i++) { if (pile[i].p.z <= pile[i + 1].p.z) continue; const a = flat(pile[i]), b = flat(pile[i + 1]); if (Math.abs(a.x - b.x) > (a.s + b.s) * 1.08 || Math.abs(a.y - b.y) > (a.s + b.s) * 1.55) [pile[i], pile[i + 1]] = [pile[i + 1], pile[i]]; }
+    const held = this.drag?.body ?? null, top = this.phase === 'browse' ? held : this.hero, all = [...this.leaving, ...pile.filter(b => b !== this.hover), ...(this.hover && this.orbit.includes(this.hover) ? [this.hover] : []), ...[...this.front].reverse()];
+    [...all.filter(b => b !== top), ...(top ? [top] : [])].forEach((b, i) => { b.shade.renderOrder = i * 3; b.front.renderOrder = i * 3 + 1; b.group.children[1].renderOrder = i * 3 + 2; });
+  }
+  private whole = (renderer: THREE.WebGLRenderer) => { renderer.state.buffers.depth.setMask(true); renderer.clearDepth(); };
 
   // ---- Pointer -----------------------------------------------------------------------------------------------------
 
   private aim(x: number, y: number) { this.ray.setFromCamera(new THREE.Vector2(x / this.view.w * 2 - 1, 1 - y / this.view.h * 2), this.camera); }
   private packAt(x: number, y: number): Body | null {
     this.aim(x, y); this.scene.updateMatrixWorld();
-    const hit = this.ray.intersectObjects(this.bodies.map(b => b.front), false)[0];
-    return hit ? this.bodies.find(b => b.front === hit.object) ?? null : null;
+    const hit = new Set(this.ray.intersectObjects(this.bodies.map(b => b.front), false).map(h => h.object));
+    return this.bodies.filter(b => hit.has(b.front)).sort((a, b) => b.front.renderOrder - a.front.renderOrder)[0] ?? null;
+  }
+  /** Packs move, so a press that only just misses one still counts. */
+  private packNear(x: number, y: number): Body | null {
+    let best: Body | null = null, least = 0.42;
+    for (const b of this.bodies) { const at = this.toWorld(x, y, b.p.z), d = Math.hypot(Math.max(0, Math.abs(at.x - b.p.x) - b.scale), Math.max(0, Math.abs(at.y - b.p.y) - b.scale * 1.5)); if (d < least) { least = d; best = b; } }
+    return best;
   }
   private packUv(x: number, y: number): { u: number; v: number } | null {
     if (!this.hero) return null;
@@ -268,10 +354,14 @@ export class PackScene {
     // A second press on the same spot opens the pack that was just picked, even though that pack is already on its way to the front.
     const t = this.tapped; this.tapped = null;
     if (t && now - t.at < 450 && Math.hypot(x - t.x, y - t.y) < 28) { this.drag = { ...base, twice: true }; return true; }
-    const body = this.packAt(x, y); if (!body) return false;
+    const body = this.packAt(x, y) ?? this.packNear(x, y);
+    // A press next to the packs puts the picked one back with the others.
+    if (!body) { if (this.picked && this.chosen === 1) { this.picked = false; this.layout(); } return false; }
     const at = this.toWorld(x, y, body.p.z); this.drag = { ...base, body, off: new THREE.Vector3(body.p.x - at.x, body.p.y - at.y, 0) };
     body.loose = 1; this.sound.brush(); return true;
   }
+  /** Where a mouse is while it is over the stage, or null. Fingers do not hover. */
+  over(at: { x: number; y: number } | null) { this.mouse = at; }
   move(x: number, y: number) {
     this.look.tx = (x / this.view.w - 0.5) * 2; this.look.ty = (y / this.view.h - 0.5) * 2;
     const d = this.drag; if (!d) return;
@@ -353,8 +443,11 @@ export class PackScene {
 
   /** Plays one opening of a card that is already decided. During a run of several, the next pack drops straight in. */
   async open(card: Card, images: { front: HTMLImageElement; back: HTMLImageElement | null }, sold = false) {
-    const hero = this.hero, following = this.phase === 'shown' || this.phase === 'tally'; if (!hero || (!following && this.phase !== 'browse')) return;
-    const run = ++this.run, live = () => run === this.run && !this.disposed; this.settle(); this.fast = false; this.drag = null; this.cardArea = null;
+    const following = this.phase === 'shown' || this.phase === 'tally';
+    // Nobody picked one, so the pack nearest to the middle steps forward.
+    if (!this.front.length && !following && this.bodies.length) { const far = (b: Body) => Math.hypot(b.p.x - this.track.x, b.p.y - this.track.y); this.choose([...this.bodies].sort((a, b) => far(a) - far(b))[0]); }
+    const hero = this.hero; if (!hero || (!following && this.phase !== 'browse')) return; this.hover = null;
+    const run = ++this.run, live = () => run === this.run && !this.disposed; this.settle(); this.fast = false; this.drag = null; this.cardArea = null; this.quiet(); this.show.tier = card.tier;
     if (sold) { await this.cashOut(); if (!live()) return; this.clearSlab(); }
     this.solo = following;
     this.retire(); this.buildSlab(images); this.field.reset(); this.fieldMap.needsUpdate = true;
@@ -392,20 +485,35 @@ export class PackScene {
     const steps = TIER_STEPS, last = steps.indexOf(target);
     for (let i = 0; i <= last; i++) {
       const h0 = this.mood.heat, r0 = this.mood.rise; this.on.tier(i);
-      this.cue(() => { this.sound.step(i, i === last); if (!this.calm) this.burst(14 + i * 22, 1.2 + i * 0.7, steps[i]); });
+      this.cue(() => { this.sound.step(i, i === last ? card.tier : null); if (!this.calm) { this.burst(14 + i * 22, 1.2 + i * 0.7, steps[i]); if (i) this.ripple(); this.mood.shake = i * 0.16; } });
       await this.tween(this.calm ? 0.2 : 0.42 + i * 0.1, k => { this.mood.heat = h0 + (steps[i] - h0) * k; this.mood.rise = r0 + (0.46 + i * 0.17 - r0) * k; slab.back.uniforms.uRim.value = 0.35 + 0.5 * k; }, ease.out);
       if (!live()) return;
-      await this.hold(i === last ? 0.35 : 0.16 + i * 0.16); if (!live()) return;
+      // On the way to a rare card the pressure builds before every further step. It never builds and then stops short.
+      if (i === last || i === 0) await this.hold(i === last ? 0.35 : 0.16);
+      else { this.cue(() => this.sound.strain(i)); await this.tween(this.calm ? 0.2 : 0.26 + i * 0.2, k => { this.show.tremble = this.calm ? 0 : k * (0.35 + i * 0.3); }, ease.linear); this.show.tremble = 0; }
+      if (!live()) return;
     }
 
     // 4. It hangs there, face down, until it is turned.
     this.setPhase('facedown'); await this.wait(); if (!live()) return;
-    this.setPhase('turning'); this.cue(() => this.sound.turn());
-    slab.front.uniforms.uHot.value = 1; let hit = false;
-    await this.tween(this.calm ? 0.25 : 0.85, k => {
-      pose.turn = Math.PI * (1 - k); pose.lift = Math.sin(k * Math.PI) * 1.3;
-      if (!hit && k > 0.5) { hit = true; this.sound.hit(card.tier); if (!this.calm) { this.mood.shake = 0.3 + last * 0.4; this.burst(60 + last * 190, 3.4 + last * 1.7, target); } }
-    }, ease.inOut);
+    const show = SHOW[card.tier], drama = show.breath > 0 && !this.calm, f = this.show; let hit = false;
+    const strike = () => {
+      if (hit) return; hit = true; f.tremble = 0; f.toPush = 0; this.sound.hit(card.tier); if (this.calm) return;
+      this.mood.shake = 0.3 + last * 0.4; f.flash = 0.22 + last * 0.24; f.toRays = show.rays; this.burst(130 + last * 180, 4 + last * 1.6, target);
+      show.rings.forEach((at, n) => { const go = () => { if (!live()) return; this.ripple(); if (n) { this.mood.shake = Math.max(this.mood.shake, 0.45); f.flash = Math.max(f.flash, 0.3); this.burst(90, 4.4, target); } if (n === show.rings.length - 1) f.rain = show.rain; }; if (at && !this.fast) void this.hold(at).then(go); else go(); });
+    };
+    this.setPhase('turning'); slab.front.uniforms.uHot.value = 1;
+    if (drama) {
+      // A rare card stops on its edge and holds its breath before it swings round.
+      this.cue(() => this.sound.breath(0.62 + show.breath)); f.toPush = show.push;
+      await this.tween(0.62, k => { pose.turn = Math.PI * (1 - k * 0.45); pose.lift = k * 1.2; }, ease.inOut); if (!live()) return;
+      await this.tween(show.breath, k => { pose.turn = Math.PI * (0.55 - k * 0.03); f.tremble = 0.3 + k * 0.9; }, ease.linear); if (!live()) return;
+      strike(); const from = pose.turn, to = last === 3 ? -Math.PI * 2 : 0; // an epic one goes round once more
+      await this.tween(last === 3 ? 0.95 : 0.42, k => { pose.turn = from + (to - from) * k; pose.lift = 1.2 * (1 - k); }, ease.out); pose.turn = 0;
+    } else {
+      this.cue(() => this.sound.turn());
+      await this.tween(this.calm ? 0.25 : 0.85, k => { pose.turn = Math.PI * (1 - k); pose.lift = Math.sin(k * Math.PI) * 1.3; if (k > 0.5) strike(); }, ease.inOut);
+    }
     if (!live()) return;
     this.setPhase('shown'); const r1 = this.mood.rise;
     await Promise.all([this.tween(this.calm ? 0.4 : 1.5, k => { slab.front.uniforms.uHot.value = 1 - k; }, ease.linear), this.tween(this.calm ? 0.2 : 0.9, k => { this.mood.rise = r1 * (1 - k * 0.22); }, ease.inOut)]);
@@ -414,7 +522,7 @@ export class PackScene {
   /** Several packs were opened: the page lays the cards out itself, in front of a room as warm as the best of them. */
   tally(heat: number) {
     if (this.phase === 'tally') return;
-    ++this.run; this.settle(); this.fast = false; this.drag = null; this.sound.torch(false);
+    ++this.run; this.settle(); this.fast = false; this.drag = null; this.sound.torch(false); this.quiet();
     this.setPhase('tally'); this.on.tier(-1); this.retire(); if (this.hero) this.hero.group.visible = false;
     const h0 = this.mood.heat, r0 = this.mood.rise; void this.tween(this.calm ? 0.2 : 1.1, k => { this.mood.heat = h0 + (heat - h0) * k; this.mood.rise = r0 + (0.4 + heat * 0.35 - r0) * k; }, ease.out);
   }
@@ -423,10 +531,10 @@ export class PackScene {
 
   /** Puts the card away and brings the packs back. A sold card goes up in gold first. */
   async close(sold = false) {
-    const mine = ++this.run; this.skipQuietly();
+    const mine = ++this.run; this.skipQuietly(); this.quiet();
     if (sold) { await this.cashOut(); if (mine !== this.run || this.disposed) return; }
     const hero = this.hero, slab = this.slab;
-    this.sound.torch(false); this.setPhase('browse'); this.on.tier(-1);
+    this.sound.torch(false); this.setPhase('browse'); this.on.tier(-1); this.picked = false; this.layout();
     if (hero) {
       hero.skins.forEach(s => { s.uniforms.uHeatMap.value = this.coldMap; s.uniforms.uMelt.value = 0; s.uniforms.uInner.value = 0; s.side = THREE.FrontSide; s.needsUpdate = true; });
       hero.group.visible = true; hero.p.set(hero.home.x, hero.home.y - VIEW * 0.9, 0); hero.v.set(0, 0, 0); hero.loose = 0; hero.rot.set(0.6, -0.8, 0); hero.scale = hero.toScale;
@@ -445,12 +553,32 @@ export class PackScene {
     const area = this.phase === 'shown' || this.phase === 'selling' ? this.cardArea : null, room = area ? area.height * this.unit() * 0.92 : VIEW, wide = (area?.width ?? this.view.w) * this.unit();
     return Math.min(0.62 * VIEW / slab.height, room / slab.height, wide * 0.72 / 1.66); }
 
+  // ---- Around the card ---------------------------------------------------------------------------------------------
+
+  /** Ends the celebration of the last card: its light fades, no more gold falls, and its music makes room. */
+  private quiet() { const f = this.show; f.toRays = f.toPush = f.rain = f.tremble = f.beat = 0; this.sound.hush(); }
+  private ripple() { const r = this.aura.material.uniforms.uRings.value as THREE.Vector3, f = this.show; r.setComponent(f.ring, 0); f.ring = (f.ring + 1) % 3; }
+  private moveShow(dt: number) {
+    const f = this.show, u = this.aura.material.uniforms, r = u.uRings.value as THREE.Vector3, show = SHOW[f.tier], near = (v: number) => 1 - Math.exp(-dt * v);
+    f.rays += (f.toRays - f.rays) * near(f.toRays ? 1.8 : 6); f.flash = Math.max(0, f.flash - dt * 1.5); f.kick *= Math.exp(-dt * 6); f.push += (f.toPush - f.push) * near(f.toPush ? 2.6 : 7);
+    for (let i = 0; i < 3; i++) r.setComponent(i, Math.min(1, r.getComponent(i) + dt / 1.25));
+    // Face down, a good card already has a pulse.
+    if (this.phase === 'facedown' && show.beat && (f.beat -= dt) <= 0) { f.beat = show.beat; f.kick = 1; this.cue(() => this.sound.pulse(f.tier)); if (!this.calm) this.burst(f.tier === 'epic' ? 26 : f.tier === 'rare' ? 14 : 5, 1.5, this.mood.heat); }
+    if (f.rain > 0 && !this.calm) {
+      f.rain -= dt; f.drops += dt * (f.tier === 'epic' ? 80 : 45) * Math.min(1, f.rain); const wide = this.view.w * this.unit();
+      for (; f.drops >= 1; f.drops--) this.ember((Math.random() - 0.5) * wide * 1.1, VIEW * 0.54, -1.5 + Math.random() * 4, (Math.random() - 0.5) * 0.5, -1.4 - Math.random() * 1.2, 0, 0.035 + Math.random() ** 3 * 0.12, 2.6 + Math.random() * 1.8, -1.7);
+    }
+    const open = this.phase !== 'browse' && this.phase !== 'clearing' && this.phase !== 'tally';
+    this.aura.visible = open && (f.rays > 0.01 || f.flash > 0.01 || Math.min(r.x, r.y, r.z) < 0.99); this.aura.position.set(this.slabPose.x, this.slabPose.y + 0.12, -1);
+    u.uRays.value = f.rays * (1 + f.kick * 0.2); u.uFlash.value = f.flash; u.uSpin.value = this.time * 0.11; u.uHeat.value = this.mood.heat;
+  }
+
   // ---- Sparks ------------------------------------------------------------------------------------------------------
 
-  private ember(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number) {
+  private ember(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, lift = 1.1) {
     const e = this.embers, i = e.next; e.next = (i + 1) % EMBERS;
     const g = e.points.geometry; (g.attributes.position as THREE.BufferAttribute).setXYZ(i, x, y, z); (g.attributes.aSize as THREE.BufferAttribute).setX(i, size); (g.attributes.aLife as THREE.BufferAttribute).setX(i, 1);
-    e.v.set([vx, vy, vz, 1 / life], i * 4);
+    e.v.set([vx, vy, vz, 1 / life], i * 4); e.lift[i] = lift;
   }
   private burst(count: number, speed: number, heat: number) {
     this.embers.points.material.uniforms.uTop.value = Math.max(0.3, heat);
@@ -481,9 +609,10 @@ export class PackScene {
     m.dark += (m.toDark - m.dark) * near; m.shake = Math.max(0, m.shake - dt * 1.9);
     this.look.x += (this.look.tx - this.look.x) * near; this.look.y += (this.look.ty - this.look.y) * near;
     if (this.phase === 'browse') { const hot = this.pack ? priceHeat(this.pack.price) : 0.3; m.heat += (0.4 + hot * 0.4 - m.heat) * near * 0.5; m.rise += (1.16 + hot * 0.2 - m.rise) * near * 0.5; }
-    this.movePacks(dt);
+    const over = this.phase === 'browse' && this.mouse && !this.away && !this.drag ? this.packAt(this.mouse.x, this.mouse.y) : null; if (over !== this.hover) { this.hover = over; this.on.hover?.(!!over); }
+    this.circle(dt); this.movePacks(dt); this.stack();
     if (this.phase === 'sealed' || this.phase === 'melting') this.meltStep(dt);
-    this.moveSlab(dt); this.moveEmbers(dt);
+    this.moveSlab(dt); this.moveShow(dt); this.moveEmbers(dt);
   }
   private movePacks(dt: number) {
     const s = this.stage, k = this.unit(), c = this.toWorld(s.left + s.width / 2, s.top + s.height / 2), hw = s.width * k / 2, hh = s.height * k / 2, opening = this.phase !== 'browse';
@@ -493,7 +622,7 @@ export class PackScene {
       if (opening && hero) { const l = this.phase === 'sealed' || this.phase === 'melting'; if (l) { b.rot.x += (this.look.y * 0.16 - b.rot.x) * 0.1; b.rot.y += (this.look.x * 0.26 - b.rot.y) * 0.1; } this.pose(b); continue; }
       if (!held) {
         if (b.loose < 2) {
-          const pull = 1 - clamp(b.loose, 0, 1), t = this.time, drift = this.calm ? 0 : this.bodies.indexOf(b) < this.chosen ? 0.05 : 0.16;
+          const pull = 1 - clamp(b.loose, 0, 1), t = this.time, drift = this.calm || !this.front.includes(b) ? 0 : 0.06;
           const hx = b.home.x + Math.sin(t * 0.42 + b.seed) * drift, hy = b.home.y + Math.cos(t * 0.53 + b.seed * 1.7) * drift;
           b.v.x += (hx - b.p.x) * 11 * pull * dt; b.v.y += (hy - b.p.y) * 11 * pull * dt; b.v.z += (b.home.z - b.p.z) * 14 * dt; b.v.multiplyScalar(Math.exp(-dt * (pull > 0.5 ? 4.6 : 1.5)));
           b.loose = Math.max(0, b.loose - dt * 0.42);
@@ -505,9 +634,9 @@ export class PackScene {
         }
         b.p.addScaledVector(b.v, dt);
       }
-      const front = this.bodies.indexOf(b) < this.chosen, ry = front ? this.look.x * 0.42 : Math.sin(this.time * 0.36 + b.seed) * 0.42, rx = front ? this.look.y * 0.22 : Math.cos(this.time * 0.31 + b.seed) * 0.16, back = Math.exp(-dt * (b.loose > 0.4 ? 0.7 : 3));
+      const front = b === this.hover || this.front.includes(b), ry = front ? this.look.x * 0.42 : Math.sin(this.time * 0.36 + b.seed) * 0.42, rx = front ? this.look.y * 0.22 : Math.cos(this.time * 0.31 + b.seed) * 0.16, back = Math.exp(-dt * (b.loose > 0.4 ? 0.7 : 3));
       b.spin.multiplyScalar(back); b.rot.addScaledVector(b.spin, dt);
-      if (b.loose < 1.5) { const g = (1 - Math.exp(-dt * 3.2)) * (1 - clamp(b.loose * 1.4, 0, 1)); b.rot.y -= Math.round(b.rot.y / (Math.PI * 2)) * Math.PI * 2 * (g > 0.001 ? 1 : 0); b.rot.x -= Math.round(b.rot.x / (Math.PI * 2)) * Math.PI * 2 * (g > 0.001 ? 1 : 0); b.rot.x += (rx - b.rot.x) * g; b.rot.y += (ry - b.rot.y) * g; b.rot.z += (b.lean - b.rot.z) * g; }
+      if (b.loose < 1.5) { const g = (1 - Math.exp(-dt * 3.2)) * (1 - clamp(b.loose * 1.4, 0, 1)); b.rot.y -= Math.round(b.rot.y / (Math.PI * 2)) * Math.PI * 2 * (g > 0.001 ? 1 : 0); b.rot.x -= Math.round(b.rot.x / (Math.PI * 2)) * Math.PI * 2 * (g > 0.001 ? 1 : 0); b.rot.x += (rx - b.rot.x) * g; b.rot.y += (ry - b.rot.y) * g; b.rot.z += ((b === this.hover ? b.lean * 0.3 : b.lean) - b.rot.z) * g; }
       b.scale += (b.toScale * (held ? 1.06 : 1) - b.scale) * (1 - Math.exp(-dt * 6)); this.pose(b);
     }
     // Packs nudge each other apart when one is thrown into another.
@@ -551,12 +680,13 @@ export class PackScene {
       p.x += (to.x - p.x) * g; p.y += (to.y - 0.12 - p.y) * g;
     }
     const float = this.calm || inside ? 0 : Math.sin(this.time * 1.1) * 0.07, lean = inside ? 0.6 : 1;
-    slab.group.position.set(p.x, p.y + 0.12 + float, p.lift + (inside ? 0 : 0.05));
-    slab.group.rotation.set(this.look.y * 0.22 * lean, p.turn + this.look.x * 0.36 * lean, 0);
+    const f = this.show, jolt = () => (Math.random() - 0.5) * f.tremble;
+    slab.group.position.set(p.x + jolt() * 0.09, p.y + 0.12 + float + jolt() * 0.07, p.lift + (inside ? 0 : 0.05) + f.kick * 0.22);
+    slab.group.rotation.set(this.look.y * 0.22 * lean, p.turn + this.look.x * 0.36 * lean, jolt() * 0.06);
     const sweep = this.sweep() * 1.25; for (const s of [slab.front, slab.back]) { s.uniforms.uSweep.value = sweep; s.uniforms.uHeat.value = this.mood.heat; }
     slab.front.uniforms.uRim.value = 0.5 * slab.front.uniforms.uHot.value;
     h.position.x = p.x; h.position.y = p.y + 0.12; h.scale.set(9, 10, 1);
-    const power = this.phase === 'sealed' ? this.field.melted * 1.5 : this.phase === 'melting' ? 0.6 : 0.3 + this.mood.heat * 0.3;
+    const power = this.phase === 'sealed' ? this.field.melted * 1.5 : this.phase === 'melting' ? 0.6 : 0.3 + this.mood.heat * 0.3 + this.show.kick * 0.3 + this.show.tremble * 0.25;
     h.material.uniforms.uHeat.value = this.phase === 'sealed' || this.phase === 'melting' ? 0.86 : this.mood.heat; h.material.uniforms.uPower.value += (power - h.material.uniforms.uPower.value) * (1 - Math.exp(-dt * 7));
   }
   private moveEmbers(dt: number) {
@@ -564,7 +694,7 @@ export class PackScene {
     for (let i = 0; i < EMBERS; i++) {
       const l = life.getX(i); if (l <= 0) continue; any = true;
       const o = i * 4, drag = Math.exp(-dt * 1.5), x = pos.getX(i), y = pos.getY(i);
-      e.v[o] = e.v[o] * drag + Math.sin(y * 2.1 + this.time * 2 + i) * dt * 1.5; e.v[o + 1] = e.v[o + 1] * drag + dt * 1.1; e.v[o + 2] *= drag;
+      e.v[o] = e.v[o] * drag + Math.sin(y * 2.1 + this.time * 2 + i) * dt * 1.5; e.v[o + 1] = e.v[o + 1] * drag + dt * e.lift[i]; e.v[o + 2] *= drag;
       pos.setXYZ(i, x + e.v[o] * dt, y + e.v[o + 1] * dt, pos.getZ(i) + e.v[o + 2] * dt); life.setX(i, Math.max(0, l - dt * e.v[o + 3]));
     }
     e.points.visible = any; if (any) { pos.needsUpdate = life.needsUpdate = true; g.attributes.aSize.needsUpdate = true; }
@@ -583,8 +713,8 @@ export class PackScene {
       // Seen edge-on a turning pack throws a narrow shade. Nearer packs throw theirs a little further away.
       b.shade.visible = b.group.visible && shade > 0.01; b.shade.position.set(b.p.x + 0.05 * b.scale, b.p.y - (0.3 + (b.p.z + 3) * 0.03) * b.scale, b.p.z - 0.45); b.shade.rotation.z = b.rot.z; b.shade.scale.set(b.scale * Math.max(0.25, Math.abs(Math.cos(b.rot.y))), b.scale, 1);
     }
-    for (const b of [...this.bodies, ...this.leaving]) for (const skin of b.skins) { skin.uniforms.uSweep.value = sweep * 0.9; skin.uniforms.uAmbient.value = ambient; skin.uniforms.uTime.value = this.time; }
-    const shake = m.shake * m.shake * 0.16; this.camera.position.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, DEPTH);
+    for (const b of [...this.bodies, ...this.leaving]) for (const skin of b.skins) { skin.uniforms.uSweep.value = sweep * 0.9; skin.uniforms.uAmbient.value += (ambient + (b === this.hover ? 0.16 : 0) - skin.uniforms.uAmbient.value) * 0.16; skin.uniforms.uTime.value = this.time; }
+    const shake = m.shake * m.shake * 0.16; this.camera.position.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, DEPTH - this.show.push);
     this.renderer.clear(); this.renderer.render(this.backScene, this.backCamera); this.renderer.clearDepth(); this.renderer.render(this.scene, this.camera);
     const live = !!this.glass && this.still.matches;
     if (live) {
@@ -599,7 +729,7 @@ export class PackScene {
 
   dispose() {
     this.disposed = true; cancelAnimationFrame(this.frame); document.removeEventListener('visibilitychange', this.visibility); ++this.run; this.tweens.clear();
-    this.clearSlab(); const all = [...this.bodies, ...this.leaving]; this.bodies = []; this.leaving = []; all.forEach(b => this.remove(b)); this.shape.dispose(); this.flat.dispose(); this.shadeSkin.dispose(); this.fieldMap.dispose(); this.coldMap.dispose(); this.backdrop.dispose(); this.embers.points.geometry.dispose(); this.embers.points.material.dispose(); this.halo.geometry.dispose(); this.halo.material.dispose();
+    this.clearSlab(); const all = [...this.bodies, ...this.leaving]; this.bodies = []; this.leaving = []; all.forEach(b => this.remove(b)); this.shape.dispose(); this.flat.dispose(); this.shadeSkin.dispose(); this.fieldMap.dispose(); this.coldMap.dispose(); this.backdrop.dispose(); this.embers.points.geometry.dispose(); this.embers.points.material.dispose(); this.halo.geometry.dispose(); this.halo.material.dispose(); this.aura.geometry.dispose(); this.aura.material.dispose();
     this.panes?.dispose(); this.glass?.dispose(); this.panes = this.glass = null; setGlass(wantsSolid() ? 'solid' : 'css');
     this.renderer.dispose(); this.renderer.forceContextLoss(); // browsers allow only a few 3D canvases at a time
   }
