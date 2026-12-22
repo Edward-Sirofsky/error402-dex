@@ -44,9 +44,9 @@ npm run build
 
 ## Connect Claude Code or Codex
 
-The Agents page supports saved local MCP connections for desktop and terminal clients. Agents read markets and prepare unsigned testnet trade drafts; a review link opens the draft in error402 for a fresh quote and wallet confirmation. No signing key is needed by the connector.
+Claude and Codex can connect to error402 at `/mcp` and prepare trades and pack openings. They return a link; the person opens it, checks it and approves in their own wallet. The connector needs no key and cannot sign or spend.
 
-After installing dependencies, run `node scripts/agent-config.mjs commands` for registration commands tailored to your computer. See [the agent integration guide](docs/AGENT_INTEGRATION.md) and the website's **Agents → Set up connection** instructions. Client settings persist across sessions; the client, PC and testnet still need to be available.
+The steps are on the **Agents** page. See [the agent integration guide](docs/AGENT_INTEGRATION.md) for the tools, for hosting `/mcp`, and for running the connector as a local program instead.
 
 ## Live testnet deployment
 

@@ -1,0 +1,12 @@
+{
+  "name": "@error402/ai-billing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Test-only ERR billing domain and integration contracts; no keys or network access",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run --root ../.. packages/ai-billing/test",
+    "demo": "node --import tsx src/demo.ts"
+  }
+}

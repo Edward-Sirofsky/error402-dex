@@ -1,14 +1,21 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{Suspense,lazy,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MarketChart} from './MarketChart';
 import {marketHistory,readHistoryCache,saveHistoryCache,type Trade,type MarketHistory} from './market';
 import {readPool,positionOf,withdrawal,checkWithdrawal,type PoolSnapshot} from './position';
 import {checkDeposit} from './deposit';
 import './approved-glass.css';
+import './network.css';
+import {NetworkSelector} from './NetworkSelector';
+import {canChangeNetwork,type NetworkId} from './network';
+import {SolanaApp} from './SolanaApp';
 import './agent.css';
 import {AgentPanel} from './AgentPanel';
+import {Brand} from './Brand';
+import {Glow} from './Glow';
 import {intentForm,assertFreshAgentBlock,type AgentIntent} from '../../dex/src/agent-intent';
 import {readAgentHandoff} from '../../dex/src/agent-handoff';
+import {readRipLink} from '../../packs/src/handoff';
 import {getAddress,encodeFunctionData,type Address,type Hex,type Abi,parseAbi} from 'viem';
 import {transactionDeadline,client,guard,send,amount,balance,switchNetwork,formatUnits,erc20,routerAbi,pairAbi,minimumOutput,chainReader,releasesLock,TxError,type Connection,type Provider} from './wallet';
 import {TESTNET_TREASURY,factoryAbi,ZKSYS,TUSD,EXPLORER,route,type Deployment} from '../../dex/src/shared';
@@ -28,6 +35,8 @@ const STORAGE_BLOCKED='This browser is blocking site storage. error402 needs it 
 type Wallet={name:string;provider:Provider};
 type Quote={path:Address[];input:bigint;output:bigint;impact:number;minimum:bigint;time:number;from:number;to:number;text:string};
 const emptyTrades:Trade[]=[];
+// The 3D packs page is only downloaded when somebody opens it.
+const PacksPage=lazy(()=>import('./packs/PacksPage'));
 const short=(v:string)=>v.slice(0,8)+'…'+v.slice(-6);
 // The theme and chart cache are conveniences: if storage is unavailable the page still works without them.
 const remembered=(key:string)=>{try{return localStorage.getItem(key)}catch{return null}};
@@ -37,13 +46,16 @@ const store=storeLock();
 // A display read: it never writes (any migration of old data runs under the lock, see loadLocks).
 function storedLocks():{locks:PendingRecord[];ok:boolean}{try{return {locks:readLocks(localStorage,Date.now(),false),ok:true}}catch{return {locks:[],ok:false}}}
 
-export function App(){
- const [agentHandoff,setAgentHandoff]=useState(()=>readAgentHandoff(typeof window==='undefined'?'':window.location.hash));
+const linkInAddress=()=>typeof window==='undefined'?'':window.location.hash;
+
+export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
+ const [agentHandoff,setAgentHandoff]=useState(()=>readAgentHandoff(linkInAddress())),[rip,setRip]=useState(()=>({...readRipLink(linkInAddress()),id:0}));
  const [mode,setMode]=useState<'light'|'dark'>(()=>remembered('error402-mode')==='dark'?'dark':'light');
- const [page,setPage]=useState<'trade'|'pools'|'agents'>(agentHandoff.open?'agents':'trade'),[market,setMarket]=useState<1|2>(1),[period,setPeriod]=useState(900);
+ const [page,setPage]=useState<'trade'|'packs'|'pools'|'agents'>(rip.open?'packs':agentHandoff.open?'agents':'trade'),[market,setMarket]=useState<1|2>(1),[period,setPeriod]=useState(900);
  useEffect(()=>{
-  const read=()=>{const next=readAgentHandoff(window.location.hash);if(next.open){setAgentHandoff(next);setPage('agents');window.history.replaceState(null,'',window.location.pathname+window.location.search)}};
-  read();window.addEventListener('hashchange',read);return()=>window.removeEventListener('hashchange',read);
+  // Links from an agent only fill something in. The link is taken out of the address bar once it has been read.
+  const read=(arrived:boolean)=>{const draft=readAgentHandoff(window.location.hash),packs=readRipLink(window.location.hash);if(!draft.open&&!packs.open)return;if(arrived&&draft.open){setAgentHandoff(draft);setPage('agents')}if(arrived&&packs.open){setRip(last=>({...packs,id:last.id+1}));setPage('packs')}window.history.replaceState(null,'',window.location.pathname+window.location.search)};
+  const changed=()=>read(true);read(false);window.addEventListener('hashchange',changed);return()=>window.removeEventListener('hashchange',changed);
  },[]);
  const [mobilePane,setMobilePane]=useState<'swap'|'chart'>('swap');
  const [clock,setClock]=useState(Date.now()),[chooser,setChooser]=useState(false);
@@ -360,14 +372,16 @@ export function App(){
  const external=(url:string,text:React.ReactNode,title?:string)=><a href={url} target="_blank" rel="noopener noreferrer" title={title}>{text}</a>;
  const connect=(w:Wallet)=>void run(async()=>{const accounts=await w.provider.request({method:'eth_requestAccounts'});if(!accounts[0])throw new Error('No account selected');setConnection({provider:w.provider,name:w.name,address:getAddress(accounts[0])});clearQuote();setChooser(false);setStatus('Wallet connected. Checking network and balances.');});
  return <div id="glass402"><div className={`g-app sapphire${mode==='light'?' daylight':''}`} data-page={page}>
-  <header className="g-top"><div className="g-logo" aria-label="error402"><svg className="g-brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M6 8h11l-5 8h14M6 16h6l-5 8h19" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="square"/></svg>error<em>402</em></div>
-   <nav className="g-nav" aria-label="Main navigation">{(['trade','pools','agents'] as const).map(p=><button key={p} className={page===p?'chosen':''} aria-pressed={page===p} onClick={()=>setPage(p)}>{p[0].toUpperCase()+p.slice(1)}</button>)}</nav>
-   <div className="g-network"><i/>zkSYS testnet · 57057</div><div className="g-header-actions"><label className="g-theme-toggle"><span>{mode==='light'?'Light mode':'Dark mode'}</span><input type="checkbox" role="switch" aria-label="Dark mode" checked={mode==='dark'} onChange={e=>setMode(e.target.checked?'dark':'light')}/></label>
+  {page!=='packs'&&<Glow dark={mode==='dark'}/>}
+  <header className="g-top"><Brand/>
+   <nav className="g-nav" aria-label="Main navigation">{(['trade','packs','pools','agents'] as const).map(p=><button key={p} className={page===p?'chosen':''} aria-pressed={page===p} onClick={()=>setPage(p)}>{p[0].toUpperCase()+p.slice(1)}</button>)}</nav>
+   {page!=='packs'&&<NetworkSelector network="zksys-testnet" disabled={!canChangeNetwork(busy,locks.length,storageOk)} onChange={next=>{if(canChangeNetwork(busy,locks.length,storageOk))onNetwork(next)}}/>}<div className="g-header-actions"><label className="g-theme-toggle"><span>{mode==='light'?'Light mode':'Dark mode'}</span><input type="checkbox" role="switch" aria-label="Dark mode" checked={mode==='dark'} onChange={e=>setMode(e.target.checked?'dark':'light')}/></label>
    <div className="g-wallet-control" ref={walletMenu}><button className="g-connect" disabled={busy} onClick={()=>setChooser(!chooser)} aria-expanded={chooser} aria-haspopup="dialog" aria-controls="wallet-chooser">{connection?short(connection.address):'Connect wallet'}</button>
     {chooser&&<section id="wallet-chooser" className="g-wallet-picker" role="dialog" aria-label="Connect wallet"><div className="g-wallet-heading"><strong>Connect your wallet</strong><button className="g-wallet-close" aria-label="Close wallet chooser" onClick={()=>setChooser(false)}>×</button></div><p className="g-wallet-subtitle">Choose Pali or MetaMask</p><div className="g-wallet-options">{(['Pali','MetaMask'] as const).map(name=>{const w=wallets.find(w=>w.name===name);return <button className="g-wallet-choice" key={name} disabled={busy||!w} onClick={()=>w&&connect(w)}><span className="g-wallet-icon" aria-hidden="true">{name==='Pali'?'P':'M'}</span><span><strong>{name}</strong><small>{w?'Connect with '+name:'Not detected in this browser'}</small></span><span aria-hidden="true">↗</span></button>})}</div>{!wallets.length&&<p className="g-fine">Use a browser with Pali or MetaMask installed. On mobile, open this site in your wallet’s built-in browser.</p>}{connection&&<div className="g-wallet-manage"><small>{connection.name} · {short(connection.address)}</small><button className="g-secondary" disabled={busy} onClick={()=>void run(()=>switchNetwork(connection.provider))}>Switch to zkSYS testnet</button><button className="g-secondary" disabled={busy} onClick={()=>{setConnection(undefined);clearQuote();setBalances([]);setChooser(false)}}>Disconnect</button></div>}</section>}
    </div></div>
   </header>
-  <div className="g-eyebrow"><span className="finish">Midnight Blue / glass edition</span><span>Testnet beta · Test assets only · Experimental contracts</span></div>
+  <div className="g-eyebrow"><span>{page==='packs'?'Demo openings · Live supplier data · Buying is not switched on':'Testnet beta · Test assets only · Experimental contracts'}</span></div>
+  {page==='packs'&&<Suspense fallback={<p className="g-empty">Loading packs…</p>}><PacksPage key={rip.id} mode={mode} link={rip}/></Suspense>}
   {page==='trade'&&<div className={`g-layout mobile-${mobilePane}`}>
    <aside className="g-markets" aria-label="Markets"><p className="g-label">Markets</p>{([1,2] as const).map(i=><button className="market" key={i} aria-pressed={market===i} disabled={busy} onClick={()=>selectMarket(i)}><span className="coin">{i===1?'Z':'$'}</span><span><strong>{assets[i].symbol}</strong><small>Pair with TSYS</small></span></button>)}<div className="g-marketfoot">Your wallet.<br/>Your next move.<p>{external('https://faucet-zk.tanenbaum.io/','Get test gas ↗')}</p></div></aside>
    <div className="g-mobile-switch" aria-label="Trade view"><button aria-pressed={mobilePane==='swap'} onClick={()=>setMobilePane('swap')}>Swap</button><button aria-pressed={mobilePane==='chart'} onClick={()=>setMobilePane('chart')}>Chart &amp; trades</button></div>
@@ -399,13 +413,22 @@ export function App(){
     <aside className="g-pool-detail"><h3>TSYS / {selected.symbol}</h3><p className="g-pool-description">Add both assets at the current ratio.</p><div className="g-field"><label htmlFor="deposit-native">TSYS to deposit</label><div className="g-amountrow"><input id="deposit-native" inputMode="decimal" autoComplete="off" disabled={busy} value={nativeDeposit} onChange={e=>setDeposit(e.target.value)}/></div></div><div className="g-field"><label htmlFor="deposit-token">{selected.symbol} to deposit</label><div className="g-amountrow"><input id="deposit-token" inputMode="decimal" autoComplete="off" disabled={busy} value={tokenDeposit} onChange={e=>setTokenDeposit(e.target.value)}/></div></div><p className="g-fine">Changing TSYS fills the matching token amount. Minimum amounts allow 0.5% variation.{connection&&balances.length>Math.max(0,market)?` Your wallet: ${Number(balances[0]).toLocaleString('en-US',{maximumSignificantDigits:6})} TSYS · ${Number(balances[market]).toLocaleString('en-US',{maximumSignificantDigits:6})} ${selected.symbol}.`:''}</p><button className="g-action" disabled={busy||!connection||!pool||!!pending||!storageOk} onClick={()=>void run(addLiquidity)}>Approve token / add liquidity</button><button className="g-secondary" disabled={busy||!connection||!position?.lp||!!pending||!storageOk} onClick={()=>void run(removeLiquidity)}>Approve LP / remove my position</button><p className="g-fine">If approval is requested, confirm it first, then click again to deposit or withdraw. Removal returns your entire position; the minimum shown is sent with it.</p></aside>
    </div></section>}
   {page==='agents'&&<AgentPanel key={agentHandoff.text+agentHandoff.error} initialText={agentHandoff.text} initialError={agentHandoff.error} blocked={busy||locks.length>0||!storageOk} onReview={reviewAgentIntent}/> }
-  <section className="g-transaction" aria-label="Transaction status" aria-live="polite"><strong>Transaction status{pending&&!busy?` · ${stageLabels[explain(pending,resolution).stage]}`:stage!=='idle'?` · ${stageLabels[stage]}`:''}</strong>
+  {((page!=='packs'&&page!=='agents')||busy||pending||!storageOk)&&<section className="g-transaction" aria-label="Transaction status" aria-live="polite"><strong>Transaction status{pending&&!busy?` · ${stageLabels[explain(pending,resolution).stage]}`:stage!=='idle'?` · ${stageLabels[stage]}`:''}</strong>
    {pending&&!busy?<><p>{explain(pending,resolution).text}</p><p>Trading stays locked meanwhile so nothing is sent twice. Nothing is re-sent automatically.</p>{pending.hash&&external(`${EXPLORER}/tx/${pending.hash}`,'View this transaction ↗')}<button className="g-connect" onClick={()=>void run(()=>recoverLocks(true))}>Check status now</button>{resolution&&!isFinal(resolution)&&resolution.dismissible&&<button className="g-secondary" onClick={()=>dismiss(pending)}>{dismissLabel(pending)}</button>}</>:<><p>{status}</p>{tx&&external(`${EXPLORER}/tx/${tx}`,'View transaction ↗')}{busy&&(stage==='awaiting-wallet'||stage==='submitted')&&<button className="g-secondary" onClick={()=>stopWaiting.current?.()}>Wallet closed or showing an error? Stop waiting</button>}</>}
    {stalled&&<p role="status">{stalled}</p>}
    {!storageOk&&<p>{STORAGE_BLOCKED}</p>}
-  </section>
-  <footer className="g-footer"><button className="g-connect" disabled={busy} onClick={()=>{setFullRefresh(x=>x+1)}}>Refresh data</button>{external(`${EXPLORER}/address/${TESTNET_TREASURY}`,'Fee treasury')}{external(`${EXPLORER}/token/${ZKSYS}`,'ZKSYS contract')}{external(`${EXPLORER}/token/${TUSD}`,'tUSD contract')}<span>error402 · zkSYS testnet beta · Test assets only</span></footer>
+  </section>}
+  <footer className="g-footer">{page==='packs'?<><span>Card data from Collector Crypt</span><span>error402 · Packs demo · Nothing here can be bought yet</span></>:<><button className="g-connect" disabled={busy} onClick={()=>{setFullRefresh(x=>x+1)}}>Refresh data</button>{external(`${EXPLORER}/address/${TESTNET_TREASURY}`,'Fee treasury')}{external(`${EXPLORER}/token/${ZKSYS}`,'ZKSYS contract')}{external(`${EXPLORER}/token/${TUSD}`,'tUSD contract')}<span>error402 · zkSYS testnet beta · Test assets only</span></>}</footer>
  </div></div>;
+}
+// A different network mounts a different runtime. EVM listeners/pollers are cleaned up,
+// and wallet connections, quotes and balances are never carried between chains.
+export function App({initialNetwork='zksys-testnet'}:{initialNetwork?:NetworkId}={}){
+ const [network,setNetwork]=useState<NetworkId>(initialNetwork);
+ useEffect(()=>{document.title=network==='zksys-testnet'?'error402 | zkSYS Testnet DEX':network==='solana-devnet'?'error402 | Solana Devnet Preview':'error402 | Solana Mainnet Preview'},[network]);
+ // Agent links belong to the zkSYS view, so one that arrives on a Solana page opens it there.
+ useEffect(()=>{if(network==='zksys-testnet')return;const arrive=()=>{if(readAgentHandoff(linkInAddress()).open||readRipLink(linkInAddress()).open)setNetwork('zksys-testnet')};window.addEventListener('hashchange',arrive);return()=>window.removeEventListener('hashchange',arrive)},[network]);
+ return network==='zksys-testnet'?<ZkSysApp key={network} onNetwork={setNetwork}/>:<SolanaApp key={network} network={network} onNetwork={setNetwork}/>;
 }
 // Mounted only when the page has its root element, so tests can import and render <App/> on their own.
 const root=typeof document==='undefined'?null:document.getElementById('root');

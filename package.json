@@ -11,12 +11,15 @@
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "tsc -p packages/dex && tsc -p packages/wallet-check && tsc -p packages/agent-connector",
+    "typecheck": "tsc -p packages/dex && tsc -p packages/wallet-check && tsc -p packages/ai-billing && tsc -p packages/agent-connector && tsc -p packages/packs",
     "test": "vitest run",
     "test:watch": "vitest",
     "demo": "node --import tsx packages/dex/src/demo.ts",
     "dev": "npm run dev --workspace @error402/wallet-check",
     "build": "npm run build --workspace @error402/wallet-check",
+    "test:ai": "vitest run packages/ai-billing/test",
+    "demo:ai": "node --import tsx packages/ai-billing/src/demo.ts",
+    "dev:ai": "node --import tsx packages/ai-billing/src/server.ts",
     "agent:mcp": "node --import tsx packages/agent-connector/src/server.ts"
   },
   "devDependencies": {

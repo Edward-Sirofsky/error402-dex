@@ -1,0 +1,7 @@
+{
+  "name": "@error402/packs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only card pack data for error402: packs, odds, stock and real past pulls from Collector Crypt"
+}

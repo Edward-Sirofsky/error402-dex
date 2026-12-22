@@ -8,6 +8,7 @@ Brand assets excluded from the MIT licence:
 
 | File | What it is |
 |---|---|
+| `packages/wallet-check/src/mark.ts` | error402 name and logo (header, packs) |
 | `packages/wallet-check/public/favicon.svg` | error402 logo (browser icon) |
 | `packages/wallet-check/public/apple-touch-icon.png` | error402 logo (home-screen icon) |
 | `packages/wallet-check/public/social-preview.png` | error402 social sharing image with name and logo |

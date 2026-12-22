@@ -9,7 +9,7 @@ describe('real MCP stdio connection', () => {
     try {
       await client.connect(transport);
       const listed = await client.listTools();
-      expect(listed.tools.map(tool=>tool.name).sort()).toEqual(['get_dex_capabilities','list_spot_markets','prepare_spot_swap','quote_spot_swap']);
+      expect(listed.tools.map(tool=>tool.name).sort()).toEqual(['get_dex_capabilities','list_packs','list_spot_markets','look_inside_pack','prepare_pack_rip','prepare_spot_swap','quote_spot_swap']);
       const prepared = await client.callTool({name:'prepare_spot_swap',arguments:{from:'TSYS',to:'tUSD',amount:'0.0001'}});
       expect(prepared.isError).not.toBe(true);
       expect(prepared.structuredContent).toMatchObject({status:'unsigned-unquoted-draft',executionEnabled:false,intent:{chainId:57057,slippageBps:50}});

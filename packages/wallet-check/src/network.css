@@ -1,0 +1,54 @@
+/* Extend the existing glass theme; leave its layout, spacing and palette intact. */
+#glass402 .g-network{position:relative;z-index:30;font-size:13px;}#glass402 .g-network i{display:none;}
+#glass402 .g-app .n-button{display:flex;align-items:center;gap:9px;min-height:44px;padding:5px 13px 5px 7px;border:1px solid var(--edge);border-radius:24px;background:var(--glass);box-shadow:inset 0 1px 0 var(--shine);color:var(--ink);font-size:13px;font-weight:550;white-space:nowrap;}
+#glass402 .n-icon{width:30px;height:30px;padding:5px;flex:none;border-radius:50%;color:#fff;background:linear-gradient(150deg,#4c95e4,#1c5aa6);}
+#glass402 .n-badge{padding:3px 8px;border-radius:20px;font-size:11px;font-weight:500;color:var(--muted);box-shadow:inset 0 0 0 1px var(--edge);}
+#glass402 .n-chevron{width:12px;height:12px;color:var(--muted);transition:transform .18s ease;}#glass402 .n-button[aria-expanded=true] .n-chevron{transform:rotate(180deg);}
+#glass402 .n-menu{position:absolute;top:calc(100% + 8px);left:0;width:max-content;min-width:320px;max-width:calc(100vw - 32px);padding:8px;border:1px solid var(--edge);border-radius:24px;background:var(--pane-solid);color:var(--ink);box-shadow:inset 0 1px 0 var(--shine),0 24px 60px rgba(4,12,26,.26);animation:n-in .16s ease-out;}
+#glass402 .n-menu p{margin:6px 12px 8px;font-size:12px;color:var(--muted);}#glass402 .n-note{display:block;margin:8px 12px 6px;font-size:12px;line-height:1.45;color:var(--muted);}
+#glass402 .n-menu ul{margin:0;padding:0;list-style:none;outline:0;display:grid;gap:2px;}
+#glass402 .n-menu li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;min-height:56px;padding:8px 12px 8px 10px;border-radius:17px;cursor:pointer;}
+#glass402 .n-menu li[data-at=true]{background:color-mix(in srgb,var(--brand-blue) 13%,transparent);}
+#glass402 .n-menu li strong{display:block;font-size:14px;font-weight:550;}#glass402 .n-menu li small{display:block;margin-top:2px;font-size:12px;color:var(--muted);}
+#glass402 .n-menu li:not([aria-selected=true]) .n-icon{color:var(--muted);background:var(--inset);}
+#glass402 .n-menu li[aria-selected=true] .n-badge{color:#fff;background:var(--brand-blue);box-shadow:none;}
+#glass402 .g-app.sapphire{--pane-solid:#0e0e12;--link:#84b6ec;}#glass402 .g-app.sapphire.daylight{--pane-solid:#fbfdff;--link:var(--accent);}
+@keyframes n-in{from{opacity:0;transform:translateY(-5px);}}@media(prefers-reduced-motion:reduce){#glass402 .n-menu{animation:none;}}
+#glass402 .g-ai-overview{padding:18px 20px;}
+#glass402 .g-ai-overview h2{font-size:22px;letter-spacing:-.6px;margin:6px 0 12px;}
+#glass402 .g-ai-overview>p{font-size:13px;line-height:1.6;color:var(--muted);}
+#glass402 .g-ai-flow{padding:0;list-style:none;counter-reset:flow;display:grid;gap:0;}
+#glass402 .g-ai-flow li{counter-increment:flow;display:grid;grid-template-columns:26px 1fr;gap:4px 10px;padding:13px 0;border-bottom:1px solid var(--edge);font-size:12px;}
+#glass402 .g-ai-flow li::before{content:counter(flow);grid-row:span 2;color:var(--accent);font-weight:600;}
+#glass402 .g-ai-flow li span{color:var(--muted);line-height:1.5;}
+#glass402 .g-solana-layout .g-receipt p{font-size:11px;overflow-wrap:anywhere;}
+@media(max-width:700px){#glass402 .n-menu{min-width:min(320px,calc(100vw - 32px));}#glass402 .g-solana-layout .g-center,#glass402 .g-solana-layout .g-ticket{display:block!important;}#glass402 .g-solana-layout .g-ticket{order:1;}#glass402 .g-solana-layout .g-center{order:2;}#glass402 .g-solana-layout .g-markets{order:0;}#glass402 .g-ai-overview{padding:16px;}}
+
+/* Read-only short market discovery, using the existing glass palette. */
+#glass402 .g-short-page{min-width:0;padding:16px 0;}
+#glass402 .g-short-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:12px;}
+#glass402 .g-short-heading h2{font-size:24px;letter-spacing:-.7px;margin:6px 0;}
+#glass402 .g-short-heading p{color:var(--muted);font-size:12px;}
+#glass402 .g-short-heading .g-secondary{width:auto;min-width:150px;}
+#glass402 .g-short-status{font-size:12px;color:var(--muted);padding:10px 0;}
+#glass402 .g-short-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px;margin:24px 0;}
+#glass402 .g-short-stats dt{color:var(--muted);font-size:11px;line-height:1.5;}
+#glass402 .g-short-stats dd{margin:6px 0 0;font-size:17px;font-weight:550;overflow-wrap:anywhere;}
+#glass402 .g-short-page a{color:var(--accent);font-size:12px;}
+#glass402 .g-short-layout .g-markets{min-width:0;}
+@media(min-width:701px){#glass402 .g-app>.g-short-page{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;}}
+@media(max-width:1050px){#glass402 .g-short-layout .g-markets{flex-wrap:wrap;}}
+@media(max-width:700px){#glass402 .g-short-heading{align-items:flex-start;flex-direction:column;gap:4px;}#glass402 .g-short-heading h2{font-size:23px;}#glass402 .g-short-layout .g-center{order:1;}#glass402 .g-short-layout .g-ticket{order:2;}#glass402 .g-short-layout .g-markets{overflow-x:auto;flex-wrap:nowrap;}#glass402 .g-short-layout .market{flex:0 0 auto;min-width:90px;}}
+
+#glass402 .g-logo{line-height:0;}#glass402 .g-wordmark{height:.84em;width:auto;display:block;}#glass402 .g-mark-cold{fill:var(--mark-cold);}#glass402 .g-mark-hot{fill:var(--mark-hot);}
+#glass402 .g-app.sapphire{--mark-cold:#4d92dc;--mark-hot:#ffb040;}#glass402 .g-app.sapphire.daylight{--mark-cold:#245a97;--mark-hot:#e6900f;}
+
+/* Heat: the third colour. Blue stays the working colour; gold only ever appears as light. The glow itself is Glow.tsx. */
+#glass402 .g-app.sapphire::before,#glass402 .g-app.sapphire::after{display:none;}
+#glass402 .g-glow{position:fixed;z-index:-2;inset:0;width:100%;height:100%;pointer-events:none;}
+#glass402 div.g-glow{background:radial-gradient(62vw 62vh at 50% 106% in oklab,#fdf0dc,#8fc0ee 24%,#1c5aa6 48%,transparent);opacity:.5;}
+#glass402 .g-app.sapphire .g-transaction{background:var(--pane-solid);}
+#glass402 .g-app.sapphire .g-footer{padding:8px 18px;border-radius:22px;background:color-mix(in srgb,var(--pane-solid) 88%,transparent);}
+#glass402 .g-nav .chosen{background:linear-gradient(90deg,var(--mark-cold),var(--mark-hot)) 50% calc(100% - 5px)/20px 2px no-repeat,linear-gradient(145deg,var(--glass),transparent);}
+/* Brand blue is too dark to read as text on near-black, so text and icons use its lighter shade there. */
+#glass402 .g-app.sapphire:not(.daylight) :is(a,.coin,.a-mark,.g-token-stack b,.g-wallet-icon){color:#84b6ec;}

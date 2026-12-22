@@ -1,23 +1,41 @@
-# Saved testnet agent connections
+# Agent connections
 
-error402 provides a local stdio MCP connector for Codex desktop/CLI, Claude Code desktop/CLI, and compatible clients. Registration persists in client configuration; the client starts the process for sessions. There is no public HTTP service, signing endpoint, wallet key storage or background trading daemon.
+Claude, Codex and other MCP clients can read error402 and prepare links. They cannot sign, buy, sell or move anything. The same tools are offered in two ways:
 
-The website's Agents page links to `/agent-setup.html`. Install with `npm ci --ignore-scripts`, then run `node scripts/agent-config.mjs commands` for computer-specific registration commands. Use `codex` or `claude` instead of `commands` to print configuration snippets. Do not overwrite unrelated client settings. Keep the checkout and Node at the configured paths.
+- **Over the web:** `packages/agent-connector/src/http.ts` is a plain `(Request) => Response` handler for `/mcp`, with `/mcp/status` for the Agents page. It keeps no accounts, cookies or sessions. `npm run dev` and `vite preview` serve it next to the website. Phones and claude.ai need it on a public address.
+- **As a local program:** `packages/agent-connector/src/server.ts` over stdio. `node scripts/agent-config.mjs commands` prints the registration commands. Earlier registrations keep working.
 
-## Tool flow
+The Agents page shows the steps for each app. `/agent-setup.html` is the longer guide.
 
-1. `get_dex_capabilities`: supported chain and connection limitations.
+## Hosting the web version
+
+The public site is static, so `/mcp` and `/api/packs` need a small function next to it. Both handlers use only web standards:
+
+```ts
+const packs = createPacksService();
+const agent = createAgentEndpoint({ hosts: ['beta.error402.io'], packs });
+export const handle = async (request: Request) => await agent(request) ?? await packs(request);
+```
+
+`hosts` is the list of names the endpoint answers to. Requests for another host, or from another website, get 403. Put a rate limit in front of it before publishing. Review links lead back to the site that served the request, and only to the beta address or a loopback address.
+
+## Tools
+
+1. `get_dex_capabilities`: supported chain and limits.
 2. `list_spot_markets`: configured TSYS/ZKSYS and TSYS/tUSD pools; not a current liquidity guarantee.
 3. `quote_spot_swap`: read chain 57057, verify deployment, pin reads to one fresh block, calculate output/minimum and reject excessive price difference.
-4. `prepare_spot_swap`: validate an unsigned intent and return `reviewUrl` plus `intentJson` for compatibility. It may create an unquoted draft while the RPC is unavailable; this must not be represented as an executable quote.
+4. `prepare_spot_swap`: validate an unsigned intent and return `reviewUrl` plus `intentJson`. It may create an unquoted draft while the RPC is unavailable; this must not be represented as an executable quote.
+5. `list_packs`: open card packs with price, exact odds, value ranges and sell-back rate.
+6. `look_inside_pack`: the most valuable cards of one rarity that are in a pack now.
+7. `prepare_pack_rip`: return `ripUrl`, which opens the Packs page with a pack, 1 to 10 packs and the auto-sell choice filled in. It does not open or buy anything. Pack openings are demos.
 
 The link contains the strict intent in a URL fragment, not a query string. The frontend removes that fragment from the address bar after reading it, displays the draft in Agents, and requires a user action to load the swap form. It cannot import a recipient, calldata, approval transaction or altered slippage. Existing wallet, pending-request, cross-tab and quote-floor controls still apply. Opening a link never calls a wallet signing method.
 
-The default review destination is `https://beta.error402.io/`. Developers can set `ERROR402_REVIEW_URL=http://127.0.0.1:4030/` for a local preview. Only that beta origin and HTTP loopback roots are accepted. Client configuration does not provide blanket execution permission.
+The default review destination is `https://beta.error402.io/`. For the local program, developers can set `ERROR402_REVIEW_URL=http://127.0.0.1:4030/` for a local preview. Only that beta origin and HTTP loopback roots are accepted. Client configuration does not provide blanket execution permission.
 
 ## Reconnection
 
-The connector keeps no account state. A new process discovers the same tools and needs no re-pairing, secret or session token. Client restart/reconnect is the recovery path if a process or client fails. This does not promise uninterrupted operation while the PC sleeps, apps are closed, the client disables the connector or the RPC stops producing blocks. The website cannot inspect local client registration and does not claim a live connection.
+The connector keeps no state, so a client needs no pairing or secret and can reconnect at any time. The status on the Agents page is the endpoint's own; the website cannot see whether your app is connected.
 
 ## Testnet availability
 

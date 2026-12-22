@@ -1,19 +1,20 @@
-import { readFileSync } from 'node:fs';
 import { createPublicClient, http, parseUnits, formatUnits, zeroAddress, type PublicClient, type Address } from 'viem';
 import { AGENT_ASSETS, parseAgentIntent, type AgentIntent } from '../../dex/src/agent-intent.js';
 import { reviewSite, tradeReviewUrl } from '../../dex/src/agent-handoff.js';
+import zksysTestnet from '../../dex/deployments/zksys-testnet.json' with { type: 'json' };
 import { chain, RPC, CHAIN_ID, route, minimumOutput, routerAbi, factoryAbi, pairAbi, erc20, type Deployment } from '../../dex/src/shared.js';
 
-export const deployment = JSON.parse(readFileSync(new URL('../../dex/deployments/zksys-testnet.json', import.meta.url), 'utf8')) as Deployment;
+export const deployment = zksysTestnet as Deployment;
 export const rpc = createPublicClient({ chain, transport: http(RPC, { timeout: 8_000, retryCount: 0 }) });
 export class AgentReadError extends Error {}
-const reviewBase = () => reviewSite(process.env.ERROR402_REVIEW_URL);
-export function capabilities() {
+/** Where links point when the tools run as a local program. The web version points at the site it is served from. */
+export const reviewBase = () => reviewSite(process.env.ERROR402_REVIEW_URL);
+export function capabilities(site = reviewBase()) {
   return { network: 'zksys-testnet', chainId: CHAIN_ID, testAssetsOnly: true, mode: 'wallet-reviewed-spot',
     signingEnabled: false, autonomousExecution: false, supportedAssets: AGENT_ASSETS,
-    available: ['list configured spot markets', 'read fresh swap quote', 'prepare unsigned trade intent'],
-    unavailable: ['send transactions', 'sign', 'hold keys', 'Solana execution', 'shorting', 'automatic approvals'],
-    reviewSite: reviewBase(), connection: 'Saved local MCP registration; the client starts this process for each session.', warning: 'A saved connection is not an always-running agent or wallet permission. Network and host-client availability still apply.' };
+    available: ['list configured spot markets', 'read fresh swap quote', 'prepare unsigned trade intent', 'list card packs with odds', 'show the best cards in a pack', 'prepare a link to a demo pack opening'],
+    unavailable: ['send transactions', 'sign', 'hold keys', 'Solana execution', 'shorting', 'automatic approvals', 'buying or opening packs'],
+    reviewSite: site, warning: 'A saved connection is not an always-running agent or wallet permission. Network and host-client availability still apply.' };
 }
 export function markets() {
   return { network: 'zksys-testnet', chainId: CHAIN_ID, router: deployment.router,
@@ -21,10 +22,10 @@ export function markets() {
     status: 'configured-deployment-not-live-liquidity', feeBpsPerPool: 30, slippageBps: 50,
     note: 'Read a fresh quote before assessing a route. Token-to-token swaps route through wrapped TSYS and traverse two pools.' };
 }
-export function prepare(input: { from: string; to: string; amount: string }) {
+export function prepare(input: { from: string; to: string; amount: string }, site = reviewBase()) {
   const intent = parseAgentIntent({ version: 1, chainId: CHAIN_ID, kind: 'spot-swap', ...input, slippageBps: 50 });
   return { status: 'unsigned-unquoted-draft', executionEnabled: false, intent,
-    reviewUrl: tradeReviewUrl(intent, reviewBase()),
+    reviewUrl: tradeReviewUrl(intent, site),
     intentJson: JSON.stringify(intent, null, 2),
     next: 'Give the person reviewUrl as a clickable Review trade link. It opens the draft in error402 without copying JSON. They review it, request a fresh quote and confirm in their wallet. Never claim this draft executed. No wallet access or transaction is authorized by this link.' };
 }
