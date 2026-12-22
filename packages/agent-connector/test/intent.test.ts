@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAgentIntent, parseAgentIntentText, intentForm, assertFreshAgentBlock } from '../../dex/src/agent-intent.js';
+import { parseAgentIntent, parseAgentIntentText, intentForm } from '../../dex/src/agent-intent.js';
 const valid = { version: 1, chainId: 57057, kind: 'spot-swap', from: 'TSYS', to: 'tUSD', amount: '0.0001', slippageBps: 50 };
 describe('untrusted agent intents', () => {
   it('accepts a precise intent without importing recipient, calldata or authority', () => {
@@ -14,10 +14,5 @@ describe('untrusted agent intents', () => {
     expect(()=>parseAgentIntent({...valid,from:'tUSD',to:'TSYS',amount:'0.0000001'})).toThrow();
     expect(()=>parseAgentIntentText(' '.repeat(2049))).toThrow();
     expect(()=>parseAgentIntentText('{bad')).toThrow();
-  });
-  it('blocks stale or future block timestamps before an imported trade can proceed', () => {
-    expect(()=>assertFreshAgentBlock(1000n,1_121_000)).toThrow();
-    expect(()=>assertFreshAgentBlock(1000n,969_000)).toThrow();
-    expect(()=>assertFreshAgentBlock(1000n,1_001_000)).not.toThrow();
   });
 });

@@ -31,7 +31,3 @@ export function intentForm(intent: AgentIntent, blocked: boolean) {
   const valid = parseAgentIntent(intent);
   return { from: AGENT_ASSETS.findIndex(asset => asset.symbol === valid.from), to: AGENT_ASSETS.findIndex(asset => asset.symbol === valid.to), amount: valid.amount, approvalMode: 'exact' as const };
 }
-export function assertFreshAgentBlock(timestamp: bigint, now = Date.now()) {
-  const age = Math.floor(now / 1000) - Number(timestamp);
-  if (!Number.isSafeInteger(Number(timestamp)) || age > 120 || age < -30) throw new Error('The testnet head is stale. Wait for fresh blocks before reviewing or sending an agent trade.');
-}

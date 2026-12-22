@@ -57,7 +57,20 @@ The public connector keeps no state, so a client needs no pairing or secret and 
 
 ## Testnet availability
 
-Quotes and imported agent trades reject block timestamps more than 120 seconds old or over 30 seconds in the future. A stale RPC can still return reserves and historical data; neither is proof a trade can execute. A live signed swap must be checked separately when the chain is producing blocks. No new contracts are deployed by this integration.
+Since 21 November 2026 zkSYS testnet makes a block only when somebody sends a transaction, followed by one of its own a few seconds or minutes later. Hours without a block are normal: up to 22 December the longest pause was 24 hours, and every long one ended with an ordinary transaction. The state cannot change without a block, so on a quiet network an old block still holds the current price. Before that date the network made a block of its own about every 5 minutes, and a long pause was an outage. If it returns to that, a shorter limit than 72 hours makes sense.
+
+Quotes and imported agent trades therefore need a block that is proven to be the newest, not one that is recent (`packages/dex/src/chain-head.ts`, used by the agent tools and the website):
+
+- The RPC must report chain 57057, and the block time may be at most 30 seconds in the future.
+- A block up to 120 seconds old is accepted as it is.
+- An older block is accepted only if the RPC says that it is not syncing and the explorer, which keeps its own index, shows the same newest block. If the explorer shows a newer one, the RPC is stuck or behind. If the explorer does not answer or is behind itself, nothing is proven. Both mean no price.
+- After 72 hours without a block the network is treated as stopped.
+
+A quote at such an older block carries a `blockNote` that says so. When an agent swap has no price, the website shows the reason in the swap form and tries again every 10 seconds. The explorer address must stay in `connect-src` in `packages/wallet-check/public/_headers`, or the browser cannot ask it.
+
+The Trade page follows the same idea. It warns that the network may have stopped only when a submitted transaction has waited 5 minutes without any block after it, or after 72 hours without a block.
+
+What this cannot see: a network that stopped less than 72 hours ago looks like a quiet one, and the RPC and the explorer have the same operator, so both could fail together. The price is then still only an estimate. The minimum received is enforced on-chain, the transaction expires after 20 minutes, and nothing is sent without the wallet. A live signed swap must be checked separately. No new contracts are deployed by this integration.
 
 ## Sources
 

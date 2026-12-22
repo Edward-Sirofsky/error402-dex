@@ -8,6 +8,7 @@ vi.mock('viem',async importOriginal=>({...await importOriginal<typeof import('vi
 import {send,client,walletSaid,classifyWalletError,erc20,type Connection} from '../src/wallet';
 import {submitWithLock,readLocks,recover,explain,isFinal,APPROVAL_DISMISS_AFTER_MS,type ChainReader,type ChainTx,type Stage} from '../src/tx-lock';
 import {networkNotice,NETWORK_STALL_SECONDS} from '../src/refresh';
+import {QUIET_SECONDS} from '../../dex/src/chain-head';
 
 const user='0x00000000000000000000000000000000000000a1' as const,router='0x41c6eb669e90c8233a574c23c5bfcb72d8c5acff' as const,lpToken='0xda55024740502eedaf9b10f33bed4eb562c3e8ba' as const;
 const approveData=('0x095ea7b3'+router.slice(2).padStart(64,'0')+'0'.repeat(48)+'016345785d89fc18') as `0x${string}`;
@@ -53,7 +54,9 @@ describe('safe recovery when the network has stopped producing blocks',()=>{
 
 describe('telling the user that the network itself is stalled',()=>{
  const head=1_794_803_496;
- it('says nothing while blocks are arriving normally (the usual gap is about five minutes)',()=>{expect(networkNotice(head,(head+309)*1000)).toBe('');expect(networkNotice(head,(head+NETWORK_STALL_SECONDS-1)*1000)).toBe('');expect(networkNotice(undefined,Date.now())).toBe('')});
- it('warns after fifteen minutes without a block, with the time of the last one',()=>{const text=networkNotice(head,(head+NETWORK_STALL_SECONDS)*1000);expect(text).toContain('since 04:31 UTC');expect(text).toContain('15 min ago');expect(text).toMatch(/may not go through/);expect(text).toMatch(/not a problem with your wallet or funds/)});
- it('reports hours for a long stall',()=>expect(networkNotice(head,(head+26570)*1000)).toContain('7 h 22 min ago'));
+ const sent=(head+3600)*1000,wait=NETWORK_STALL_SECONDS*1000; // a transaction sent an hour after the last block
+ it('says nothing on a quiet network, where an old block is normal, or when the block time is unknown',()=>{for(const age of [309,900,26570,QUIET_SECONDS])expect(networkNotice(head,(head+age)*1000)).toBe('');expect(networkNotice(undefined,Date.now())).toBe('');expect(networkNotice(undefined,Date.now(),0)).toBe('')});
+ it('warns when a submitted transaction has waited five minutes and no block came after it',()=>{expect(networkNotice(head,sent+wait-1,sent)).toBe('');const text=networkNotice(head,sent+wait,sent);expect(text).toContain('since 04:31 UTC');expect(text).toContain('1 h 5 min ago');expect(text).toMatch(/may not go through/);expect(text).toMatch(/not a problem with your wallet or funds/)});
+ it('does not blame the network when blocks did come after the transaction',()=>expect(networkNotice(sent/1000+10,sent+10*wait,sent)).toBe(''));
+ it('warns after three days without any block, and reports the hours',()=>expect(networkNotice(head,(head+QUIET_SECONDS+60)*1000)).toContain('72 h 1 min ago'));
 });

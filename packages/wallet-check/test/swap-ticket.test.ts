@@ -6,9 +6,11 @@ import {describe,it,expect} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {encodeFunctionData,formatUnits} from 'viem';
-import {SwapDetails,PriceChange} from '../src/SwapDetails';
+import {SwapDetails,PriceChange,NoPrice} from '../src/SwapDetails';
 import {QuoteBook,swapCall,floorDisplay,SLIPPAGE_BPS,type PriceQuote} from '../src/quote-flow';
 import {minimumOutput,routerAbi} from '../src/wallet';
+import {EXPLORER,RPC} from '../../dex/src/shared';
+import headers from '../public/_headers?raw';
 
 const q=(output:bigint,time=1000,impact=1):PriceQuote=>({output,minimum:minimumOutput(output,SLIPPAGE_BPS),time,impact});
 const book=(...outputs:bigint[])=>{const b=new QuoteBook();for(const o of outputs)b.publish(b.begin(),q(o));return b};
@@ -19,6 +21,13 @@ const notice=(b:QuoteBook<PriceQuote>,decimals=18)=>renderToStaticMarkup(createE
 const user='0x00000000000000000000000000000000000000a1' as const,path=['0x00000000000000000000000000000000000000b2','0x00000000000000000000000000000000000000c3'] as const;
 
 describe('what the swap ticket shows',()=>{
+ it('an agent swap without a price says so, why, and that it keeps trying',()=>{
+  const html=renderToStaticMarkup(createElement(NoPrice,{reason:'The testnet connection is stuck or behind.'}));
+  expect(html).toContain('role="alert"');expect(text(html)).toBe('|No price for this agent swap yet|The testnet connection is stuck or behind.|This page tries again every 10 seconds.|');
+ });
+ it('the site is allowed to ask the explorer, which confirms an old block is still the newest',()=>{
+  const allowed=/connect-src ([^;]+);/.exec(headers)?.[1];expect(allowed?.split(' ')).toEqual(["'self'",RPC,EXPLORER]);
+ });
  it('fresh quote: 0.50% and the exact minimum, cut not rounded',()=>{
   const b=book(10_000_000_000_000_000n);const html=render(b);
   expect(row(html,'Slippage limit')).toBe('0.50%');expect(row(html,'Minimum received')).toBe(`${floorDisplay(formatUnits(b.minimum!,18))} ZKSYS`);

@@ -1,3 +1,4 @@
+import {QUIET_SECONDS} from '../../dex/src/chain-head';
 /** Guards against out-of-order async results: only the most recently started request may publish. */
 export class Latest{
  private revision=0;
@@ -52,16 +53,20 @@ export function freshness(input:{updatedAt?:number;loading:boolean;failed:boolea
  if(input.now-input.updatedAt>input.staleAfter)return 'stale';
  return input.loading?'updating':'fresh';
 }
-/** zkSYS testnet normally produces a block at least every ~5 minutes; three missed intervals is treated as a stall. */
-export const NETWORK_STALL_SECONDS=900;
+/** A submitted transaction normally gets its block within seconds. Without any block for this long, something is wrong. */
+export const NETWORK_STALL_SECONDS=300;
 /**
- * A plain warning when the network has stopped producing blocks, or '' when it looks healthy or is unknown.
- * While stalled, a wallet may refuse to send or a transaction may stay pending, whatever this page does.
+ * A plain warning when the network seems to have stopped producing blocks, or '' when it looks healthy or is unknown.
+ * An old block alone is no sign of that: a quiet testnet makes none until somebody sends a transaction (chain-head.ts).
+ * It is a sign when a transaction of this user is waiting (`submittedMs`: when it was requested) and no block came
+ * after it, or when there was no block for three days. Then a wallet may refuse to send or a transaction may stay
+ * pending, whatever this page does.
  */
-export function networkNotice(headTimestamp:number|undefined,nowMs:number){
+export function networkNotice(headTimestamp:number|undefined,nowMs:number,submittedMs?:number){
  if(headTimestamp===undefined)return '';
  const idle=Math.floor(nowMs/1000)-headTimestamp;
- if(idle<NETWORK_STALL_SECONDS)return '';
+ const ignored=submittedMs!==undefined&&headTimestamp*1000<submittedMs&&nowMs-submittedMs>=NETWORK_STALL_SECONDS*1000;
+ if(!ignored&&idle<=QUIET_SECONDS)return '';
  const hours=Math.floor(idle/3600),minutes=Math.floor(idle%3600/60);
  return `zkSYS testnet has not produced a new block since ${utcClock(headTimestamp*1000).slice(0,5)} UTC (${hours?`${hours} h `:''}${minutes} min ago). Transactions may not go through right now and your wallet may show an error: a network condition, not a problem with your wallet or funds.`;
 }

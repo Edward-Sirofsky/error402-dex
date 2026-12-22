@@ -42,3 +42,8 @@ export function PriceChange<T extends PriceQuote>({book,current,decimals,symbol}
    :<p>The price moved down {percentText(drift(book))}% since you accepted it. The minimum received is held at {accepted?exact(accepted.minimum,decimals):'—'} {symbol}, only {percentText(book.tolerance??0)}% below the current price, so the swap would probably fail. {after}</p>}
  </section>;
 }
+
+/** Shown when a swap an agent prepared has no price, so the empty amount is never left unexplained. */
+export function NoPrice({reason}:{reason:string}){
+ return <section className="g-price-change" role="alert"><strong>No price for this agent swap yet</strong><p>{reason}</p><p>This page tries again every 10 seconds.</p></section>;
+}

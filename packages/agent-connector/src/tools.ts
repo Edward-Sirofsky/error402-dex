@@ -1,6 +1,7 @@
 import { createPublicClient, http, parseUnits, formatUnits, zeroAddress, type PublicClient, type Address } from 'viem';
 import { AGENT_ASSETS, parseAgentIntent, type AgentIntent } from '../../dex/src/agent-intent.js';
 import { reviewSite, tradeReviewUrl } from '../../dex/src/agent-handoff.js';
+import { currentHead, explorerHead, HeadError } from '../../dex/src/chain-head.js';
 import zksysTestnet from '../../dex/deployments/zksys-testnet.json' with { type: 'json' };
 import { chain, RPC, CHAIN_ID, route, minimumOutput, routerAbi, factoryAbi, pairAbi, erc20, type Deployment } from '../../dex/src/shared.js';
 
@@ -29,17 +30,14 @@ export function prepare(input: { from: string; to: string; amount: string }, sit
     intentJson: JSON.stringify(intent, null, 2),
     next: 'Give the person reviewUrl as a clickable Review trade link. It opens the draft in error402 without copying JSON. They review it, request a fresh quote and confirm in their wallet. Never claim this draft executed. No wallet access or transaction is authorized by this link.' };
 }
-export function requireFreshBlock(timestamp: bigint, now: number) {
-  const age = Math.floor(now / 1000) - Number(timestamp);
-  if (!Number.isSafeInteger(Number(timestamp)) || age > 120 || age < -30) throw new AgentReadError('The testnet head is stale or its timestamp is invalid. No executable quote is available; nothing was sent.');
-}
-export async function quoteSwap(intentValue: AgentIntent, client: PublicClient = rpc as PublicClient, config: Deployment = deployment, now: () => number = Date.now) {
+/** A quote is refused when reading it took longer than this after the newest block was checked. */
+const READ_LIMIT_MS = 60_000;
+export async function quoteSwap(intentValue: AgentIntent, client: PublicClient = rpc as PublicClient, config: Deployment = deployment, now: () => number = Date.now, witness: () => Promise<bigint> = explorerHead) {
   const intent = parseAgentIntent(intentValue);
-  if (config.chainId !== CHAIN_ID || await client.getChainId() !== CHAIN_ID) throw new AgentReadError('Wrong network. Only zkSYS testnet 57057 is allowed.');
+  if (config.chainId !== CHAIN_ID) throw new AgentReadError('Wrong network. Only zkSYS testnet 57057 is allowed.');
   if (!config.router || !config.factory || !config.wrappedSYS || !config.protocolFeeRecipient) throw new AgentReadError('Testnet deployment is incomplete.');
-  const block = await client.getBlock({ blockTag: 'latest' });
-  requireFreshBlock(block.timestamp, now());
-  if (block.number === null) throw new AgentReadError('No confirmed block number.');
+  const started = now();
+  const block = await currentHead(client, now, witness).catch((error: unknown) => { throw error instanceof HeadError ? new AgentReadError(error.message) : error; });
   const blockNumber = block.number;
   const addressOf = (symbol: string): Address => symbol === 'TSYS' ? config.wrappedSYS! : symbol === 'ZKSYS' ? config.zksys : config.tusd;
   const inputAsset = AGENT_ASSETS.find(asset => asset.symbol === intent.from)!;
@@ -74,12 +72,13 @@ export async function quoteSwap(intentValue: AgentIntent, client: PublicClient =
   if (spot <= 0n || output > spot) throw new AgentReadError('Invalid reserve comparison.');
   // Compare exact integers; never round down a value just above the 5% ceiling.
   if ((spot - output) * 100n > spot * 5n) throw new AgentReadError('Price difference including pool fees exceeds 5%. Reduce the amount.');
-  requireFreshBlock(block.timestamp, now());
+  if (now() - started > READ_LIMIT_MS) throw new AgentReadError('Reading the price took too long, so it may be out of date. Ask again. Nothing was sent.');
   return { network: 'zksys-testnet', chainId: CHAIN_ID, testAssetsOnly: true, executionEnabled: false,
     from: intent.from, to: intent.to, amountIn: intent.amount, expectedOutput: formatUnits(output, outputAsset.decimals),
     minimumOutput: formatUnits(minimumOutput(output, 50), outputAsset.decimals), slippageBps: 50,
     priceDifferenceBps: Number((spot - output) * 10_000n / spot), feeBpsPerPool: 30, pools: path.length - 1,
     blockNumber: String(blockNumber), blockTime: new Date(Number(block.timestamp) * 1000).toISOString(), quotedAt: new Date(now()).toISOString(),
+    ...(block.quiet && { blockNote: 'This testnet makes a block only when somebody sends a transaction. This block is old but still the newest, and the explorer confirms it, so the price is current.' }),
     gas: 'Not estimated; requires a connected wallet.',
     warning: 'Indicative read-only quote, not a reservation. The website requotes independently; no minimum or transaction is imported from this result.' };
 }

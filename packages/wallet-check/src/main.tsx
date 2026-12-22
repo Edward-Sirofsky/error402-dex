@@ -13,14 +13,15 @@ import './agent.css';
 import {AgentPanel} from './AgentPanel';
 import {Brand} from './Brand';
 import {Glow} from './Glow';
-import {intentForm,assertFreshAgentBlock,type AgentIntent} from '../../dex/src/agent-intent';
+import {intentForm,type AgentIntent} from '../../dex/src/agent-intent';
+import {currentHead} from '../../dex/src/chain-head';
 import {readAgentHandoff} from '../../dex/src/agent-handoff';
 import {readRipLink} from '../../packs/src/handoff';
 import {getAddress,encodeFunctionData,type Address,type Hex,type Abi,parseAbi} from 'viem';
 import {transactionDeadline,client,guard,send,amount,balance,switchNetwork,formatUnits,erc20,routerAbi,pairAbi,minimumOutput,chainReader,releasesLock,TxError,type Connection,type Provider} from './wallet';
 import {TESTNET_TREASURY,factoryAbi,ZKSYS,TUSD,EXPLORER,route,type Deployment} from '../../dex/src/shared';
 import {QuoteBook,SLIPPAGE_BPS,approvalAmount,approvalRequired,swapCall,type ApprovalMode} from './quote-flow';
-import {SwapDetails,PriceChange} from './SwapDetails';
+import {SwapDetails,PriceChange,NoPrice} from './SwapDetails';
 import {readLocks,loadLocks,settleLock,dropLock,storeLock,lockFor,recover,explain,isFinal,submitWithLock,webLocks,stageLabels,dismissLabel,dismissNotice,LOCK_KEY,LEGACY_LOCK_KEY,type PendingRecord,type Resolution,type Stage,type TxKind} from './tx-lock';
 import {Latest,Poller,freshness,freshnessText,tradeTime,networkNotice} from './refresh';
 import manifest from '../../dex/deployments/zksys-testnet.json';
@@ -88,7 +89,7 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
  function syncQuote(){setQuotes(quoteBook.current.snapshot());}
  const [balances,setBalances]=useState<string[]>([]),[pool,setPool]=useState<PoolSnapshot>();
  const [poolAt,setPoolAt]=useState<number>(),[poolLoading,setPoolLoading]=useState(false),[poolFailed,setPoolFailed]=useState(false);
- const [headTime,setHeadTime]=useState<number>(); // timestamp of the latest block, to notice a stalled network
+ const [headTime,setHeadTime]=useState<number>(); // timestamp of the latest block, to notice a network that has stopped
  const [nativeDeposit,setNativeDeposit]=useState('0.0001'),[tokenDeposit,setTokenDeposit]=useState('');
  const [tx,setTx]=useState<Hex>(),[refresh,setRefresh]=useState(0),[fullRefresh,setFullRefresh]=useState(0);
 
@@ -274,8 +275,8 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
  }
  async function approval(token:Address,value:bigint,label:string){const allowed=await client.readContract({address:token,abi:erc20,functionName:'allowance',args:[connection!.address,deployment.router!]});if(allowed>=value)return true;await transact('approve',label,token,erc20,'approve',[deployment.router!,value]);setStatus('Exact allowance approved. Review again, then click the action to continue.');return false;}
  async function fetchQuote(){if(!ready)throw new Error('Testnet deployment is not yet confirmed');if(connection)await guard(connection);await checkFees();
-  const blockNumber=await client.getBlockNumber({cacheTime:0});
-  if(agentDraft)assertFreshAgentBlock((await client.getBlock({blockNumber})).timestamp);
+  // A swap an agent prepared is priced only at a block that is confirmed to be the newest one (see chain-head.ts).
+  const blockNumber=agentDraft?(await currentHead(client)).number:await client.getBlockNumber({cacheTime:0});
   const value=amount(input,assets[from].decimals),path=route(assets[from].address??deployment.wrappedSYS!,assets[to].address??deployment.wrappedSYS!,deployment.wrappedSYS!);
   const out=await client.readContract({address:deployment.router!,abi:routerAbi,functionName:'getAmountsOut',blockNumber,args:[value,path]});const output=out.at(-1)!;
   let spot=value;
@@ -300,7 +301,7 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
   quoteBook.current.cancel();setStep('Checking trade…');
   try{
    await guard(connection);
-   if(agentDraft)assertFreshAgentBlock((await client.getBlock()).timestamp);
+   if(agentDraft)await currentHead(client);
    const latest=await fetchQuote();
    if(latest.quote.impact>5)throw new Error('Reduce the amount: price difference exceeds 5% in this thin test pool.');
    const stillGood=quoteBook.current.confirm(floor,latest.quote);setAllowance(latest.allowance);syncQuote();
@@ -359,6 +360,7 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
  if(currentQuote&&assets[from].address)try{limit=approvalAmount(approvalMode,quote!.input,customLimit,assets[from].decimals)}catch(e){limitError=(e as Error).message}
  const needsApproval=currentQuote&&!!assets[from].address&&!limitError&&approvalRequired(allowance,quote!.input,limit,approvalEdited);
  const reason=busy?'Waiting for the current request…':pending?'An earlier request is still open. See Transaction status below.':!storageOk?STORAGE_BLOCKED:inputError||quotes.error||(!currentQuote?'Fetching price…':expired?'Price is stale. Refreshing automatically.':quote!.impact>5?'Reduce the amount: price difference exceeds 5%.':limitError||'');
+ const noPrice=agentDraft&&!quote&&!busy&&!pending&&!inputError?quotes.error:''; // an agent swap whose amount received stays empty
  const acceptPrice=()=>{try{quoteBook.current.accept();syncQuote();setStatus('Updated price accepted. Review the minimum received, then swap.')}catch(e){setStatus((e as Error).message)}};
  const selectMarket=(id:1|2)=>{setMarket(id);setFrom(0);setTo(id);clearQuote();setPool(undefined);setPoolAt(undefined);setNativeDeposit('0.0001');setTokenDeposit('');};
  const setDeposit=(text:string)=>{setNativeDeposit(text);try{if(pool?.native){const desired=amount(text,18)*pool.token/pool.native;setTokenDeposit(formatUnits(desired,selected.decimals))}}catch{setTokenDeposit('')}};
@@ -368,7 +370,9 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
  const historyState=freshness({updatedAt:history?.updatedAt,loading:historyLoading,failed:historyFailed,saved:historySaved,now:clock,staleAfter:HISTORY_REFRESH_MS*2.5});
  const poolState=freshness({updatedAt:poolAt,loading:poolLoading,failed:poolFailed,now:clock,staleAfter:POOL_REFRESH_MS*2.5});
  const resolution=pending?resolutions[pending.id]:undefined;
- const stalled=networkNotice(headTime,clock);
+ // The block time is read together with the pool, so only a current read can show that no block followed a transaction.
+ const headIsCurrent=poolState==='fresh'||poolState==='updating';
+ const stalled=networkNotice(headTime,clock,pending?.phase==='submitted'&&!busy&&headIsCurrent?pending.createdAt:undefined);
  const external=(url:string,text:React.ReactNode,title?:string)=><a href={url} target="_blank" rel="noopener noreferrer" title={title}>{text}</a>;
  const connect=(w:Wallet)=>void run(async()=>{const accounts=await w.provider.request({method:'eth_requestAccounts'});if(!accounts[0])throw new Error('No account selected');setConnection({provider:w.provider,name:w.name,address:getAddress(accounts[0])});clearQuote();setChooser(false);setStatus('Wallet connected. Checking network and balances.');});
  return <div id="glass402"><div className={`g-app sapphire${mode==='light'?' daylight':''}`} data-page={page}>
@@ -402,10 +406,11 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
     <div className="g-field"><label>You receive</label><div className="g-amountrow"><output title={quote?formatUnits(quote.output,assets[to].decimals):undefined}>{quote?Number(formatUnits(quote.output,assets[to].decimals)).toLocaleString('en-US',{maximumSignificantDigits:6}):'—'}</output><select className="g-currency" aria-label="Receive token" value={to} disabled={busy} onChange={e=>setTo(Number(e.target.value))}>{assets.map((a,i)=>i!==from&&<option key={i} value={i}>{a.symbol}</option>)}</select></div><small>Balance: {balances[to]??'Connect wallet'}</small></div></div>
     <SwapDetails book={quotes} current={currentQuote} decimals={assets[to].decimals} symbol={assets[to].symbol} quoting={quoting} expired={expired}/>
     {!!assets[from].address&&<details className="g-approval-settings"><summary>Approval limit: {approvalMode==='unlimited'?'Unlimited':approvalMode==='exact'?'This trade only':'Custom'}</summary><label htmlFor="approval-limit">Allow error402 to spend</label><select id="approval-limit" disabled={busy||!!pending} value={approvalMode} onChange={e=>{setApprovalMode(e.target.value as ApprovalMode);setApprovalEdited(true)}}><option value="unlimited">Unlimited</option><option value="exact">This trade only</option><option value="custom">Custom amount</option></select>{approvalMode==='custom'&&<label>Limit in {assets[from].symbol}<input aria-label="Custom spending limit" inputMode="decimal" autoComplete="off" disabled={busy||!!pending} value={customLimit} onChange={e=>{setCustomLimit(e.target.value);setApprovalEdited(true)}}/></label>}<p>{approvalMode==='unlimited'?`Unlimited permission covers future ${assets[from].symbol} trades until you change or revoke it.`:'Only your chosen amount will be approved.'} Each swap still needs your wallet confirmation.</p><p>Current allowance: {connection?(allowance===approvalAmount('unlimited',0n,'',18)?'Unlimited':fmt(allowance,assets[from].decimals)):'Connect wallet'}. Changes take effect after wallet confirmation.</p>{external(`${EXPLORER}/address/${deployment.router}`,'View approved router ↗')}</details>}
+    {noPrice&&<NoPrice reason={noPrice}/>}
     <PriceChange book={quotes} current={currentQuote} decimals={assets[to].decimals} symbol={assets[to].symbol}/>
     <button className="g-action g-swap-submit" disabled={busy||!!pending||!ready||(!!connection&&!!reason)} onClick={()=>{if(!connection){setChooser(true);return}if(quotes.needsAcceptance){acceptPrice();return}void run(swap)}}>{busy?(step||'Please wait…'):!connection?'Connect wallet':quotes.needsAcceptance?'Accept updated price':needsApproval?(allowance>=quote!.input?'Update spending limit':`Approve ${assets[from].symbol}`):'Swap'}</button>
     {quotes.error&&<button className="g-secondary" disabled={busy||!!pending} onClick={()=>setQuoteRetry(x=>x+1)}>Retry connection</button>}
-    <p className="g-fine" aria-live="polite">{reason||(!connection?'Connect Pali or MetaMask to trade.':quotes.needsAcceptance?'Nothing is sent until you accept the new price.':needsApproval?(approvalMode==='unlimited'?`Approve unlimited ${assets[from].symbol} spending once, then swap. You can edit the limit above.`:'Confirm your chosen spending limit, then swap.'):'Review and confirm the swap in your wallet. The minimum received shown above is the amount sent with it.')}{stalled&&!busy&&!reason?' Note: the network is not producing blocks right now — see Transaction status.':''}</p><details className="g-fee-explanation"><summary>Fee breakdown &amp; network gas</summary><p className="g-fine">Fees included: approx. 0.25% to LPs + 0.05% to error402 per pool. Two-pool routes pay both fees. Gas is separate.</p></details>
+    <p className="g-fine" aria-live="polite">{noPrice?'You can swap as soon as there is a price.':reason||(!connection?'Connect Pali or MetaMask to trade.':quotes.needsAcceptance?'Nothing is sent until you accept the new price.':needsApproval?(approvalMode==='unlimited'?`Approve unlimited ${assets[from].symbol} spending once, then swap. You can edit the limit above.`:'Confirm your chosen spending limit, then swap.'):'Review and confirm the swap in your wallet. The minimum received shown above is the amount sent with it.')}{stalled&&!busy&&!reason?' Note: the network is not producing blocks right now — see Transaction status.':''}</p><details className="g-fee-explanation"><summary>Fee breakdown &amp; network gas</summary><p className="g-fine">Fees included: approx. 0.25% to LPs + 0.05% to error402 per pool. Two-pool routes pay both fees. Gas is separate.</p></details>
    </aside>
   </div>}
   {page==='pools'&&<section className="g-section"><div className="g-section-head"><div><p className="g-kicker">Liquidity</p><h2>Your liquidity, working for the pool.</h2><p>Supply both assets. Earn LP fees in proportion to your share.</p></div><span className="g-status">Testnet pools</span></div><div className="g-pools-layout"><div><div className="g-pool-columns"><span>Pool</span><span>Fee</span><span>Network</span></div>{([1,2] as const).map(i=><button className="g-pool-row" key={i} aria-pressed={market===i} disabled={busy} onClick={()=>selectMarket(i)}><span className="g-pool-pair"><span className="g-token-stack"><b>T</b><b>{i===1?'Z':'$'}</b></span><span><strong>TSYS / {assets[i].symbol}</strong><small>{i===1?'Native TSYS + existing ZKSYS':'Native TSYS + test dollar'}</small></span></span><span className="g-pool-value">0.30%</span><span className="g-pool-state">Testnet ↗</span></button>)}
