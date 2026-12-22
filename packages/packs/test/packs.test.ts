@@ -106,5 +106,8 @@ describe('service', () => {
   it('passes pictures through only when they are pictures', async () => {
     const type = (value: string) => createPacksService({ fetch: (async () => new Response('x', { headers: { 'content-type': value } })) as never })(request(`image/${'a'.repeat(43)}`));
     expect((await type('image/webp'))!.status).toBe(200); expect((await type('text/html'))!.status).toBe(502); expect((await type('image/svg+xml'))!.status).toBe(502);
+    // Cloudflare Workers throw on redirect: 'error', which once broke every picture on the live site.
+    const seen: RequestInit[] = [], moved = createPacksService({ fetch: (async (_: string, init: RequestInit) => { seen.push(init); return new Response(null, { status: 302, headers: { location: 'https://evil.example/', 'content-type': 'image/webp' } }); }) as never });
+    expect((await moved(request(`image/${'a'.repeat(43)}`)))!.status).toBe(502); expect(seen[0]!.redirect).toBe('manual');
   });
 });

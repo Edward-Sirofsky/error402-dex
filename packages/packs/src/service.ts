@@ -48,7 +48,7 @@ export function createPacksService({ fetch: get = fetch, now = Date.now, share =
   async function image(id: string): Promise<Response> {
     if (!IMAGE_ID.test(id)) throw new HttpError(400, 'Unknown picture.');
     let response: Response;
-    try { response = await get(IMAGE_ORIGIN + id, { redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) }); } catch { throw new HttpError(502, 'The picture did not load.'); }
+    try { /* 'manual' leaves a redirect as a refused answer. Cloudflare Workers reject 'error'. */ response = await get(IMAGE_ORIGIN + id, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) }); } catch { throw new HttpError(502, 'The picture did not load.'); }
     const type = response.headers.get('content-type')?.split(';')[0]!.trim() ?? '';
     if (!response.ok || !/^image\/(webp|jpeg|png|avif)$/.test(type)) throw new HttpError(502, 'The picture did not load.');
     const body = await response.arrayBuffer();
