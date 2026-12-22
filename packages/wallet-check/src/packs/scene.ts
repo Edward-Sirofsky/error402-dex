@@ -3,6 +3,9 @@
 import * as THREE from 'three';
 import type { Card, Pack } from '../../../packs/src/types';
 import { GLOW_GLSL } from '../glow-shader';
+import { GlassField, setGlass, wantsSolid } from '../glass/field';
+import { GlassLayer } from '../glass/layer';
+import { LIGHT_GLSL, POSES } from '../glass/light';
 import { loadDisplayFont, packArt, titleArt } from './art';
 import { DARK, LIGHT, PAGE, priceHeat, RAMP_GLSL, TIER_HEAT, toLab, type Vec3 } from './heat';
 import { HeatField, CATCH_AT, GRID_H, GRID_W } from './heat-field';
@@ -44,14 +47,16 @@ function pillow(): THREE.BufferGeometry {
 
 const backdropFragment = `
 precision highp float;
-uniform vec2 uView; uniform float uDpr, uTime, uHeat, uRise, uGlow, uTitleMix, uTitleShow, uSweep;
-uniform vec4 uStage, uTitle; uniform vec3 uPage, uInk; uniform sampler2D uTitleA, uTitleB;
-${GLOW_GLSL}
+uniform vec2 uView; uniform float uDpr, uTime, uHeat, uRise, uGlow, uTitleMix, uTitleShow, uSweep, uClock, uDark, uShow;
+uniform vec4 uStage, uTitle, uPose; uniform vec3 uPage, uInk; uniform sampler2D uTitleA, uTitleB;
+${LIGHT_GLSL}${GLOW_GLSL}
 float word(sampler2D map, vec2 q){ vec2 t=(q-(uTitle.xy-uTitle.zw*.5))/uTitle.zw; if(t.x<0.||t.x>1.||t.y<0.||t.y>1.) return 0.; return texture2D(map,t).a; }
 void main(){
   vec2 p=gl_FragCoord.xy/uDpr;
   vec4 light=glow(p,vec4(uStage.xy,uStage.z*.5,uStage.w*uRise),uHeat,uTime);
   vec3 page=labToRgb(mix(uPage,light.rgb,light.a*uGlow));
+  // While browsing it is the same silk as on every other page, warmer for dearer packs. An opening turns it into the glow.
+  if(uShow<1.) page=mix(toScreen(lit(labToLinear(uPage),silk(p,uView,uPose,clamp(uHeat*1.6-.3,.35,1.),uClock),uDark)),page,uShow);
   // The name behind the packs. Towards the light it wavers a little, like air above something hot, and fades into it.
   float k=smoothstep(uTitle.y+uTitle.w*.3,uTitle.y-uTitle.w*.42,p.y);
   vec2 q=p+vec2(sin(p.y*.07+uTime*1.3)*2.4+sin(p.y*.17-uTime*1.9)*1.2,0.)*k*k;
@@ -126,6 +131,8 @@ export class PackScene {
   cardArea: Rect | null = null;
   private slabPose = { x: 0, y: 0, turn: 0, tilt: 0, lift: 0 };
   phase: Phase = 'browse';
+  /** Glass panes in front of the packs, drawn here so they bend what floats behind them. Only while the page itself does not scroll. */
+  private glass: GlassLayer | null = null; private panes: GlassField | null = null; private drawn = false; private still = matchMedia('(min-width:1051px) and (min-height:650px)');
 
   constructor(private canvas: HTMLCanvasElement, private on: { phase: (phase: Phase) => void; tier: (index: number) => void; melted: (share: number) => void }, private sound: PackSound, private calm: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -135,7 +142,7 @@ export class PackScene {
     this.fieldMap = map(this.field.bytes, GRID_W, GRID_H); this.coldMap = map(new Uint8Array(4), 1, 1);
     const empty = map(new Uint8Array(4), 1, 1);
     this.backdrop = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: backdropFragment, uniforms: {
-      uRamp: { value: vec3s(DARK) }, uView: { value: new THREE.Vector2() }, uDpr: { value: 1 }, uTime: { value: 0 }, uHeat: { value: 0 }, uRise: { value: 0 }, uGlow: { value: 1 }, uSweep: { value: 0 },
+      uRamp: { value: vec3s(DARK) }, uView: { value: new THREE.Vector2() }, uDpr: { value: 1 }, uTime: { value: 0 }, uHeat: { value: 0 }, uRise: { value: 0 }, uGlow: { value: 1 }, uSweep: { value: 0 }, uClock: { value: 0 }, uDark: { value: 1 }, uShow: { value: 0 }, uPose: { value: new THREE.Vector4(...POSES.packs) },
       uTitleMix: { value: 1 }, uTitleShow: { value: 1 }, uStage: { value: new THREE.Vector4() }, uTitle: { value: new THREE.Vector4(0, 0, 1, 1) }, uPage: { value: new THREE.Vector3() }, uInk: { value: new THREE.Vector3() }, uTitleA: { value: empty }, uTitleB: { value: empty } } });
     this.backScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.backdrop));
     this.halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: haloFragment, uniforms: { uRamp: { value: vec3s(DARK) }, uHeat: { value: 0.2 }, uPower: { value: 0 } } }));
@@ -145,6 +152,8 @@ export class PackScene {
     const points = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: emberVertex, fragmentShader: emberFragment, uniforms: { uRamp: { value: vec3s(DARK) }, uPx: { value: 1 }, uTop: { value: 1 } } }));
     points.frustumCulled = false; this.scene.add(points);
     this.embers = { points, v: new Float32Array(EMBERS * 4), next: 0 };
+    const app = canvas.closest<HTMLElement>('.g-app');
+    if (app && !wantsSolid()) try { this.glass = new GlassLayer(this.renderer.getContext() as WebGL2RenderingContext); this.panes = new GlassField(app, calm); } catch (error) { if (import.meta.env.DEV) console.error(error); }
     this.resize();
     this.last = performance.now(); this.frame = requestAnimationFrame(this.tick);
     document.addEventListener('visibilitychange', this.visibility);
@@ -479,11 +488,11 @@ export class PackScene {
     const raw = (now - this.last) / 1000, dt = Math.min(0.05, raw); this.last = now;
     const visible = this.phase !== 'browse' || (this.stage.top < this.view.h + 80 && this.stage.top + this.stage.height > -160);
     // Scrolled past the stage only the light is left to see, so one last frame without packs stays up and nothing is drawn after it.
-    if (visible) this.fresh = 40; else if (this.fresh > 0) this.fresh--; else return;
+    if (visible || this.panes?.busy) this.fresh = 40; else if (this.fresh > 0) this.fresh--; else { if (this.glass && this.still.matches) this.panes?.panes(now, dt, 0, 0); return; }
     // If this device cannot keep up, draw fewer pixels rather than fewer frames.
     this.slow = raw > 0.026 && raw < 0.25 ? this.slow + 1 : Math.max(0, this.slow - 1);
     if (this.slow > 45 && this.view.dpr > 1) { this.view.dpr = Math.max(1, this.view.dpr * 0.75); this.slow = 0; this.applySize(); }
-    this.time += dt; this.update(dt); this.draw();
+    this.time += dt; this.update(dt); this.draw(dt);
   };
   private update(dt: number) {
     for (const t of [...this.tweens]) { t.t += dt; const k = Math.min(1, t.t / t.d); t.f(t.e(k)); if (k >= 1) { this.tweens.delete(t); t.done(); } }
@@ -582,23 +591,31 @@ export class PackScene {
   /** One light for the whole page: it slides across packs, lettering and card together, and leans towards the pointer. */
   private sweep() { return this.calm ? -0.12 : Math.sin(this.time * 0.42) * 0.62 + this.look.x * 0.3; }
 
-  private draw() {
+  private draw(dt = 1 / 60) {
     const u = this.backdrop.uniforms, m = this.mood, { w, h } = this.view, s = this.stage, i = m.immersive, dark = Math.max(m.dark, i), mix = (a: number, b: number) => a + (b - a) * i;
     (u.uRamp.value as THREE.Vector3[]).forEach((v, n) => v.set(...LIGHT[n]).lerp(new THREE.Vector3(...DARK[n]), dark));
     u.uPage.value.set(...PAGES.light).lerp(new THREE.Vector3(...PAGES.dark), dark); u.uInk.value.set(0.09, 0.172, 0.275).lerp(new THREE.Vector3(0.9, 0.94, 0.99), dark);
-    u.uTime.value = this.calm ? 0 : this.time; u.uHeat.value = m.heat; u.uRise.value = m.rise; u.uGlow.value = m.glow; u.uTitleMix.value = m.titleMix; u.uTitleShow.value = m.show; u.uSweep.value = this.sweep();
+    u.uTime.value = this.calm ? 0 : this.time; u.uHeat.value = m.heat; u.uRise.value = m.rise; u.uGlow.value = m.glow; u.uTitleMix.value = m.titleMix; u.uTitleShow.value = m.show; u.uSweep.value = this.sweep(); u.uClock.value = this.calm ? 40 : performance.now() / 1000 % 3600; u.uDark.value = dark; u.uShow.value = i;
     u.uStage.value.set(mix(s.left + s.width / 2, w / 2), -h * 0.06, w * 1.24, h * 0.9); u.uTitle.value.set(s.left + s.width / 2, h - (s.top + s.height * 0.24), s.width, Math.min(s.height * 0.62, s.width * 0.3));
     const ambient = 0.1 + (1 - dark) * 0.16, sweep = this.sweep();
     for (const b of [...this.bodies, ...this.leaving]) for (const skin of b.skins) { skin.uniforms.uSweep.value = sweep * 0.9; skin.uniforms.uAmbient.value = ambient; skin.uniforms.uTime.value = this.time; }
     const shake = m.shake * m.shake * 0.16; this.camera.position.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, DEPTH);
     this.renderer.clear(); this.renderer.render(this.backScene, this.backCamera); this.renderer.clearDepth(); this.renderer.render(this.scene, this.camera);
+    const live = !!this.glass && this.still.matches;
+    if (live) {
+      this.glass!.resize(w, h, this.view.dpr, 1, false); this.glass!.capture(); this.glass!.soften();
+      this.glass!.panes(this.panes!.panes(performance.now(), dt, 0, 0, Math.max(0, 1 - i * 1.6)), u.uClock.value, dark); this.renderer.resetState();
+    }
+    if (live !== this.drawn || !this.told) { this.drawn = live; this.told = true; setGlass(wantsSolid() ? 'solid' : live ? 'live' : 'css'); }
   }
+  private told = false;
   /** Draws one frame immediately. Used by checks that run without a visible window. */
   advance(seconds: number) { for (let t = 0; t < seconds; t += 1 / 60) { this.time += 1 / 60; this.update(1 / 60); } this.draw(); }
 
   dispose() {
     this.disposed = true; cancelAnimationFrame(this.frame); document.removeEventListener('visibilitychange', this.visibility); ++this.run; this.tweens.clear();
     this.clearSlab(); const all = [...this.bodies, ...this.leaving]; this.bodies = []; this.leaving = []; all.forEach(b => this.remove(b)); this.shape.dispose(); this.fieldMap.dispose(); this.coldMap.dispose(); this.backdrop.dispose(); this.embers.points.geometry.dispose(); this.embers.points.material.dispose(); this.halo.geometry.dispose(); this.halo.material.dispose();
+    this.panes?.dispose(); this.glass?.dispose(); this.panes = this.glass = null; setGlass(wantsSolid() ? 'solid' : 'css');
     this.renderer.dispose(); this.renderer.forceContextLoss(); // browsers allow only a few 3D canvases at a time
   }
 }

@@ -11,7 +11,7 @@ import type {PreviewResult} from '../../ai-billing/src/preview';
 
 type Page = 'trade' | 'short' | 'packs' | 'pools' | 'agents';
 const PacksPage = lazy(() => import('./packs/PacksPage'));
-const savedTheme = () => { try { return localStorage.getItem('error402-mode') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; } };
+const savedTheme = () => { try { return localStorage.getItem('error402-look') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } };
 export function SolanaApp({ network, onNetwork }: { network: SolanaNetwork; onNetwork: (network: NetworkId) => void }) {
   const [mode, setMode] = useState(savedTheme);
   const [page, setPage] = useState<Page>('trade');
@@ -21,7 +21,7 @@ export function SolanaApp({ network, onNetwork }: { network: SolanaNetwork; onNe
   const [status, setStatus] = useState('No Solana wallet is connected. Trading and deposits are not enabled.');
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => { pending.current?.abort(); }, []);
-  useEffect(() => { try { localStorage.setItem('error402-mode', mode); } catch {} }, [mode]);
+  useEffect(() => { try { localStorage.setItem('error402-look', mode); } catch {} }, [mode]);
   let split: ReturnType<typeof purchaseSplit> | undefined;
   let amountError = '';
   try { split = purchaseSplit(parseUsdc(amount)); } catch (error) { amountError = (error as Error).message; }

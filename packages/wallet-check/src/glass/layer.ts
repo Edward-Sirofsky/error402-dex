@@ -1,0 +1,189 @@
+// Draws glass. Each pane bends, softens and dims whatever light is behind it, its rim lights up only where that light
+// passes, and buttons are heated from below by the pointer. The page's own text and controls stay ordinary HTML on top.
+import { DARK, LIGHT, PAGE, toLab } from '../packs/heat';
+import { LIGHT_GLSL, type Pose } from './light';
+
+export type Kind = 'panel' | 'bar' | 'well' | 'button' | 'primary' | 'tile' | 'lit';
+export type Pane = { kind: Kind; x: number; y: number; w: number; h: number; radius: number; hover: number; press: number; alpha: number; cx: number; cy: number; clip: [number, number, number, number]; tone: [number, number, number] | null };
+
+// see: how clearly the light shows (0 frosted, 1 clear). dim: how much of it comes through. bend: refraction in pixels.
+// edge: width of the rounded edge. rim: brightness of the edge line. glow: heat at rest. cap: brightest it may get behind text.
+const LOOK: Record<Kind, { see: number; dim: number; bend: number; edge: number; rim: number; glow: number; cap: number; fill: number; white: number; shade: number }> = {
+  panel: { see: 0, dim: 1.15, bend: 58, edge: 30, rim: 1, glow: 0, cap: 0.05, fill: 0.8, white: 0.46, shade: 0.5 },
+  bar: { see: 0.12, dim: 1, bend: 26, edge: 20, rim: 1.15, glow: 0, cap: 0.06, fill: 1.5, white: 0.52, shade: 0.35 },
+  well: { see: 0, dim: 0.62, bend: 14, edge: 12, rim: 0.5, glow: 0, cap: 0.034, fill: 0.2, white: 0.34, shade: 0 },
+  button: { see: 0.1, dim: 1, bend: 16, edge: 14, rim: 1.25, glow: 0.12, cap: 0.06, fill: 2, white: 0.66, shade: 0.25 },
+  primary: { see: 0, dim: 0.5, bend: 14, edge: 14, rim: 1.7, glow: 0.62, cap: 0.05, fill: 0, white: 0, shade: 0.5 },
+  tile: { see: 0, dim: 0.5, bend: 10, edge: 12, rim: 0.55, glow: 0.05, cap: 0.045, fill: 1.1, white: 0.4, shade: 0 },
+  lit: { see: 0, dim: 0.7, bend: 14, edge: 14, rim: 1.4, glow: 0.4, cap: 0.06, fill: 2.4, white: 0.8, shade: 0.2 },
+};
+
+const vertex = `#version 300 es
+in vec2 at; void main(){ gl_Position=vec4(at,0.,1.); }`;
+const head = `#version 300 es
+precision highp float; precision highp sampler2D; out vec4 colour;
+`;
+const lightPass = `${head}uniform vec2 uView, uOrigin; uniform float uScale, uTime, uDark, uHeat; uniform vec4 uPose; uniform vec3 uPage;
+${LIGHT_GLSL}
+void main(){
+  colour=vec4(lit(labToLinear(uPage),silk(gl_FragCoord.xy/uScale+uOrigin,uView,uPose,uHeat,uTime),uDark),1.);
+}`;
+// Shrinks to a quarter first; blurring the small picture is cheap and leaves no steps.
+const shrinkPass = `${head}uniform sampler2D uFrom; uniform vec2 uStep; uniform float uGamma;
+vec3 toLinear(vec3 c){ return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(vec3(.04045),c)); }
+void main(){ vec2 t=gl_FragCoord.xy*uStep*4.; vec3 sum=vec3(0.); for(int i=0;i<4;i++){ vec3 c=texture(uFrom,t+(vec2(i&1,i>>1)*2.-1.)*uStep).rgb; sum+=uGamma>.5?toLinear(c):c; } colour=vec4(sum*.25,1.); }`;
+const blurPass = `${head}uniform sampler2D uFrom; uniform vec2 uStep;
+void main(){ vec2 t=gl_FragCoord.xy/vec2(textureSize(uFrom,0)); vec3 sum=texture(uFrom,t).rgb*.1964826; 
+  sum+=(texture(uFrom,t+uStep*1.4117647).rgb+texture(uFrom,t-uStep*1.4117647).rgb)*.2969069; sum+=(texture(uFrom,t+uStep*3.2941176).rgb+texture(uFrom,t-uStep*3.2941176).rgb)*.0944704; sum+=(texture(uFrom,t+uStep*5.1764706).rgb+texture(uFrom,t-uStep*5.1764706).rgb)*.0103814; colour=vec4(sum,1.); }`;
+const backPass = `${head}uniform sampler2D uSharp, uSoft; uniform vec2 uSize; uniform float uTime, uDark;
+${LIGHT_GLSL}
+void main(){ vec2 t=gl_FragCoord.xy/uSize; vec3 c=texture(uSharp,t).rgb; c+=textureLod(uSoft,t,1.5).rgb*.3*uDark; colour=vec4(toScreen(c)+(hash(gl_FragCoord.xy+fract(uTime)*61.)+hash(gl_FragCoord.yx+37.)-1.)/255.*1.4,1.); }`;
+const glassPass = `${head}uniform sampler2D uSharp, uSoft; uniform vec2 uSize, uCursor; uniform float uDpr, uTime, uDark, uGamma;
+uniform vec4 uRect, uShape, uA, uB; uniform vec3 uTone, uC; // tone.x<0: use the heat scale
+${LIGHT_GLSL}
+float box(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
+vec2 facing(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r, s=vec2(p.x<0.?-1.:1.,p.y<0.?-1.:1.); if(q.x>0.&&q.y>0.) return s*normalize(q); return q.x>q.y?vec2(s.x,0.):vec2(0.,s.y); }
+vec3 clearAt(vec2 p){ vec3 c=texture(uSharp,p*uDpr/uSize).rgb; return uGamma>.5?toLinear(c):c; }
+vec3 softAt(vec2 p,float l){ return textureLod(uSoft,p*uDpr/uSize,l).rgb; }
+vec3 burn(float t){ return uTone.x<0.?labToLinear(heatLab(min(t,1.)))*smoothstep(0.,.3,t):uTone*t*1.15; }
+float lum(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); }
+void main(){
+  vec2 at=gl_FragCoord.xy/uDpr, p=at-uRect.xy, b=uRect.zw; float small=min(b.x,b.y), r=min(uShape.x,small), hover=uShape.y, press=uShape.z, primary=uC.z;
+  float d=box(p,b,r), px=1./uDpr, inside=clamp(.5-d*uDpr,0.,1.);
+  float heat=uB.y+hover*(primary>.5?.42:.5)+press*.35;
+  if(inside<=0.){
+    // Around the pane: a soft shadow, and on hover the heat it throws on its surroundings.
+    float fall=box(p+vec2(0.,uC.y*10.),b,r); float under=exp(-pow((p.x-uCursor.x*hover)/(min(b.x,64.)+26.),2.))*(p.y<0.?1.:.3);
+    vec3 halo=toScreen(burn(.36*hover+primary*.12))*exp(-max(d,0.)/15.)*(hover*.42+primary*.1)*(.12+.88*under)*uDark;
+    float a=exp(-max(fall,0.)/(uDark>.5?20.:15.))*uC.y*mix(.26,.6,uDark); vec3 shadow=mix(vec3(.10,.22,.40),vec3(0.),uDark);
+    colour=vec4(shadow*a+halo,a)*uShape.w; return;
+  }
+  float edge=min(uA.w,small*.96), e=clamp(1.+d/edge,0.,1.); vec2 n=facing(p,b,max(r,edge));
+  // A rounded edge acts as a lens: it pulls in light from further inside, more and more towards the rim.
+  float bend=uA.z*e*e*e; vec2 q=at-p*.035-n*bend; vec3 soft=softAt(q,0.), clear=vec3(clearAt(q-n*e*1.6).r,clearAt(q).g,clearAt(q+n*e*1.6).b);
+  vec3 back=mix(soft,clear,clamp(uA.x+e*e*.35*step(.05,uB.x)*(1.-step(uB.x,.5)),0.,1.)), beside=softAt(at+n*9.,1.5);
+  float up=p.y/b.y*.5+.5, low=(p.y+b.y);
+  // Dark glass keeps what is behind it under a ceiling, so text on it is always readable.
+  float ceiling=uB.z*(1.+2.6*pow(e,7.)); vec3 thru=back*uA.y; float l=lum(thru); thru*=ceiling*(1.-exp(-l/ceiling))/max(l,1e-4);
+  vec3 night=thru+vec3(.0052,.0058,.0078)*uB.w*(.7+.6*up)+beside*exp(d/5.)*.2*uB.x;
+  vec3 day=mix(back,vec3(1.),uC.x)+beside*exp(d/9.)*.05;
+  vec3 c=mix(day,night,uDark);
+  if(primary>.5) c=mix(toLinear(vec3(.055,.20,.41)),toLinear(vec3(.12,.375,.68)),.15+.5*(1.-up))*(1.-.18*press)+thru*.5;
+  // Heat from below, centred on the pointer, with a fainter answer in the opposite top corner.
+  float cx=mix(0.,uCursor.x,hover), span=mix(b.x*.62+8.,min(b.x*.9,70.)+14.,hover*.8);
+  float side=exp(-pow((p.x-cx)/span,2.)), rise=exp(-low/(small*.3+3.+hover*3.)), t=heat*(.16+.84*side)*rise;
+  float glowing=mix(.75,1.,uDark); c+=burn(t)*glowing*(.35+t*1.15)*(primary>.5||uDark>.5||uTone.x>=0.?1.:.0);
+  if(uDark<.5&&primary<.5) c=mix(c,uTone.x>=0.?uTone:toLinear(vec3(.42,.68,.95)),clamp(t*.62,0.,.6));
+  c+=burn(heat*.42*exp(-pow((p.x+cx+b.x*.35)/(b.x*.5),2.))*exp(-(b.y-p.y)/(small*.22+2.)))*.4*uDark;
+  // The dotted spotlight under the pointer.
+  float s=hover*exp(-dot(p-uCursor,p-uCursor)/(small*small*2.6+260.)); vec2 cell=fract(at/4.)-.5; float dotted=smoothstep(.09,-.09,length(cell)-.5*sqrt(s)*.86);
+  c+=(uDark>.5||primary>.5?burn(.2+.26*s)*.3:-vec3(.10,.05,.0))*dotted*s*(1.-.35*primary);
+  // The rim: a hairline that is faint by itself and bright wherever the light runs past behind it.
+  float line=clamp(1.-abs(d+.75)/.95,0.,1.), top=max(n.y,0.), corner=pow(max(dot(n,normalize(vec2(-.55,.84))),0.),5.);
+  vec3 lineNight=vec3(.026,.030,.040)*(.5+1.5*top)+beside*2.1+corner*.13+burn(clamp(heat*(.25+.95*side)*exp(-low/(small*.5+4.)),0.,1.))*1.1;
+  vec3 lineDay=vec3(1.)*(.30+.5*top)+corner*.2;
+  c=mix(c,mix(c*.0+lineDay,c+lineNight,max(uDark,primary)),line*clamp(uB.x,0.,1.)*mix(.8,1.,uDark)); c+=lineNight*line*max(uB.x-1.,0.)*max(uDark,primary);
+  if(uDark<.5&&primary<.5) c=mix(c,vec3(.12,.28,.50),clamp(1.-abs(d+.2)/.7,0.,1.)*.22*min(uB.x+.3,1.));
+  float a=inside*uShape.w; colour=vec4((toScreen(c)+(hash(gl_FragCoord.xy+fract(uTime)*61.)+hash(gl_FragCoord.yx+37.)-1.)/255.*1.2)*a,a);
+}`;
+
+type Program = { it: WebGLProgram; at: (name: string) => WebGLUniformLocation | null };
+type Target = { map: WebGLTexture; frame: WebGLFramebuffer; w: number; h: number };
+
+export class GlassLayer {
+  private programs: Record<'light' | 'shrink' | 'blur' | 'back' | 'glass', Program>;
+  private sharp: Target | null = null; private soft: Target | null = null; private spare: Target | null = null; private captured: WebGLTexture | null = null;
+  private corners: WebGLBuffer; private shape: WebGLVertexArrayObject; private gamma = 0;
+  private w = 1; private h = 1; private dpr = 1; private detail = 1;
+
+  /** Throws when this browser cannot do it; the page then uses its plain CSS glass. */
+  constructor(private gl: WebGL2RenderingContext) {
+    if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('No smooth colour buffers');
+    const make = (fragment: string): Program => {
+      const it = gl.createProgram()!;
+      for (const [kind, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+        const s = gl.createShader(kind)!; gl.shaderSource(s, source); gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s) ?? 'Shader failed');
+        gl.attachShader(it, s); gl.deleteShader(s);
+      }
+      gl.bindAttribLocation(it, 0, 'at'); gl.linkProgram(it);
+      if (!gl.getProgramParameter(it, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(it) ?? 'Program failed');
+      const known = new Map<string, WebGLUniformLocation | null>();
+      return { it, at: name => { if (!known.has(name)) known.set(name, gl.getUniformLocation(it, name)); return known.get(name)!; } };
+    };
+    this.programs = { light: make(lightPass), shrink: make(shrinkPass), blur: make(blurPass), back: make(backPass), glass: make(glassPass) };
+    this.shape = gl.createVertexArray()!; this.corners = gl.createBuffer()!;
+    gl.bindVertexArray(this.shape); gl.bindBuffer(gl.ARRAY_BUFFER, this.corners); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+  }
+
+  private target(w: number, h: number, levels: number): Target {
+    const { gl } = this, map = gl.createTexture()!, frame = gl.createFramebuffer()!;
+    gl.bindTexture(gl.TEXTURE_2D, map); gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA16F, w, h);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, levels > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, map, 0);
+    return { map, frame, w, h };
+  }
+  private drop(t: Target | null) { if (t) { this.gl.deleteTexture(t.map); this.gl.deleteFramebuffer(t.frame); } }
+  /** w and h in page pixels. detail: how finely the light itself is drawn. own: false when the picture behind is drawn by someone else. */
+  resize(w: number, h: number, dpr: number, detail: number, own = true) {
+    if (w === this.w && h === this.h && dpr === this.dpr && detail === this.detail) return;
+    this.w = w; this.h = h; this.dpr = dpr; this.detail = detail;
+    const { gl } = this; [this.sharp, this.soft, this.spare].forEach(t => this.drop(t)); if (this.captured) gl.deleteTexture(this.captured); this.captured = null;
+    const qw = Math.max(8, Math.ceil(w / 4)), qh = Math.max(8, Math.ceil(h / 4));
+    this.sharp = own ? this.target(Math.ceil(w * detail), Math.ceil(h * detail), 1) : null; this.soft = this.target(qw, qh, 4); this.spare = this.target(qw, qh, 1);
+    if (!own) {
+      this.captured = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.captured); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB8, gl.drawingBufferWidth, gl.drawingBufferHeight);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    }
+  }
+  private use(program: Program, into: Target | null) {
+    const { gl } = this; gl.useProgram(program.it); gl.bindVertexArray(this.shape); gl.bindFramebuffer(gl.FRAMEBUFFER, into?.frame ?? null);
+    gl.viewport(0, 0, into?.w ?? gl.drawingBufferWidth, into?.h ?? gl.drawingBufferHeight); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.colorMask(true, true, true, true);
+  }
+  private bind(unit: number, map: WebGLTexture | null) { const { gl } = this; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, map); gl.bindSampler(unit, null); }
+  private draw() { this.gl.drawArrays(this.gl.TRIANGLES, 0, 3); }
+
+  /** The page's own light. top: where this canvas starts, measured from the top of the window. */
+  light(time: number, pose: Pose, dark: number, heat: number, view: { w: number; h: number; top: number }) {
+    const { gl } = this, p = this.programs.light; this.gamma = 0; this.use(p, this.sharp);
+    gl.uniform3fv(p.at('uRamp'), blend(dark)); gl.uniform3fv(p.at('uPage'), toLab(dark > 0.5 ? PAGE.dark : PAGE.light)); gl.uniform2f(p.at('uView'), view.w, view.h); gl.uniform2f(p.at('uOrigin'), 0, view.h - view.top - this.h);
+    gl.uniform1f(p.at('uScale'), this.detail); gl.uniform1f(p.at('uTime'), time); gl.uniform1f(p.at('uDark'), dark); gl.uniform1f(p.at('uHeat'), heat); gl.uniform4f(p.at('uPose'), ...pose); this.draw();
+  }
+  /** Uses what is already on the canvas (the floating packs) as the picture behind the glass. */
+  capture() { const { gl } = this; gl.bindFramebuffer(gl.FRAMEBUFFER, null); this.bind(0, this.captured); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); this.gamma = 1; }
+  soften() {
+    const { gl } = this, from = this.gamma ? this.captured : this.sharp!.map, s = this.soft!, p = this.programs.shrink, b = this.programs.blur;
+    this.use(p, s); this.bind(0, from); gl.uniform1i(p.at('uFrom'), 0); gl.uniform1f(p.at('uGamma'), this.gamma); gl.uniform2f(p.at('uStep'), 1 / Math.max(1, this.w), 1 / Math.max(1, this.h)); this.draw();
+    for (const wide of [1, 1.7]) {
+      this.use(b, this.spare); this.bind(0, s.map); gl.uniform1i(b.at('uFrom'), 0); gl.uniform2f(b.at('uStep'), wide / s.w, 0); this.draw();
+      this.use(b, s); this.bind(0, this.spare!.map); gl.uniform2f(b.at('uStep'), 0, wide / s.h); this.draw();
+    }
+    this.bind(0, s.map); gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  backdrop(time: number, dark: number) {
+    const { gl } = this, p = this.programs.back; this.use(p, null); this.bind(0, this.sharp!.map); this.bind(1, this.soft!.map);
+    gl.uniform1i(p.at('uSharp'), 0); gl.uniform1i(p.at('uSoft'), 1); gl.uniform2f(p.at('uSize'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform1f(p.at('uTime'), time); gl.uniform1f(p.at('uDark'), dark); this.draw();
+  }
+  /** Panes in page order, so a button is drawn on top of the panel it sits in. Positions in canvas pixels, y down. */
+  panes(list: Pane[], time: number, dark: number) {
+    if (!list.length) return;
+    const { gl, dpr } = this, p = this.programs.glass, H = this.h; this.use(p, null); this.bind(0, this.gamma ? this.captured : this.sharp!.map); this.bind(1, this.soft!.map);
+    gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.SCISSOR_TEST);
+    gl.uniform3fv(p.at('uRamp'), DARK.flat()); gl.uniform1i(p.at('uSharp'), 0); gl.uniform1i(p.at('uSoft'), 1); gl.uniform2f(p.at('uSize'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform1f(p.at('uDpr'), dpr); gl.uniform1f(p.at('uTime'), time); gl.uniform1f(p.at('uDark'), dark); gl.uniform1f(p.at('uGamma'), this.gamma);
+    for (const g of list) {
+      const k = LOOK[g.kind], out = k.shade || g.hover > 0.01 || g.kind === 'primary' ? 64 : 2;
+      const x0 = Math.max(g.x - out, g.clip[0], 0), y0 = Math.max(g.y - out, g.clip[1], 0), x1 = Math.min(g.x + g.w + out, g.clip[2], this.w), y1 = Math.min(g.y + g.h + out, g.clip[3], H);
+      if (x1 <= x0 || y1 <= y0 || g.alpha <= 0.003) continue;
+      const sx = Math.floor(x0 * dpr), sy = Math.floor((H - y1) * dpr); gl.scissor(sx, sy, Math.ceil(x1 * dpr) - sx, Math.ceil((H - y0) * dpr) - sy);
+      gl.uniform4f(p.at('uRect'), g.x + g.w / 2, H - g.y - g.h / 2, g.w / 2, g.h / 2); gl.uniform4f(p.at('uShape'), g.radius, g.hover, g.press, g.alpha); gl.uniform2f(p.at('uCursor'), g.cx - g.w / 2, g.h / 2 - g.cy);
+      gl.uniform4f(p.at('uA'), k.see, k.dim, k.bend, k.edge); gl.uniform4f(p.at('uB'), k.rim, k.glow, k.cap, k.fill); gl.uniform3f(p.at('uC'), k.white, k.shade, g.kind === 'primary' ? 1 : 0); gl.uniform3f(p.at('uTone'), ...(g.tone ?? [-1, 0, 0] as const)); this.draw();
+    }
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
+  }
+  dispose() {
+    const { gl } = this; [this.sharp, this.soft, this.spare].forEach(t => this.drop(t)); if (this.captured) gl.deleteTexture(this.captured);
+    for (const p of Object.values(this.programs)) gl.deleteProgram(p.it); gl.deleteBuffer(this.corners); gl.deleteVertexArray(this.shape); this.sharp = this.soft = this.spare = null; this.captured = null; this.w = 0;
+  }
+}
+const day = LIGHT.flat(), night = DARK.flat();
+const blend = (dark: number) => dark >= 1 ? night : dark <= 0 ? day : day.map((v, i) => v + (night[i] - v) * dark);

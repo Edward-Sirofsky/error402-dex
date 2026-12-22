@@ -51,7 +51,7 @@ const linkInAddress=()=>typeof window==='undefined'?'':window.location.hash;
 
 export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
  const [agentHandoff,setAgentHandoff]=useState(()=>readAgentHandoff(linkInAddress())),[rip,setRip]=useState(()=>({...readRipLink(linkInAddress()),id:0}));
- const [mode,setMode]=useState<'light'|'dark'>(()=>remembered('error402-mode')==='dark'?'dark':'light');
+ const [mode,setMode]=useState<'light'|'dark'>(()=>remembered('error402-look')==='light'?'light':'dark');
  const [page,setPage]=useState<'trade'|'packs'|'pools'|'agents'>(rip.open?'packs':agentHandoff.open?'agents':'trade'),[market,setMarket]=useState<1|2>(1),[period,setPeriod]=useState(900);
  useEffect(()=>{
   // Links from an agent only fill something in. The link is taken out of the address bar once it has been read.
@@ -116,7 +116,7 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
  useEffect(()=>{if(refresh)historyPoller.current?.trigger()},[refresh]);
  useEffect(()=>{if(fullRefresh){liveHistory.current=undefined;historyPoller.current?.trigger()}},[fullRefresh]);
 
- useEffect(()=>{remember('error402-mode',mode)},[mode]);
+ useEffect(()=>{remember('error402-look',mode)},[mode]);
  useEffect(()=>{
   const excluded=new Set<Provider>();
   const add=(name:string,provider:Provider)=>setWallets(old=>old.some(w=>w.name===name)?old:[...old.filter(w=>w.provider!==provider),{name,provider}]);

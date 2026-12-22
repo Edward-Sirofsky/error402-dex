@@ -1,0 +1,48 @@
+/* Glass. Where the browser can draw it (data-glass=live) every pane is painted by glass/layer.ts and the element itself is
+   clear. Everywhere else, and for menus that float above other content, the same look is made with CSS. */
+#glass402 .g-light{position:absolute;z-index:-2;inset:0;overflow:clip;pointer-events:none;}
+#glass402 .g-light canvas{position:absolute;left:0;top:0;display:block;}
+#glass402 .g-light[data-plain=true]{background:radial-gradient(90vw 46vh at 78% 104% in oklab,#fdf0dc,#8fc0ee 22%,#1c5aa6 46%,transparent);opacity:.42;}
+
+/* One set of corners: what sits inside a pane is rounder by exactly the space around it. */
+#glass402 .g-app.sapphire{--radius:22px;--rim:rgba(226,238,255,.13);--rim-top:rgba(236,244,255,.3);--clear:rgba(16,19,26,.58);--deep:rgba(4,7,13,.5);--lift:rgba(210,226,255,.07);--blurred:blur(26px) saturate(150%);}
+#glass402 .g-app.sapphire:not(.daylight){--muted:#b0b3c0;--pane-solid:#0f1218;}
+#glass402 .g-app.sapphire.daylight{--muted:#43566b;--up:#0f6b4c;--down:#a92f4f;--rim:rgba(36,90,151,.16);--rim-top:rgba(255,255,255,.95);--clear:rgba(250,252,255,.62);--deep:rgba(206,221,238,.4);--lift:rgba(255,255,255,.6);}
+
+/* The panes. The doubled id outranks the older per-theme rules without repeating each of them. */
+#glass402#glass402 :is(.g-center,.g-ticket,.g-pool-detail,.g-transaction,.g-footer,.a-connect,.a-draft,.a-more,.a-problem,.w-panel,.w-switch,.w-pitch,.k-result,.k-tally footer,.k-board,.k-ticket,.g-nav,.w-ways,.g-theme-toggle,.n-menu,.g-wallet-picker,.g-connect,.g-secondary,.g-status,.n-button,.g-downarrow,.k-hint,.k-corner button,.a-agents label){background:var(--clear);border:1px solid var(--rim);box-shadow:inset 0 1px 0 var(--rim-top);-webkit-backdrop-filter:var(--blurred);backdrop-filter:var(--blurred);}
+#glass402#glass402 :is(.g-field,.g-sides,.a-code,.a-asks li,.w-list li,.k-switch,.k-count,.g-mobile-switch){background:var(--deep);border:1px solid var(--rim);box-shadow:none;}
+#glass402#glass402 .g-app :is(.g-action,.a-copy){color:#fff!important;border:1px solid rgba(180,214,246,.42);background:radial-gradient(90% 90% at 50% 122%,#8fc0ee,#3f86d4 34%,transparent 72%),linear-gradient(#1a4f92,#1c5aa6);box-shadow:inset 0 1px 0 rgba(214,232,255,.4);text-shadow:0 1px 2px rgba(4,18,40,.5);}
+#glass402#glass402 .g-app :is(.g-connect,.g-secondary,.g-status,.n-button,.g-theme-toggle){color:var(--ink);}
+
+:root[data-glass=live] #glass402#glass402 :is(.g-center,.g-ticket,.g-pool-detail,.g-transaction,.g-footer,.a-connect,.a-draft,.a-more,.a-problem,.w-panel,.w-switch,.w-pitch,.k-result,.k-tally footer,.k-board,.k-ticket,.g-nav,.w-ways,.g-theme-toggle,.g-status,.g-downarrow,.k-hint,.g-field,.g-sides,.a-code,.a-asks li,.w-list li,.k-switch,.k-count,.g-mobile-switch,.market,.g-pool-row,.g-periods button,.k-tabs button,.g-sides button,.g-mobile-switch button,.g-nav button,.k-editions button,.k-count button,.k-corner button,.a-agents label),
+:root[data-glass=live] #glass402#glass402 .g-app :is(.g-connect,.g-secondary,.n-button,.g-action,.a-copy):not(.n-menu *,.g-wallet-picker *){background-color:transparent;background-image:none;border-color:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;filter:none;}
+:root[data-glass=solid] #glass402#glass402 :is(.g-center,.g-ticket,.g-pool-detail,.g-transaction,.g-footer,.a-connect,.a-draft,.a-more,.a-problem,.w-panel,.w-switch,.w-pitch,.k-board,.k-ticket,.g-nav,.w-ways,.n-menu,.g-wallet-picker,.g-connect,.g-secondary,.n-button,.a-agents label){background:var(--pane-solid);-webkit-backdrop-filter:none;backdrop-filter:none;}
+
+#glass402#glass402 :is(.g-nav button,.g-sides button,.g-periods button,.k-tabs button,.g-mobile-switch button){transition:color .18s;}
+@media(hover:hover){#glass402#glass402 :is(.g-nav button,.g-sides button,.g-periods button,.k-tabs button,.k-editions button):hover{color:var(--ink);}}
+
+/* The heat under whatever is chosen, for browsers where it is not drawn. */
+:root:not([data-glass=live]) #glass402#glass402 :is(.g-nav .chosen,.market[aria-pressed=true],.g-pool-row[aria-pressed=true],.g-periods button[aria-pressed=true],.g-sides button[aria-pressed=true],.k-tabs button:is([aria-pressed=true],[aria-selected=true]),.k-editions button[aria-checked=true],.a-agents label:has(:checked)){color:var(--ink);border-color:var(--rim);background:radial-gradient(64% 70% at 50% 118%,var(--heat,#6fb0ee),color-mix(in srgb,var(--heat,#3f86d4) 45%,transparent) 45%,transparent 82%),var(--lift);box-shadow:inset 0 1px 0 var(--rim-top),inset 0 0 0 1px var(--rim);}
+
+/* On a phone the menu stays put while the page scrolls underneath it, so it keeps the browser's own blur. */
+@media(max-width:700px){:root[data-glass] #glass402#glass402#glass402 .g-nav{background:color-mix(in srgb,var(--pane-solid) 66%,transparent);border-color:var(--rim);box-shadow:inset 0 1px 0 var(--rim-top),0 14px 34px rgba(0,4,12,.34);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);}
+:root[data-glass] #glass402#glass402#glass402 .g-nav .chosen{background:radial-gradient(70% 60% at 50% 112%,rgba(143,192,238,.95),rgba(63,134,212,.55) 42%,transparent 78%),var(--lift);box-shadow:inset 0 1px 0 var(--rim-top),inset 0 0 0 1px var(--rim);}}
+
+/* Shapes */
+#glass402#glass402 :is(.g-center,.g-ticket,.g-pool-detail,.a-connect,.a-draft,.w-panel,.w-pitch,.w-metal,.k-board,.k-ticket,.n-menu,.g-wallet-picker){border-radius:22px;}
+#glass402#glass402 :is(.g-field,.g-sides,.a-code,.a-asks li,.k-switch,.w-list li,.g-pool-row,.market){border-radius:14px;}
+#glass402#glass402 .g-app :is(.g-action,.g-secondary,.a-copy){border-radius:14px;}
+#glass402#glass402 :is(.g-sides button,.k-editions button){border-radius:11px;}
+#glass402#glass402 :is(.g-transaction,.g-footer){border-radius:16px;}
+
+@media(prefers-reduced-motion:no-preference){#glass402#glass402 .g-app :is(.g-action,.g-secondary,.g-connect,.n-button,.a-copy){transition:transform .22s cubic-bezier(.2,.8,.3,1);}#glass402#glass402 .g-app :is(.g-action,.g-secondary,.g-connect,.n-button,.a-copy):active:not(:disabled){transform:scale(.975);}}
+
+/* An opening is always dark, whichever theme the page is in. */
+#glass402#glass402 .k-opening{--rim:rgba(226,238,255,.13);--rim-top:rgba(236,244,255,.3);--clear:rgba(12,16,24,.62);--deep:rgba(4,7,13,.5);--pane-solid:#0f1218;}
+
+/* The last trades fade out before they reach the glowing edge of the pane. */
+@media(min-width:1051px) and (min-height:650px){#glass402#glass402 .g-app[data-page=trade] .g-trades{margin-bottom:10px;padding-bottom:0;scrollbar-width:none;mask-image:linear-gradient(#000 calc(100% - 20px),transparent);}}
+#glass402#glass402 .k-tiers small{opacity:1;}
+#glass402#glass402 .daylight .k-card{background:radial-gradient(120% 60% at 50% 0,color-mix(in srgb,var(--heat) 20%,transparent),transparent),var(--lift);}
+#glass402#glass402 .k-card{border-radius:14px;border-color:var(--rim);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--heat) 34%,var(--rim));}

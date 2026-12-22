@@ -8,6 +8,7 @@ import { heatColour, priceHeat, TIER_HEAT, TIER_NAME } from './heat';
 import { heat, money, percent, picture, Result, Tally, type Opening, type Rip } from './Results';
 import { PackScene, type Phase } from './scene';
 import { PackSound } from './sound';
+import { setGlass, wantsSolid } from '../glass/field';
 import './packs.css';
 
 type Loaded<T> = { data: T; at: number; stale: boolean };
@@ -74,7 +75,7 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
   useEffect(() => {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, noise = new PackSound(); sound.current = noise; setSoundOn(noise.on);
     let made: PackScene | null = null;
-    try { made = new PackScene(canvas.current!, { phase: setPhase, tier: setReached, melted: share => { melted.current?.style.setProperty('--done', String(share)); } }, noise, calm); } catch { setFlat(true); }
+    try { made = new PackScene(canvas.current!, { phase: setPhase, tier: setReached, melted: share => { melted.current?.style.setProperty('--done', String(share)); } }, noise, calm); } catch { setFlat(true); setGlass(wantsSolid() ? 'solid' : 'css'); }
     scene.current = made;
     if (import.meta.env.DEV) (window as unknown as { packScene?: PackScene | null }).packScene = made;
     const measure = () => { const e = stage.current, r = e?.getBoundingClientRect(); if (e && r) made?.setStage({ left: r.left, top: r.top, width: r.width, height: getComputedStyle(e).visibility === 'hidden' ? 0 : r.height }); };
@@ -190,7 +191,7 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
 
       <aside className="g-ticket k-ticket" aria-label="Rip packs">
         <div className="g-ticketheading"><h3>Rip</h3><span>Demo, replays real pulls</span></div>
-        {pack ? <>
+        {pack ? <><div className="k-scroll">
           <div className="k-editions" role="radiogroup" aria-label="Pack">{shown.map(p => <button key={p.code} role="radio" aria-checked={p === pack} style={{ '--heat': heatColour(0.24 + 0.76 * priceHeat(p.price)) } as CSSProperties} title={`${p.edition.startsWith('$') ? p.category : p.edition}, ${money(p.price)}`} onClick={() => { setCode(p.code); setNotice(''); }}><i/>{money(p.price)}{shown.filter(o => o.price === p.price).length > 1 && <small>{p.edition}</small>}</button>)}</div>
           <div className="g-fields"><div className="g-field"><label>You pay</label><div className="g-amountrow"><output>{(pack.price * count).toLocaleString('en-US')}</output><span className="k-token">USDC</span>
               <span className="k-count" role="group" aria-label="How many packs"><button aria-label="One pack fewer" disabled={count <= 1} onClick={() => setCount(count - 1)}>−</button><b aria-live="polite">{count}</b><button aria-label="One pack more" disabled={count >= MAX_PACKS} onClick={() => setCount(count + 1)}>+</button></span></div>
@@ -201,7 +202,7 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
           <ul className="k-odds" aria-label="Chances">{[...TIERS].reverse().map(t => <li key={t} style={heat(t)}><span>{TIER_NAME[t]}</span><span>{money(pack.ranges[t].from)}{t === 'epic' ? '+' : ` to ${money(pack.ranges[t].to)}`}</span><strong>{percent(pack.odds[t])}</strong><b style={{ width: `${Math.max(1.5, pack.odds[t] * 100)}%` }}/></li>)}</ul>
           <div className="g-details"><div className="g-detail"><span>Sell it straight back for</span><span>{pack.buyback}% of its value</span></div>
             {back !== null && <div className="g-detail" title="Average card value × buyback, as a share of the pack price"><span>Average return if sold back</span><span>{back.toFixed(1)}%</span></div>}</div>
-          <div className="k-buy"><p className="k-note" aria-live="polite">{problem || notice}{(list.value?.stale || pulls.value?.stale) && ' The supplier is not answering, so these figures may be a few minutes old.'}</p><button className="g-action" ref={ripButton} disabled={preparing || !pulls.value?.data.length} onClick={() => void start()}>{preparing ? `Getting your ${count > 1 ? 'cards' : 'card'}…` : pulls.value ? count > 1 ? `Rip ${count} demo packs` : 'Rip a demo pack' : pulls.error ? 'Pulls did not load' : 'Loading…'}</button></div>
+          </div><div className="k-buy"><p className="k-note" aria-live="polite">{problem || notice}{(list.value?.stale || pulls.value?.stale) && ' The supplier is not answering, so these figures may be a few minutes old.'}</p><button className="g-action" ref={ripButton} disabled={preparing || !pulls.value?.data.length} onClick={() => void start()}>{preparing ? `Getting your ${count > 1 ? 'cards' : 'card'}…` : pulls.value ? count > 1 ? `Rip ${count} demo packs` : 'Rip a demo pack' : pulls.error ? 'Pulls did not load' : 'Loading…'}</button></div>
         </> : <p className="k-note">{list.value ? 'No packs are open in this category right now.' : 'Loading…'}</p>}
       </aside>
     </div>
