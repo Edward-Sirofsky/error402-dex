@@ -284,3 +284,5 @@ html{scrollbar-gutter:auto;}body:has(#glass402 .g-app:not(.daylight)){background
 
 /* Navigation stays under the pointer; focus and hover keep their colour/ring feedback. */
 #glass402 .g-nav button:not(:disabled):hover{transform:none;}
+#glass402 .g-too-large .g-secondary{width:100%;margin-top:10px;}
+#glass402 .g-pool-raise{font-size:12px;line-height:1.5;color:var(--link);margin:10px 0;}

@@ -2,6 +2,7 @@ import { createPublicClient, http, parseUnits, formatUnits, zeroAddress, type Pu
 import { AGENT_ASSETS, parseAgentIntent, type AgentIntent } from '../../dex/src/agent-intent.js';
 import { reviewSite, tradeReviewUrl } from '../../dex/src/agent-handoff.js';
 import { currentHead, explorerHead, HeadError } from '../../dex/src/chain-head.js';
+import { largestSwap, shortAmount, withinLimit, type Hop } from '../../dex/src/swap-limit.js';
 import zksysTestnet from '../../dex/deployments/zksys-testnet.json' with { type: 'json' };
 import { chain, RPC, CHAIN_ID, route, minimumOutput, routerAbi, factoryAbi, pairAbi, erc20, type Deployment } from '../../dex/src/shared.js';
 
@@ -57,6 +58,7 @@ export async function quoteSwap(intentValue: AgentIntent, client: PublicClient =
   const output = amounts.at(-1);
   if (!output || output <= 0n) throw new AgentReadError('No positive swap output.');
   let spot = amountIn;
+  const hops: Hop[] = [];
   for (let i = 0; i < path.length - 1; i++) {
     const pair = await client.readContract({ address: config.factory, abi: factoryAbi, functionName: 'getPair', args: [path[i]!, path[i + 1]!], blockNumber });
     if (pair === zeroAddress) throw new AgentReadError('No pool for this route.');
@@ -67,14 +69,15 @@ export async function quoteSwap(intentValue: AgentIntent, client: PublicClient =
     const first = token0.toLowerCase() === path[i]!.toLowerCase();
     const reserveIn = first ? reserves[0] : reserves[1], reserveOut = first ? reserves[1] : reserves[0];
     if (reserveIn <= 0n || reserveOut <= 0n) throw new AgentReadError('Pool liquidity is unavailable.');
+    hops.push({ in: reserveIn, out: reserveOut });
     spot = spot * reserveOut / reserveIn;
   }
   if (spot <= 0n || output > spot) throw new AgentReadError('Invalid reserve comparison.');
-  // Compare exact integers; never round down a value just above the 5% ceiling.
-  if ((spot - output) * 100n > spot * 5n) throw new AgentReadError('Price difference including pool fees exceeds 5%. Reduce the amount.');
+  const largest = largestSwap(hops), largestAmountIn = shortAmount(largest, inputAsset.decimals);
+  if (!withinLimit(spot, output)) throw new AgentReadError(`Price difference including pool fees exceeds 5%. ${largest > 0n ? `This pool is small: the most it accepts right now is ${largestAmountIn} ${intent.from}. Offer that amount or less.` : 'This pool is almost empty, so no amount works right now.'} Nothing was sent.`);
   if (now() - started > READ_LIMIT_MS) throw new AgentReadError('Reading the price took too long, so it may be out of date. Ask again. Nothing was sent.');
   return { network: 'zksys-testnet', chainId: CHAIN_ID, testAssetsOnly: true, executionEnabled: false,
-    from: intent.from, to: intent.to, amountIn: intent.amount, expectedOutput: formatUnits(output, outputAsset.decimals),
+    from: intent.from, to: intent.to, amountIn: intent.amount, expectedOutput: formatUnits(output, outputAsset.decimals), largestAmountIn,
     minimumOutput: formatUnits(minimumOutput(output, 50), outputAsset.decimals), slippageBps: 50,
     priceDifferenceBps: Number((spot - output) * 10_000n / spot), feeBpsPerPool: 30, pools: path.length - 1,
     blockNumber: String(blockNumber), blockTime: new Date(Number(block.timestamp) * 1000).toISOString(), quotedAt: new Date(now()).toISOString(),

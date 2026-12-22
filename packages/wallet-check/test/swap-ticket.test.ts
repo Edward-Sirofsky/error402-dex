@@ -6,7 +6,7 @@ import {describe,it,expect} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {encodeFunctionData,formatUnits} from 'viem';
-import {SwapDetails,PriceChange,NoPrice} from '../src/SwapDetails';
+import {SwapDetails,PriceChange,NoPrice,TooLarge} from '../src/SwapDetails';
 import {QuoteBook,swapCall,floorDisplay,SLIPPAGE_BPS,type PriceQuote} from '../src/quote-flow';
 import {minimumOutput,routerAbi} from '../src/wallet';
 import {EXPLORER,RPC} from '../../dex/src/shared';
@@ -65,4 +65,10 @@ describe('what is sent is what is shown',()=>{
   const b=book(10_000_000_000_000_000n);const shown=b.minimum!;expect(b.confirm(shown,q(9_990_000_000_000_000n))).toBe(true);
   expect(b.minimum).toBe(shown);expect(swapCall({fromNative:true,toNative:false,amountIn:1n,minimum:b.minimum!,path,account:user,deadline}).args[0]).toBe(shown);
  });
+});
+describe('an amount the pool cannot take',()=>{
+ const pay={decimals:18,symbol:'TSYS'},quote={output:1n,minimum:1n,time:0,impact:9,most:1_393_116_000_000_000n};
+ const show=(q:PriceQuote)=>renderToStaticMarkup(createElement(TooLarge,{quote:q,pay,disabled:false,onUse:()=>{}}));
+ it('names the amount that works and offers it',()=>{const html=show(quote);expect(html).toContain('The most you can swap right now is 0.00139 TSYS.');expect(html).toContain('Use 0.00139 TSYS')});
+ it('stays away when the amount is fine, and offers nothing for an empty pool',()=>{expect(show({...quote,impact:5})).toBe('');const html=show({...quote,most:0n});expect(html).toContain('almost empty');expect(html).not.toContain('<button')});
 });

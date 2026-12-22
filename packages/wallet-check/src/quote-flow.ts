@@ -2,7 +2,8 @@ import {maxUint256} from 'viem';
 import {amount} from './wallet';
 export type ApprovalMode = 'unlimited'|'exact'|'custom';
 export const SLIPPAGE_BPS = 50;
-export interface PriceQuote {output:bigint;minimum:bigint;time:number;impact:number}
+/** `most`: the largest amount the pools accept right now (see swap-limit.ts). */
+export interface PriceQuote {output:bigint;minimum:bigint;time:number;impact:number;most?:bigint}
 export function approvalAmount(mode:ApprovalMode,input:bigint,custom:string,decimals:number){
  const value=mode==='unlimited'?maxUint256:mode==='exact'?input:amount(custom,decimals);
  if(value<input)throw new Error('Spending limit must cover this trade.');

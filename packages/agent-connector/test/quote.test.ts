@@ -17,6 +17,9 @@ describe('agent quote uses real local EVM state without sending', () => {
       expect(quote).toMatchObject({chainId:57057,pools:1,executionEnabled:false,slippageBps:50});
       expect(await x.client.getTransactionCount({address:x.owner})).toBe(before);
       await expect(quoteSwap({...intent,amount:'0.5'},x.client as PublicClient,config,clock)).rejects.toThrow('exceeds 5%');
+      // The refusal names an amount, and that amount really is accepted.
+      await expect(quoteSwap({...intent,amount:'0.5'},x.client as PublicClient,config,clock)).rejects.toThrow(`the most it accepts right now is ${quote.largestAmountIn} TSYS`);
+      expect((await quoteSwap({...intent,amount:quote.largestAmountIn},x.client as PublicClient,config,clock)).priceDifferenceBps).toBeLessThanOrEqual(500);
       await expect(quoteSwap(intent,{getChainId:async()=>1} as unknown as PublicClient,config,clock)).rejects.toThrow('Wrong network');
     } finally { await x.close(); }
   }, 20_000);
