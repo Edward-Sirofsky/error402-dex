@@ -19,10 +19,18 @@ const saveKey = (id: string, key: string) => keep(KEYS, Object.fromEntries([...O
 export const mine = (b: Battle) => b.seats.findIndex(s => s.you);
 
 type Answer = { battle: Battle; key?: string };
+/** This device's clock minus the server's, in ms. An answer that waited, on its way or for a busy page, makes it look too large, so
+ *  the smallest one seen is the closest. Without it, a friend whose page is still loading would count down a second behind. */
+let ahead = Infinity;
+function setClock(now: number, url: string, asked: number) {
+  const arrived = performance.getEntriesByName(url).filter((e): e is PerformanceResourceTiming => e instanceof PerformanceResourceTiming && e.startTime >= asked && e.responseEnd > 0).at(-1);
+  ahead = Math.min(ahead, (arrived ? performance.timeOrigin + arrived.responseEnd : Date.now()) - now);
+}
 async function ask(path: string, id: string | null, body?: object): Promise<Answer & { decks: Decks }> {
-  const key = keyOf(id), response = await fetch(`/api/battles${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) } }).catch(() => null);
+  const key = keyOf(id), asked = performance.now(), response = await fetch(`/api/battles${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) } }).catch(() => null);
   const data = await response?.json().catch(() => null) as (Answer & { decks: Decks; error?: string }) | null;
   if (!response?.ok || !data) throw new Error(data?.error ?? 'Private battles did not answer. Try again in a moment.');
+  if (data.battle) setClock(data.battle.now, response.url, asked);
   if (data.key && data.battle.id) saveKey(data.battle.id, data.key);
   return data;
 }
@@ -49,7 +57,7 @@ export function useBattles({ on, link, packs, pack, sound }: { on: boolean; link
     // Whoever is in another app or tab, for example to send the link, sees their battle from the start when they come back.
     const watched = mine(b) < 0 || recall(PAST, local, none).past?.some(p => p.battle.id === b.id);
     if (document.hidden && !watched) { unseen.current = b; sound()?.join(); return; }
-    shown.current = b.id!; unseen.current = null; const from = Date.now() + b.startsAt - b.now, late = from < Date.now() + 900;
+    shown.current = b.id!; unseen.current = null; const from = b.startsAt + ahead, late = from < Date.now() + 900;
     setFight({ battle: b, replay: watched, from: watched ? Date.now() : late ? Date.now() + COUNT_MS : from });
   }, [sound]);
   useEffect(() => { const back = () => { if (!document.hidden && unseen.current) take({ ...unseen.current, startsAt: 0 }); }; document.addEventListener('visibilitychange', back); return () => document.removeEventListener('visibilitychange', back); }, [take]);
