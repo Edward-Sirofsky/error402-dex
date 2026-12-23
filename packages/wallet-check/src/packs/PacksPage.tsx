@@ -12,6 +12,7 @@ import { trapTab } from './focus';
 import { GiftBoard, GiftScreen, GiftTicket, Welcome } from './Gift';
 import { heatColour, priceHeat, TIER_HEAT, TIER_NAME } from './heat';
 import { beside, heat, money, percent, picture, Result, Tally, type Opening, type Rip } from './Results';
+import { openPacks, ripReport } from './rip-report';
 import { PackScene, type Phase } from './scene';
 import { PackSound } from './sound';
 import { ShareSheet, type Sharing } from './Share';
@@ -56,7 +57,8 @@ function useLive<T>(path: string | null, every = 0) {
 }
 function savedRips(): Saved[] { try { const list = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]') as unknown; return Array.isArray(list) ? (list as Saved[]).filter(p => p && typeof p.front === 'string' && typeof p.value === 'number' && TIERS.includes(p.tier)).map(p => p.rip ? p : { ...p, rip: crypto.randomUUID() }) : []; } catch { return []; } }
 
-export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link?: { intent?: RipIntent; error?: string; battle?: string; gift?: string; pull?: string } }) {
+/** `wallet`: the connected address, if there is one. Ripping works the same without it. */
+export default function PacksPage({ mode, wallet, link }: { mode: 'light' | 'dark'; wallet?: string; link?: { intent?: RipIntent; error?: string; battle?: string; gift?: string; pull?: string } }) {
   const list = useLive<Pack[]>('list', 60_000);
   const [picked, setCategory] = useState(link?.intent ? '' : 'Pokémon'), [code, setCode] = useState(link?.intent?.pack ?? '');
   const [count, setCount] = useState(link?.intent?.count ?? 1), [autoSell, setAutoSell] = useState(link?.intent?.autoSell ?? false);
@@ -176,6 +178,13 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
   useEffect(() => { if (opening && !preparing && !sharing) (dialog.current?.querySelector<HTMLButtonElement>('[data-next]') ?? dialog.current)?.focus({ preventScroll: true }); }, [opening, phase, preparing, sharing]);
   const fresh = opening?.gift && !opening.replay && phase === 'shown', { seen } = visit;
   useEffect(() => { if (fresh) seen(); }, [fresh, seen]);
+  // An opened pack counts for the wallet that was connected at that moment. Watching a pull again does not count.
+  const holder = useRef(wallet), counted = useRef(new Set<string>()); holder.current = wallet;
+  useEffect(() => {
+    const ids = openPacks(opening, phase).filter(id => !counted.current.has(id)); for (const id of ids) counted.current.add(id);
+    if (opening && holder.current && ids.length) ripReport.add(holder.current.toLowerCase(), opening.pack.code, ids);
+  }, [opening, phase]);
+  useEffect(() => { const send = () => void ripReport.send(); send(); addEventListener('online', send); return () => removeEventListener('online', send); }, []);
   const share = (r: Rip) => { if (opening) setSharing({ pack: opening.pack, card: r.card, gift: opening.gift, note: opening.note }); };
 
   // The card takes whatever space its details leave free: beside them on a wide screen, above them on a phone.
@@ -263,6 +272,6 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
       {phase === 'shown' && <Result key={current.key} opening={opening} flat={flat} busy={preparing} ago={ago(current.card.at, now)} onPlace={place} onNext={next} onRest={layOut} onShare={() => share(current)} onFinish={finish}/>}
       {phase === 'tally' && <Tally opening={opening} busy={preparing} onTurn={t => sound.current?.card(t)} onShare={share} onFinish={finish}/>}
     </div>}
-    {sharing && <ShareSheet {...sharing} onClose={() => setSharing(null)}/>}
+    {sharing && <ShareSheet {...sharing} wallet={wallet} onClose={() => setSharing(null)}/>}
   </>;
 }

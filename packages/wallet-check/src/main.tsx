@@ -394,7 +394,7 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
    </div></div>
   </header>
   <div className="g-eyebrow"><span>{page==='packs'?'Demo openings · Live supplier data · Buying is not switched on':'Testnet beta · Test assets only · Experimental contracts'}</span></div>
-  {page==='packs'&&<Suspense fallback={<p className="g-empty">Loading packs…</p>}><PacksPage key={rip.id} mode={mode} link={rip}/></Suspense>}
+  {page==='packs'&&<Suspense fallback={<p className="g-empty">Loading packs…</p>}><PacksPage key={rip.id} mode={mode} wallet={connection?.address} link={rip}/></Suspense>}
   {page==='trade'&&<div className={`g-layout mobile-${mobilePane}`}>
    <aside className="g-markets" aria-label="Markets"><p className="g-label">Markets</p>{([1,2] as const).map(i=><button className="market" key={i} aria-pressed={market===i} disabled={busy} onClick={()=>selectMarket(i)}><span className="coin">{i===1?'Z':'$'}</span><span><strong>{assets[i].symbol}</strong><small>Pair with TSYS</small></span></button>)}<div className="g-marketfoot">Your wallet.<br/>Your next move.<p>{external('https://faucet-zk.tanenbaum.io/','Get test gas ↗')}</p></div></aside>
    <div className="g-mobile-switch" aria-label="Trade view"><button aria-pressed={mobilePane==='swap'} onClick={()=>setMobilePane('swap')}>Swap</button><button aria-pressed={mobilePane==='chart'} onClick={()=>setMobilePane('chart')}>Chart &amp; trades</button></div>

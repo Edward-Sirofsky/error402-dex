@@ -4,7 +4,8 @@
 import type { Sql } from '../../agent-wallet/src/store.js';
 import { PACK_CODE } from '../../packs/src/normalize.js';
 import type { Pack, Pull } from '../../packs/src/types.js';
-import { cleanNote, GIFT_API, MAX_GIFT, PICTURE, RIP_API, SHARE_ID, type Gift, type Shared } from './gift.js';
+import { cleanNote, GIFT_API, MAX_GIFT, OPENED_API, PICTURE, RIP_API, SHARE_ID, type Gift, type Shared } from './gift.js';
+import { createWalletRips, HttpError, readWallet, WALLET_TABLES } from './wallet-rips.js';
 
 /** A gift made in December still opens in January, and a shared pull outlives the post it belongs to. */
 export const GIFT_MS = 60 * 86_400_000, RIP_MS = 90 * 86_400_000, MAX_RIPS = 1000, MAX_PICTURE = 420_000;
@@ -12,13 +13,13 @@ export const GIFT_MS = 60 * 86_400_000, RIP_MS = 90 * 86_400_000, MAX_RIPS = 100
 export const SPOILER_MS = 90_000;
 type Doc = { pack: Pack; note: string; size: number; deck: Pull[] };
 type Row = { id: string; doc: Doc; host: string; made: number; closed: boolean };
-class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
 const TABLES = [
   'CREATE TABLE IF NOT EXISTS gifts (id TEXT PRIMARY KEY, doc TEXT NOT NULL, host TEXT NOT NULL, made INTEGER NOT NULL, closed INTEGER NOT NULL)',
   // One row per opened pack. The database itself makes sure that nobody gets two and that no pack goes out twice.
   'CREATE TABLE IF NOT EXISTS gift_claims (gift TEXT NOT NULL, who TEXT NOT NULL, slot INTEGER NOT NULL, at INTEGER NOT NULL, seen INTEGER, PRIMARY KEY (gift, who), UNIQUE (gift, slot))',
   'CREATE TABLE IF NOT EXISTS shared_rips (id TEXT PRIMARY KEY, doc TEXT NOT NULL, picture TEXT NOT NULL, made INTEGER NOT NULL)',
+  ...WALLET_TABLES,
 ];
 const token = (bytes: number) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fingerprint = async (text: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -45,6 +46,7 @@ export function readPicture(value: unknown): string {
 export function createGifts({ open, packs, now = Date.now }: { open: () => Sql | Promise<Sql>; packs: (request: Request) => Promise<Response | null>; now?: () => number }) {
   let ready: Sql | undefined;
   const sql = async () => { if (ready) return ready; const db = await open(); for (const table of TABLES) await db.run(table, []); return ready = db; };
+  const wallets = createWalletRips({ sql, now });
   async function read<T>(path: string): Promise<T> {
     const response = await packs(new Request(`http://packs.local/api/packs/${path}`)), body = await response?.json().catch(() => null) as { data?: T } | null;
     if (!response?.ok || !body?.data) throw new HttpError(502, 'The pack data did not load. Try again in a moment.');
@@ -106,7 +108,7 @@ export function createGifts({ open, packs, now = Date.now }: { open: () => Sql |
   }
 
   async function shareRip(body: Record<string, unknown>, key: string): Promise<Shared> {
-    const picture = readPicture(body.picture); let pack: Pack | undefined, card: Pull | undefined, note = '';
+    const picture = readPicture(body.picture), wallet = body.wallet === undefined ? '' : readWallet(body.wallet); let pack: Pack | undefined, card: Pull | undefined, note = '';
     if (body.gift !== undefined) {
       const row = await load(body.gift), slot = await slotOf(row.id, await guest(row.id, key)); if (slot === null) throw new HttpError(403, 'You have not opened this gift.');
       ({ pack, note } = row.doc); card = row.doc.deck[slot];
@@ -117,6 +119,7 @@ export function createGifts({ open, packs, now = Date.now }: { open: () => Sql |
     const db = await sql(), shared: Shared = { id: token(9), made: now(), pack, card, gift: body.gift !== undefined, note };
     await db.run('DELETE FROM shared_rips WHERE made < ? OR id IN (SELECT id FROM shared_rips ORDER BY made DESC LIMIT -1 OFFSET ?)', [now() - RIP_MS, MAX_RIPS - 1]);
     await db.run('INSERT INTO shared_rips (id, doc, picture, made) VALUES (?, ?, ?, ?)', [shared.id, JSON.stringify(shared), picture, shared.made]);
+    if (wallet) await wallets.shared(shared.id, wallet); // Never in `shared`, which everybody with the link can read.
     return shared;
   }
   async function findRip(id: string): Promise<Shared> {
@@ -133,16 +136,18 @@ export function createGifts({ open, packs, now = Date.now }: { open: () => Sql |
   const json = (body: unknown, code = 200) => Response.json(body, { status: code, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   /** Returns null for addresses that are not part of this service. */
   async function api(request: Request): Promise<Response | null> {
-    const url = new URL(request.url), about = url.pathname === GIFT_API ? 'gift' : url.pathname === RIP_API ? 'rip' : url.pathname.startsWith(`${RIP_API}/`) ? 'picture' : null; if (!about) return null;
+    const url = new URL(request.url), about = url.pathname === GIFT_API ? 'gift' : url.pathname === OPENED_API ? 'opened' : url.pathname === RIP_API ? 'rip' : url.pathname.startsWith(`${RIP_API}/`) ? 'picture' : null; if (!about) return null;
     try {
+      if (about === 'rip' && request.method === 'GET' && url.searchParams.has('wallet')) return json(await wallets.check(url)); // Asked by other websites' servers.
       const from = request.headers.get('origin'); if (from && from !== url.origin) throw new HttpError(403, 'Not allowed from another website.');
       const sent = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '', key = KEY.test(sent) ? sent : '';
       if (about === 'picture') { if (request.method !== 'GET' && request.method !== 'HEAD') throw new HttpError(405, 'Not supported.'); return await picture(url.pathname.slice(RIP_API.length + 1).replace(/\.jpg$/, '')); }
-      if (request.method === 'GET') { const id = url.searchParams.get('id') ?? ''; return json(about === 'gift' ? { gift: await view(await load(id), key) } : { shared: await findRip(id) }); }
+      if (request.method === 'GET' && about !== 'opened') { const id = url.searchParams.get('id') ?? ''; return json(about === 'gift' ? { gift: await view(await load(id), key) } : { shared: await findRip(id) }); }
       if (request.method !== 'POST') throw new HttpError(405, 'Not supported.');
-      const text = await request.text(); if (text.length > (about === 'gift' ? 1000 : MAX_PICTURE * 4 / 3 + 1000)) throw new HttpError(413, 'Too large.');
+      const text = await request.text(); if (text.length > (about === 'gift' ? 1000 : about === 'opened' ? 3000 : MAX_PICTURE * 4 / 3 + 1000)) throw new HttpError(413, 'Too large.');
       let body: Record<string, unknown>; try { body = JSON.parse(text) as Record<string, unknown>; } catch { throw new HttpError(400, 'Not readable.'); }
       if (!body || typeof body !== 'object') throw new HttpError(400, 'Not readable.');
+      if (about === 'opened') return json(await wallets.opened(body));
       return json(about === 'gift' ? { gift: await gifts(body, key) } : { shared: await shareRip(body, key) });
     } catch (error) {
       if (error instanceof HttpError) return json({ error: error.message }, error.status);

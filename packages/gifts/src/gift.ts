@@ -1,7 +1,9 @@
 // What the website and its server both need to know about gifted packs and shared pulls.
 import type { Card, Pack, Pull } from '../../packs/src/types.js';
 
-export const GIFT_API = '/api/gifts', RIP_API = '/api/rips';
+export const GIFT_API = '/api/gifts', RIP_API = '/api/rips', OPENED_API = `${RIP_API}/opened`;
+/** Openings in one report, and how much later than the opening itself a report may still arrive. */
+export const MAX_REPORT = 10, LATE_MS = 7 * 86_400_000;
 /** Most packs behind one link, and the longest message on it. */
 export const MAX_GIFT = 100, MAX_NOTE = 40;
 /** The size of the picture of a shared pull. X, Telegram, WhatsApp and Discord all show this shape in full. */

@@ -59,6 +59,19 @@ One link or QR code stands for 1 to 100 packs, and every browser that opens it g
 
 Every pull can be shared as a picture with its own page, `/rip/…`, for 90 days. The server only makes that page for a pull it can check. Gifts and pulls are demos: no wallet, no account and no payment.
 
+### Did this wallet rip a pack?
+
+Campaign sites can check a quest from their own server:
+
+```
+GET https://beta.error402.io/api/rips?wallet=0x…&since=<unix time in seconds>
+{ "done": true, "count": 2, "links": ["https://beta.error402.io/rip/…"] }
+```
+
+`count` is the number of packs opened since then with that wallet connected, and `links` are up to 20 pages of shared pulls it made since then, newest first. A wallet that never ripped gets `false`, `0` and an empty list; something that is not an address gets status 400. Replays of past pulls and battles do not count. Records are kept for 180 days, apart from the shared pages.
+
+Cards are drawn in the browser, so this is what a browser reported, and it does not prove who owns the wallet: ask for a signature yourself. It suits demo packs that are worth nothing, not rewards worth cheating for.
+
 ## Pack battles
 
 Two to four players open the same packs, up to ten rounds; the highest total takes every card. Against bots everything happens in the browser. A private battle is joined by link and kept by the server for a week. Both are demos with cards that other people really pulled.

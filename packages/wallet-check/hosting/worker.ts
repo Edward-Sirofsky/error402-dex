@@ -8,7 +8,7 @@ import { createWallets, WALLET_API, type Wallets } from '../../agent-wallet/src/
 import { COIN_API, coinsApi, createPrices } from '../../agent-wallet/src/coins.js';
 import { createStore, d1 } from '../../agent-wallet/src/store.js';
 import { BATTLE_API, createBattles } from '../../battles/src/service.js';
-import { GIFT_API, readSharePath, RIP_API } from '../../gifts/src/gift.js';
+import { GIFT_API, OPENED_API, readSharePath, RIP_API } from '../../gifts/src/gift.js';
 import { giftPreview, pullPreview, withPreview } from '../../gifts/src/preview.js';
 import { createGifts, type Gifts } from '../../gifts/src/service.js';
 
@@ -49,8 +49,9 @@ export default {
     }
     if (url.pathname === GIFT_API || url.pathname === RIP_API || url.pathname.startsWith(`${RIP_API}/`)) {
       // At an event a whole room shares one address, so opening gifts has a lot of room. Storing pictures has less.
-      const storing = url.pathname === RIP_API && request.method === 'POST';
-      if (tooMany(`${storing ? 'share' : 'gift'} ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`, Date.now(), storing ? 60 : 900)) return Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
+      // A campaign site asks for all its people from one address, so its questions are counted apart from everybody's gifts.
+      const [kind, most] = url.pathname === OPENED_API ? ['opened', 120] as const : url.pathname !== RIP_API ? ['gift', 900] as const : request.method === 'POST' ? ['share', 60] as const : url.searchParams.has('wallet') ? ['wallet', 900] as const : ['gift', 900] as const;
+      if (tooMany(`${kind} ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`, Date.now(), most)) return Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
       return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await using(env.DB).gifts?.api(request) ?? Response.json({ error: 'Gifts are not switched on at this address yet.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
     }
     const share = readSharePath(url.pathname);
