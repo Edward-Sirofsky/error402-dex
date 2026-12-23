@@ -90,7 +90,7 @@ void main(){
   if(uDark>.5) c+=burn(heat*.42*exp(-pow((p.x+cx+b.x*.35)/(b.x*.5),2.))*exp(-(b.y-p.y)/(small*.22+2.)))*.4*uDark;
   // The dotted spotlight under the pointer.
   float s=hover*exp(-dot(p-uCursor,p-uCursor)/(small*small*2.6+260.)); vec2 cell=fract(at/4.)-.5; float dotted=smoothstep(.09,-.09,length(cell)-.5*sqrt(s)*.86);
-  if(uDark>.5||primary>.5) c+=burn(.2+.26*s)*.3*dotted*s*(1.-.35*primary); else c=mix(c,ink(.5),dotted*s*.42);
+  if(uDark>.5||primary>.5) c+=burn(.2+.26*s)*.22*dotted*s*(1.-.35*primary); else c=mix(c,ink(.5),dotted*s*.42);
   // The rim: a hairline that is faint by itself and bright wherever the light runs past behind it.
   float line=clamp(1.-abs(d+.75)/.95,0.,1.), top=max(n.y,0.), corner=pow(max(dot(n,normalize(vec2(-.55,.84))),0.),5.);
   vec3 lineNight=vec3(.026,.030,.040)*(.5+1.5*top)+beside*2.1+corner*.13+burn(clamp(heat*(.25+.95*side)*exp(-low/(small*.5+4.)),0.,1.))*1.1;

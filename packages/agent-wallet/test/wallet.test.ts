@@ -7,12 +7,13 @@ import { Refusal } from '../src/rules.js';
 import { nodeSqlite } from '../src/node-sqlite.js';
 import { createWallets, type AgentWallet } from '../src/service.js';
 import { createStore, type Sql } from '../src/store.js';
+import { createPrices, UNIT, type Prices } from '../src/coins.js';
 import type { Change, WalletView } from '../src/types.js';
 
 const SAVINGS = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', EVM = '0x233440C6155E0aD350Ebcf33013BC9b52aD37793';
 const pack = (code: string, price: number) => ({ code, category: 'Pokémon', edition: 'Elite', price, buyback: 85, average: price, open: code !== 'closed_50', odds: {}, stock: {}, ranges: {} });
 const pulls = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, name: `Card ${i}`, grade: 'PSA 10', value: 100 + i, tier: i % 5 ? 'common' : 'rare', front: 'f'.repeat(43), back: null, at: '', wallet: '' }));
-let clock = 0, sql: Sql, wallets: ReturnType<typeof createWallets>, me = privateKeyToAccount(generatePrivateKey()), session = '', stock: unknown[] = pulls;
+let clock = 0, sql: Sql, wallets: ReturnType<typeof createWallets>, me = privateKeyToAccount(generatePrivateKey()), session = '', stock: unknown[] = pulls, prices: Prices | null = {};
 const packs = async (request: Request) => { const url = new URL(request.url); return Response.json({ data: url.pathname.endsWith('/list') ? [pack('pokemon_50', 50), pack('pokemon_100', 100), pack('pokemon_5000', 5000), pack('closed_50', 50)] : stock }); };
 
 type Sent = { signer?: typeof me | null; at?: number; site?: string; token?: string; text?: string };
@@ -27,13 +28,13 @@ let n = 0; const id = () => `request-${++n}`;
 const refused = (work: Promise<unknown>, text: RegExp) => expect(work).rejects.toSatisfy((e: unknown) => e instanceof Refusal && text.test(e.message));
 
 beforeEach(async () => {
-  clock = Date.UTC(2026, 11, 22, 12); stock = pulls; me = privateKeyToAccount(generatePrivateKey()); sql = await nodeSqlite();
-  wallets = createWallets({ store: createStore(() => sql, () => clock), packs, now: () => clock, random: () => 0 }); session = (await post({ do: 'open' })).session!;
+  clock = Date.UTC(2026, 11, 22, 12); stock = pulls; prices = { USDC: 1, USDT: 0.9996, AVAX: 6, SOL: 120, BTC: 90_000, DOGE: 0.1 }; me = privateKeyToAccount(generatePrivateKey()); sql = await nodeSqlite();
+  wallets = createWallets({ store: createStore(() => sql, () => clock), packs, prices: async () => prices, now: () => clock, random: () => 0 }); session = (await post({ do: 'open' })).session!;
 });
 
 describe('the whole story', () => {
   it('buys a $5,000 pack, sells it and sends 80% to the savings wallet', async () => {
-    await post({ do: 'limits', perPack: 5000, perDay: 5000 }); await post({ do: 'save-wallet', name: 'Savings', address: SAVINGS }); const claude = await connect(); clock += 60_001;
+    await post({ do: 'limits', perPack: 5000, perTrade: 500, perDay: 5000 }); await post({ do: 'save-wallet', name: 'Savings', address: SAVINGS }); const claude = await connect(); clock += 60_001;
     expect(await claude.buy(id(), 'pokemon_5000', 1)).toMatchObject({ done: true, practiceMoney: true, paid: '$5,000', pulled: [{ name: 'Card 0', worth: '$100', sellBackOffer: '$85' }], balance: '$5,000' });
     expect(await claude.sell(id())).toMatchObject({ done: true, received: '$85', balance: '$5,085' });
     expect(await claude.send(id(), 'savings', { percent: 80, of: 'last_sale' })).toMatchObject({ done: true, sent: '$68', to: 'Savings', address: '7xKX…gAsU', balance: '$5,017' });
@@ -58,6 +59,49 @@ describe('limits', () => {
   it('refuses closed packs, too few pulls and an ended offer', async () => { const claude = await connect(); await refused(claude.buy(id(), 'closed_50', 1), /not open/); await claude.buy(id(), 'pokemon_50', 1); clock += 73 * 3_600_000; await refused(claude.sell(id()), /has ended/); stock = pulls.slice(0, 1); await refused(claude.buy(id(), 'pokemon_50', 2), /not enough recent pulls/); });
 });
 
+describe('swaps', () => {
+  const held = async (coin: string) => coin === 'USDC' ? (await look()).balance / 100 : ((await look()).coins.find(c => c.coin === coin)?.units ?? 0) / UNIT;
+  it('swaps AVAX for USDT at the live price, less the fee', async () => {
+    const claude = await connect(); expect(await held('AVAX')).toBe(40);
+    expect(await claude.swap(id(), 'AVAX', 'USDT', { amount: 10 })).toMatchObject({ done: true, practiceMoney: true, paid: '10 AVAX', received: '59.84 USDT', price: '1 AVAX = 6 USDT', feeIncluded: '$0.18', nowHolding: { AVAX: '30 AVAX' } });
+    expect(await held('USDT')).toBeCloseTo(10 * 6 / 0.9996 * 0.997, 6); expect((await look()).activity[0]).toMatchObject({ by: 'Claude', kind: 'swapped', text: 'Swapped 10 AVAX for 59.84 USDT' });
+  });
+  it('uses the dollar balance as USDC, in whole cents, and takes shares and dollar amounts', async () => {
+    const claude = await connect(); await claude.swap(id(), 'USDC', 'BTC', { amountUsd: 100 }); expect((await look()).balance).toBe(990_000); expect(await held('BTC')).toBeCloseTo(100 / 90_000 * 0.997, 7);
+    await claude.swap(id(), 'AVAX', 'USDC', { percent: 100 }); expect((await look()).balance).toBe(990_000 + Math.floor(24_000 * 0.997)); expect((await look()).coins.map(c => c.coin)).not.toContain('AVAX');
+    await claude.swap(id(), 'SOL', 'DOGE', { amountUsd: 60 }); expect(await held('SOL')).toBe(4.5); expect((await look()).coins.every(c => Number.isSafeInteger(c.units))).toBe(true);
+  });
+  it('never makes money by swapping back and forth', async () => { const claude = await connect(); let last = (await look()).balance; for (let i = 0; i < 6; i++) { await claude.swap(id(), 'USDC', 'DOGE', { amount: 0.37 + i }); await claude.swap(id(), 'DOGE', 'USDC', { percent: 100 }); const next = (await look()).balance; expect(next).toBeLessThan(last); last = next; } });
+  it('refuses above the trade limit, what it does not hold, the same coin and missing prices', async () => {
+    const claude = await connect(), before = await look(); await refused(claude.swap(id(), 'USDC', 'SOL', { amountUsd: 501 }), /limit is \$500 per trade/); await refused(claude.swap(id(), 'AVAX', 'USDT', { amount: 41 }), /holds 40 AVAX/); await refused(claude.swap(id(), 'BTC', 'USDT', { amount: 1 }), /no BTC in the agent wallet. It holds AVAX, SOL, USDC/); await refused(claude.swap(id(), 'SOL', 'SOL', { amount: 1 }), /two different/); await refused(claude.swap(id(), 'SOL', 'ETH', { amount: 1 }), /no reliable price for ETH/);
+    prices = null; await refused(claude.swap(id(), 'SOL', 'USDC', { amount: 1 }), /prices did not load/); const after = await look(); expect(after.balance).toBe(before.balance); expect(after.coins.map(c => c.units).sort()).toEqual(before.coins.map(c => c.units).sort()); expect(after.coins[0]!.worth).toBeNull();
+    await post({ do: 'pause' }, { signer: null }); prices = { SOL: 1, USDC: 1 }; await refused(claude.swap(id(), 'SOL', 'USDC', { amount: 1 }), /paused/);
+  });
+  it('stops at 50 swaps a day and does a repeated request once', async () => {
+    const claude = await connect(), first = await claude.swap('one-swap', 'AVAX', 'USDC', { amount: 1 }); expect(await claude.swap('one-swap', 'AVAX', 'USDC', { amount: 1 })).toEqual({ ...first, alreadyDone: true }); expect(await held('AVAX')).toBe(39);
+    for (let i = 1; i < 50; i++) await claude.swap(id(), 'AVAX', 'USDC', { amount: 0.1 }); await refused(claude.swap(id(), 'AVAX', 'USDC', { amount: 0.1 }), /already made 50 swaps/); clock += 86_400_001; await claude.swap(id(), 'AVAX', 'USDC', { amount: 0.1 });
+  });
+  it('sends a coin only to a saved wallet that can hold it', async () => {
+    await post({ do: 'save-wallet', name: 'Savings', address: SAVINGS }); const claude = await connect(); clock += 60_001; expect(await claude.sendCoin(id(), 'savings', 'SOL', { percent: 40 })).toMatchObject({ sent: '2 SOL', to: 'Savings', left: '3 SOL' }); expect((await look()).saved[0]!.received).toBe(24_000);
+    await refused(claude.sendCoin(id(), 'Savings', 'AVAX', { amount: 1 }), /cannot hold AVAX. Swap it to USDC first/); await refused(claude.sendCoin(id(), EVM, 'SOL', { amount: 1 }), /no saved wallet with/);
+  });
+  it('gives a wallet from before coins existed its first coins', async () => {
+    const row = (await sql.first('SELECT doc FROM agent_wallets', []))!, old = JSON.parse(String(row.doc)); delete old.coins; delete old.trades; delete old.limits.perTrade; await sql.run('UPDATE agent_wallets SET doc = ?', [JSON.stringify(old)]);
+    const seen = await look(); expect(seen.limits.perTrade).toBe(500); expect(seen.coins.map(c => c.coin).sort()).toEqual(['AVAX', 'SOL']); await (await connect()).swap(id(), 'AVAX', 'SOL', { amount: 1 });
+  });
+});
+
+describe('live prices', () => {
+  const source = (coinbase: number | null, llama: number | null) => (async (url: string) => { const n = url.includes('coinbase') ? coinbase : llama; if (n === null) throw new Error('down'); return Response.json(url.includes('coinbase') ? { data: { rates: { AVAX: String(1 / n) } } } : { coins: { 'coingecko:avalanche-2': { price: n } } }); }) as unknown as typeof fetch;
+  it('takes one source when the other is down, and nothing when they disagree', async () => {
+    for (const [a, b, want] of [[6, 6.1, 6], [6, null, 6], [null, 6.1, 6.1], [6, 9, undefined], [null, null, undefined]] as const) expect((await createPrices({ load: source(a, b) })())?.AVAX).toEqual(want === undefined ? undefined : expect.closeTo(want, 6));
+  });
+  it('asks again after 20 seconds and stops using a price after two minutes', async () => {
+    let at = 1e6, calls = 0, up = true; const get = createPrices({ now: () => at, load: ((url: string) => { calls++; return up ? source(6, 6)(url) : Promise.reject(new Error('down')); }) as typeof fetch });
+    await Promise.all([get(), get()]); await get(); expect(calls).toBe(2); up = false; at += 60_000; expect((await get())?.AVAX).toBeCloseTo(6); at += 90_000; expect(await get()).toBeNull();
+  });
+});
+
 describe('repeated calls', () => {
   it('does a request once, however often it is repeated', async () => { const claude = await connect(), first = await claude.buy('same-request', 'pokemon_50', 1), again = await claude.buy('same-request', 'pokemon_50', 1); expect(again).toEqual({ ...first, alreadyDone: true }); expect((await look()).balance).toBe(995_000); await refused(claude.buy('same-request', 'pokemon_100', 1), /already used for something else/); });
   it('does it once even when both calls arrive together', async () => { const claude = await connect(); await Promise.all([1, 2, 3].map(() => claude.buy('same-moment', 'pokemon_50', 1))); expect((await look()).balance).toBe(995_000); });
@@ -76,11 +120,11 @@ describe('saved wallets', () => {
 describe('approvals', () => {
   it('needs the owner’s own signature for anything that gives an agent more room', async () => {
     const stranger = privateKeyToAccount(generatePrivateKey());
-    for (const change of [{ do: 'open' }, { do: 'connect', name: 'Claude' }, { do: 'save-wallet', name: 'Savings', address: SAVINGS }, { do: 'limits', perPack: 250, perDay: 500 }, { do: 'limits', perPack: 100, perDay: 1000 }, { do: 'resume' }] as Change[]) { expect((await post(change, { signer: null })).code, change.do).toBe(403); expect((await post(change, { signer: stranger })).code, change.do).toBe(403); }
-    expect(await look()).toMatchObject({ saved: [], agents: [], limits: { perPack: 100, perDay: 500 } });
+    for (const change of [{ do: 'open' }, { do: 'connect', name: 'Claude' }, { do: 'save-wallet', name: 'Savings', address: SAVINGS }, { do: 'limits', perPack: 250, perTrade: 500, perDay: 500 }, { do: 'limits', perPack: 100, perTrade: 500, perDay: 1000 }, { do: 'limits', perPack: 100, perTrade: 1000, perDay: 500 }, { do: 'resume' }] as Change[]) { expect((await post(change, { signer: null })).code, change.do).toBe(403); expect((await post(change, { signer: stranger })).code, change.do).toBe(403); }
+    expect(await look()).toMatchObject({ saved: [], agents: [], limits: { perPack: 100, perTrade: 500, perDay: 500 } });
   });
   it('works at once, without a signature, when it takes room away', async () => {
-    const claude = await connect(); expect((await post({ do: 'limits', perPack: 50, perDay: 100 }, { signer: null })).wallet.limits).toEqual({ perPack: 50, perDay: 100 }); expect((await post({ do: 'pause' }, { signer: null })).wallet.paused).toBe(true);
+    const claude = await connect(); expect((await post({ do: 'limits', perPack: 50, perTrade: 100, perDay: 100 }, { signer: null })).wallet.limits).toEqual({ perPack: 50, perTrade: 100, perDay: 100 }); expect((await post({ do: 'pause' }, { signer: null })).wallet.paused).toBe(true);
     await refused(claude.buy(id(), 'pokemon_50', 1), /paused/); await refused(claude.sell(id()), /paused/); await refused(claude.send(id(), 'x', { amountUsd: 1 }), /paused/); expect((await post({ do: 'resume' })).wallet.paused).toBe(false); await claude.buy(id(), 'pokemon_50', 1);
   });
   it('accepts an approval once, for five minutes, for one site and one change', async () => {

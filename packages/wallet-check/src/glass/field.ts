@@ -3,7 +3,7 @@ import type { Kind, Pane } from './layer';
 
 // Later rules win, so a chosen button can look different from its neighbours. glass.css clears the same elements' own backgrounds.
 export const RULES: [string, Kind][] = [
-  ['.g-center, .g-ticket, .g-pool-detail, .g-pool-panel, .g-transaction, .g-footer, .a-connect, .a-draft, .a-more, .a-problem, .w-panel, .w-switch, .w-pitch, .k-result, .k-tally footer', 'panel'],
+  ['.g-center, .g-ticket, .g-pool-detail, .g-pool-panel, .g-transaction, .g-footer, .a-connect, .a-draft, .a-more, .a-problem, .w-panel, .w-switch, .w-pitch, .w-demo, .k-result, .k-tally footer', 'panel'],
   ['.g-nav, .w-ways, .g-theme-toggle', 'bar'],
   ['.g-field, .g-sides, .a-code, .a-asks li, .w-list li, .k-switch, .k-count, .g-mobile-switch', 'well'],
   ['.g-connect, .g-secondary, .g-status, .n-button, .g-downarrow, .k-hint, .k-corner button, .a-agents label', 'button'],

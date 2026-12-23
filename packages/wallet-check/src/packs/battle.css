@@ -1,0 +1,152 @@
+/* Pack battles and the collection. Same panels as the rest of the Packs page; new are the seats, the arena and the table. */
+#glass402 .k-modes { position: absolute; z-index: 2; top: 2px; left: 50%; translate: -50% 0; width: max-content; margin: 0; cursor: default; }
+#glass402 .k-modes button { min-height: 36px; padding: 7px 18px; font-size: 13px; white-space: nowrap; }
+#glass402 .k-packs[data-battle=true] .k-stage { cursor: default; }
+
+/* Right column: the panel to play with, and under it what you own. */
+#glass402 .k-side { grid-column: 3; grid-row: 1 / -1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: clamp(12px, 1.4vw, 28px); }
+#glass402 .k-side > .g-ticket { width: 100%; max-width: none; margin: 0; }
+#glass402 .k-mine { padding: 14px 15px 15px; background: var(--pane-solid); }
+#glass402 .k-mine .g-ticketheading { align-items: center; margin-bottom: 10px; }
+#glass402 .k-mine h3 small { display: block; margin-top: 3px; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+#glass402 .g-app .k-mine .g-ticketheading button { width: auto; min-height: 34px; margin: 0; padding: 5px 14px; font-size: 12px; }
+#glass402 .k-mine ul { display: flex; gap: 6px; margin: 0 -15px -4px; padding: 0 15px 4px; overflow-x: auto; scrollbar-width: none; list-style: none; mask-image: linear-gradient(90deg, transparent, #000 14px calc(100% - 26px), transparent); }
+#glass402 .k-mine li { flex: none; }
+#glass402 .g-app .k-mine li button { display: block; padding: 3px; border: 1px solid color-mix(in srgb, var(--heat) 45%, var(--edge)); border-radius: 9px; background: color-mix(in srgb, var(--heat) 12%, transparent); }
+#glass402 .k-mine li img { display: block; height: clamp(58px, 7.4vh, 96px); width: auto; border-radius: 5px; }
+#glass402 .k-mine .k-note { padding: 2px 0; font-size: 12px; color: var(--muted); }
+#glass402 .g-app .k-card .k-sell { min-height: 34px; margin: 0; padding: 5px 8px; font-size: 12px; }
+#glass402 .k-board .k-card { align-content: start; }
+#glass402 .k-card:has(.k-sell) { grid-template-rows: var(--tall) auto auto; }
+#glass402 .b-score { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#glass402 .k-tabs .k-expand { margin-left: auto; }
+
+/* Setting one up */
+#glass402 .b-lobby { position: absolute; inset: 58px 0 6px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; pointer-events: none; }
+#glass402 .b-lobby li { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 10px; }
+/* Where the wall of light will stand. */
+#glass402 .b-lobby li + li::before { content: ''; position: absolute; left: -1px; top: 6%; bottom: 6%; width: 2px; border-radius: 2px; background: linear-gradient(transparent, #4c95e4 28%, #ffd896 62%, transparent); opacity: .75; }
+#glass402 .b-ring { flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center; }
+#glass402 .b-lobby .b-ring span { padding: 9px 16px; border: 1px dashed color-mix(in srgb, var(--muted) 55%, transparent); border-radius: 20px; font-size: 13px; color: var(--muted); background: color-mix(in srgb, var(--pane-solid) 60%, transparent); }
+#glass402 .b-name { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; margin: 0; font-size: 15px; }
+#glass402 .b-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#glass402 .b-name small { flex: none; padding: 2px 8px; border: 1px solid var(--edge); border-radius: 20px; font-size: 11px; color: var(--muted); }
+#glass402 .b-lobby .b-name { align-self: center; max-width: 100%; margin: 6px 0 2px; padding: 7px 16px; border-radius: 20px; background: color-mix(in srgb, var(--pane-solid) 82%, transparent); }
+#glass402 .b-line { display: flex; align-items: center; justify-content: space-between; margin: 12px 2px; font-size: 13px; }
+#glass402 .b-pick { display: flex; gap: 4px; }
+#glass402 .g-app .b-pick button { width: 40px; min-height: 36px; padding: 0; border: 1px solid var(--edge); border-radius: 11px; background: transparent; color: var(--muted); font-size: 14px; }
+#glass402 .g-app .b-pick button[aria-pressed=true] { color: var(--ink); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+#glass402 .g-app .k-ticket .b-prices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#glass402 .g-app .b-prices button { padding-inline: 4px; }
+#glass402 .g-app .b-stakes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#glass402 .g-app .b-stakes .g-field { min-width: 0; margin: 0; padding: 10px 12px; }
+#glass402 .g-app .b-stakes output { font-size: 20px; white-space: nowrap; }
+#glass402 .k-buy .b-odds { padding: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+#glass402 .b-odds b { font-weight: 600; color: var(--ink); }
+#glass402 .b-label { margin: 0 2px 7px; font-size: 12px; color: var(--muted); }
+#glass402 .b-rounds { display: flex; flex-wrap: wrap; gap: 6px; min-height: 36px; margin: 0 0 12px; padding: 0; list-style: none; }
+#glass402 .g-app .b-rounds button { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 5px 11px 5px 6px; border: 1px solid color-mix(in srgb, var(--heat) 50%, var(--edge)); border-radius: 20px; background: color-mix(in srgb, var(--heat) 14%, transparent); font-size: 12px; font-variant-numeric: tabular-nums; }
+#glass402 .b-rounds small { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--pane-solid); font-size: 11px; }
+#glass402 .b-rounds button > span { color: var(--muted); }
+#glass402 .b-rounds .k-note { padding: 8px 2px; color: var(--muted); font-size: 12px; }
+#glass402 .g-app .b-invite input { width: 100%; min-height: 40px; padding: 6px 0; border: 0; background: transparent; color: var(--ink); font-size: 16px; }
+#glass402 .g-app .b-answer { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+#glass402 .g-app .b-answer button { margin: 0; min-height: 50px; }
+#glass402 .g-app .b-answer[data-even=true] { grid-auto-flow: column; grid-template-columns: 1fr; grid-auto-columns: auto; }
+#glass402 .g-app .b-answer .g-secondary { width: auto; padding-inline: 18px; }
+#glass402 .b-invite { display: grid; gap: 10px; margin-bottom: 12px; font-size: 13px; line-height: 1.45; }
+#glass402 .b-invite p { margin: 0; }
+#glass402 .g-app .b-invite input { padding: 8px 12px; border: 1px solid var(--edge); border-radius: 12px; background: var(--deep); font-size: 13px; }
+#glass402 .g-app .b-invite .k-actions { display: flex; }
+#glass402 .g-app .b-invite .k-actions button { flex: 1; min-height: 44px; }
+#glass402 .g-app .k-buy .g-secondary { min-height: 40px; margin: 8px 0 0; }
+
+#glass402 .b-how { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 26px; padding: 14px 18px 20px; font-size: 13px; line-height: 1.5; }
+#glass402 .b-how strong { font-size: 14px; font-weight: 600; }
+#glass402 .b-how p { margin: 4px 0 0; color: var(--muted); }
+
+/* The fight. The arena is drawn behind this; here are only names, numbers and the cards already won. */
+#glass402 .b-fight { cursor: default; touch-action: manipulation; }
+#glass402 .b-place { display: flex; align-items: baseline; gap: 5px; z-index: 1; }
+#glass402 .b-place span { margin-left: 10px; }
+#glass402 .b-seats { position: absolute; inset: calc(52px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom)); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
+#glass402 .b-seats > li { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 clamp(8px, 2vw, 34px); text-align: center; }
+#glass402 .b-seats header { padding-top: 6px; }
+#glass402 .b-seats .b-name { font-size: 16px; text-shadow: 0 1px 10px #04070d; }
+#glass402 .b-total { margin: 2px 0 0; font-family: "Anybody Variable", sans-serif; font-weight: 700; font-size: clamp(34px, 5vw, 78px); line-height: 1.02; font-variation-settings: "wdth" 125; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: #a9bdd6; text-shadow: 0 2px 22px rgba(4, 7, 13, .7); transition: color .4s; }
+#glass402 .b-seats > li[data-lead=true] .b-total { color: #ffe2b0; }
+#glass402 .b-seats .b-ring { margin: 10px 0 8px; }
+#glass402 .b-seats .b-ring { position: relative; }
+#glass402 .b-seats .b-ring img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#glass402 .b-card { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; min-height: 34px; margin: 0; font-size: 13px; text-shadow: 0 1px 8px #04070d; }
+#glass402 .b-card b { flex: none; padding: 6px 13px; border-radius: 20px; background: rgba(5, 11, 20, .72); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#glass402 :is(.b-card, .b-won, .b-past) i { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--heat); }
+#glass402 .b-card[data-up=true] { animation: k-in .3s both; }
+#glass402 .b-card span { padding: 6px 12px; border-radius: 20px; background: rgba(5, 11, 20, .72); color: #eef3f9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#glass402 .b-card .b-rise { padding: 6px 14px; border-radius: 20px; background: rgba(5, 11, 20, .72); color: color-mix(in srgb, var(--heat) 60%, white); font-weight: 600; }
+#glass402 .b-pile { display: flex; justify-content: center; gap: 5px; height: clamp(46px, 8vh, 78px); margin: 8px 0 0; padding: 0; list-style: none; }
+#glass402 .b-pile li { flex: 0 1 auto; min-width: 0; height: 100%; aspect-ratio: .62; border: 1px solid rgba(190, 220, 250, .2); border-radius: 6px; background: rgba(5, 11, 20, .4); overflow: hidden; }
+#glass402 .b-pile li[data-card] { border-color: var(--heat); }
+#glass402 .b-pile img { display: block; width: 100%; height: 100%; object-fit: cover; animation: k-in .3s both; }
+#glass402 .b-ticks { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; margin: 0; font-family: "Anybody Variable", sans-serif; font-weight: 700; font-size: clamp(120px, 22vw, 300px); font-variation-settings: "wdth" 125; color: #fff4de; text-shadow: 0 6px 60px rgba(4, 7, 13, .8); pointer-events: none; animation: b-tick 1s both; }
+@keyframes b-tick { from { opacity: 0; scale: 1.7; } 22% { opacity: 1; scale: 1; } 75% { opacity: 1; } to { opacity: 0; scale: .9; } }
+
+/* The winner's table */
+#glass402 .b-end header { width: min(760px, 100%); }
+#glass402 .b-end h2 { font-size: clamp(28px, 5vw, 72px); text-wrap: balance; text-shadow: 0 2px 26px rgba(4, 7, 13, .75); animation: k-in .5s .1s both; }
+#glass402 .b-end header p { width: fit-content; margin-inline: auto; padding: 5px 14px; border-radius: 20px; background: rgba(5, 11, 20, .6); color: #eef3f9; }
+#glass402 .k-tally .b-final { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: auto; max-width: none; margin: 14px 0 0; padding: 0; list-style: none; }
+#glass402 .k-tally .b-final li { position: relative; display: flex; align-items: baseline; gap: 12px; width: auto; min-width: 150px; padding: 9px 14px 11px; border: 1px solid var(--edge); border-radius: 14px; background: rgba(5, 11, 20, .78); overflow: hidden; font-size: 13px; font-variant-numeric: tabular-nums; }
+#glass402 .b-final li::after { content: ''; position: absolute; left: 0; bottom: 0; width: calc(var(--share) * 100%); height: 3px; background: #4c95e4; }
+#glass402 .b-final li[data-lead=true]::after { background: #ffbf58; }
+#glass402 .b-final b { margin-left: auto; font-size: 15px; font-weight: 600; }
+#glass402 .k-tally.b-end > ul { --tall: clamp(112px, 20vh, 230px); }
+#glass402 .k-tally.b-end > ul:has(li:nth-child(6)) { --tall: clamp(92px, 14vh, 170px); max-width: calc((var(--tall) * .86 + 12px) * 6); }
+#glass402 .k-tally.b-end footer { position: sticky; bottom: 0; z-index: 1; }
+#glass402 .b-won { display: grid; gap: 8px; padding: 9px; border: 1px solid color-mix(in srgb, var(--heat) 40%, var(--edge)); border-radius: 18px; background: radial-gradient(120% 70% at 50% 0, color-mix(in srgb, var(--heat) 26%, transparent), transparent), rgba(3, 8, 16, .74); text-align: left; }
+#glass402 .b-won img { width: 100%; height: var(--tall); object-fit: contain; }
+#glass402 .k-tally .b-won .k-card-text { min-height: 0; }
+#glass402 .k-tally li.b-rest { width: 100%; text-align: center; font-size: 13px; text-shadow: 0 1px 8px #04070d; }
+#glass402 .g-app .b-check { width: auto; min-height: 32px; margin: 0 0 0 8px; padding: 4px 8px; border: 0; background: transparent; color: #b4d6f6; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+
+@media (min-width: 1051px) and (min-height: 650px) {
+  #glass402 .g-app.sapphire .k-side .k-ticket.k-ticket { flex: 0 1 auto; min-height: 0; }
+  /* The collection fills the corner down to the edge of the card row; the panel above it keeps the room it needs. */
+  #glass402 .k-side > .k-mine { flex: 1 0 158px; container-type: size; }
+  #glass402 .k-side > .k-mine:not(:has(ul)) { flex-basis: 104px; }
+  #glass402 .b-line { margin: 8px 2px; }
+  #glass402 .b-rounds { margin-bottom: 9px; }
+}
+/* On a low screen the battle needs the room more than the thumbnails do. */
+@media (min-width: 1051px) and (max-height: 900px) { #glass402 .k-packs[data-battle=true] .k-mine :is(ul, .k-note) { display: none; } #glass402 .k-packs[data-battle=true] .k-side > .k-mine { flex-basis: 74px; } }
+@container (min-height: 268px) { #glass402 .k-mine ul { flex-wrap: wrap; max-height: calc(2 * clamp(58px, 7.4vh, 96px) + 26px); overflow: hidden; mask-image: none; } }
+@media (max-width: 1050px) { #glass402 .k-side { grid-column: 2; grid-row: 2 / -1; } }
+@media (max-width: 760px) {
+  #glass402 .k-packs > .k-side { order: 2; gap: 12px; }
+  #glass402 .k-packs > .g-markets { order: 0; }
+  #glass402 .k-packs > .k-stage { order: 1; }
+  /* Leaves room for the odds and the button above the menu bar. */
+  #glass402 .k-packs[data-battle=true] > .k-stage { height: 38svh; min-height: 270px; }
+  #glass402 .k-packs[data-tall=true] > .k-board { order: 1; }
+  #glass402 .k-modes button { min-height: 44px; }
+  #glass402 .g-app .k-mine .g-ticketheading button, #glass402 .g-app .b-pick button, #glass402 .g-app .b-rounds button { min-height: 44px; }
+  #glass402 .g-app .b-pick button { width: 48px; }
+  #glass402 .g-app .k-card .k-sell { min-height: 44px; }
+  #glass402 .b-lobby li { padding: 0 4px; }
+  #glass402 .b-lobby .b-name { padding: 5px 10px; font-size: 13px; }
+  #glass402 .b-lobby:is([data-count="3"], [data-count="4"]) .b-name { flex-direction: column; gap: 3px; min-height: 46px; justify-content: flex-start; }
+  #glass402 .b-seats { inset-block: calc(66px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-bottom)); }
+  /* Three and four players sit in two rows on a phone. */
+  #glass402 .b-seats:is([data-count="3"], [data-count="4"]) { grid-auto-flow: row; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 10px 0; }
+  #glass402 .b-seats[data-count="3"] > li:first-child { grid-column: 1 / -1; }
+  #glass402 .b-seats .b-name { font-size: 14px; }
+  #glass402 .b-total { font-size: 34px; }
+  #glass402 .b-seats:is([data-count="3"], [data-count="4"]) .b-total { font-size: 26px; }
+  #glass402 .b-seats:is([data-count="3"], [data-count="4"]) .b-pile { height: 34px; margin-top: 4px; }
+  #glass402 .b-seats .b-card { gap: 6px; font-size: 12px; }
+  #glass402 .b-seats .b-card > span:not(.b-rise) { display: none; }
+  #glass402 .b-place span { display: none; }
+  #glass402 .k-tally .b-final li { min-width: 44%; flex: 1; }
+  #glass402 .k-tally.b-end > ul, #glass402 .k-tally.b-end > ul:has(li:nth-child(6)) { --tall: 112px; max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) { #glass402 :is(.b-card, .b-pile img, .b-ticks, .b-end h2) { animation: none; } }

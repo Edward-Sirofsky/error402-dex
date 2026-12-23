@@ -19,3 +19,11 @@ it('slows one busy visitor down without touching the others', () => {
   const now = 1_000_000; for (let i = 0; i < 90; i++) expect(tooMany('a', now)).toBe(false);
   expect(tooMany('a', now)).toBe(true); expect(tooMany('b', now)).toBe(false); expect(tooMany('a', now + 61_000)).toBe(false);
 });
+it('says that private battles are off without a database, and only at its own address', async () => {
+  const off = await ask('/api/battles?id=Abcdefgh1234_-xy'); expect(off.status).toBe(503); expect((await off.json()).error).toMatch(/You can battle bots/);
+  expect((await ask('/api/battles', {}, 'evil.example')).status).toBe(404);
+});
+it('passes coin prices on, and nothing else', async () => {
+  vi.stubGlobal('fetch', async (url: string) => url.includes('coinbase') ? Response.json({ data: { rates: { AVAX: '0.2', SOL: '0.01' } } }) : Promise.reject(new Error('down')));
+  const answer = await ask('/api/coins'); expect(answer.status).toBe(200); expect((await answer.json()).prices).toMatchObject({ AVAX: 5, SOL: 100 }); expect((await ask('/api/coins', { method: 'POST' })).status).toBe(405);
+});

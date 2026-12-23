@@ -17,6 +17,7 @@ import {intentForm,type AgentIntent} from '../../dex/src/agent-intent';
 import {currentHead} from '../../dex/src/chain-head';
 import {readAgentHandoff} from '../../dex/src/agent-handoff';
 import {readRipLink} from '../../packs/src/handoff';
+import {readBattleLink} from '../../battles/src/engine';
 import {getAddress,encodeFunctionData,type Address,type Hex,type Abi,parseAbi} from 'viem';
 import {transactionDeadline,client,guard,send,amount,balance,switchNetwork,formatUnits,erc20,routerAbi,pairAbi,minimumOutput,chainReader,releasesLock,TxError,type Connection,type Provider} from './wallet';
 import {TESTNET_TREASURY,factoryAbi,ZKSYS,TUSD,EXPLORER,route,type Deployment} from '../../dex/src/shared';
@@ -49,14 +50,16 @@ const store=storeLock();
 function storedLocks():{locks:PendingRecord[];ok:boolean}{try{return {locks:readLocks(localStorage,Date.now(),false),ok:true}}catch{return {locks:[],ok:false}}}
 
 const linkInAddress=()=>typeof window==='undefined'?'':window.location.hash;
+/** Everything that opens the Packs page: an agent's filled-in rip, or an invitation to a private battle. */
+const readPacksLink=(hash:string):ReturnType<typeof readRipLink>&{battle?:string}=>{if(!hash.startsWith('#battle='))return readRipLink(hash);const battle=readBattleLink(hash);return battle?{open:true,battle}:{open:true,error:'That battle link is not complete. Ask your friend to send it again.'}};
 
 export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
- const [agentHandoff,setAgentHandoff]=useState(()=>readAgentHandoff(linkInAddress())),[rip,setRip]=useState(()=>({...readRipLink(linkInAddress()),id:0}));
+ const [agentHandoff,setAgentHandoff]=useState(()=>readAgentHandoff(linkInAddress())),[rip,setRip]=useState(()=>({...readPacksLink(linkInAddress()),id:0}));
  const [mode,setMode]=useState<'light'|'dark'>(()=>remembered('error402-look')==='light'?'light':'dark');
  const [page,setPage]=useState<'trade'|'packs'|'pools'|'agents'>(rip.open?'packs':agentHandoff.open?'agents':'trade'),[market,setMarket]=useState<1|2>(1),[period,setPeriod]=useState(900);
  useEffect(()=>{
   // Links from an agent only fill something in. The link is taken out of the address bar once it has been read.
-  const read=(arrived:boolean)=>{const draft=readAgentHandoff(window.location.hash),packs=readRipLink(window.location.hash);if(!draft.open&&!packs.open)return;if(arrived&&draft.open){setAgentHandoff(draft);setPage('agents')}if(arrived&&packs.open){setRip(last=>({...packs,id:last.id+1}));setPage('packs')}window.history.replaceState(null,'',window.location.pathname+window.location.search)};
+  const read=(arrived:boolean)=>{const draft=readAgentHandoff(window.location.hash),packs=readPacksLink(window.location.hash);if(!draft.open&&!packs.open)return;if(arrived&&draft.open){setAgentHandoff(draft);setPage('agents')}if(arrived&&packs.open){setRip(last=>({...packs,id:last.id+1}));setPage('packs')}window.history.replaceState(null,'',window.location.pathname+window.location.search)};
   const changed=()=>read(true);read(false);window.addEventListener('hashchange',changed);return()=>window.removeEventListener('hashchange',changed);
  },[]);
  const [mobilePane,setMobilePane]=useState<'swap'|'chart'>('swap');
@@ -436,7 +439,7 @@ export function App({initialNetwork='zksys-testnet'}:{initialNetwork?:NetworkId}
  const [network,setNetwork]=useState<NetworkId>(initialNetwork);
  useEffect(()=>{document.title=network==='zksys-testnet'?'error402 | zkSYS Testnet DEX':network==='solana-devnet'?'error402 | Solana Devnet Preview':'error402 | Solana Mainnet Preview'},[network]);
  // Agent links belong to the zkSYS view, so one that arrives on a Solana page opens it there.
- useEffect(()=>{if(network==='zksys-testnet')return;const arrive=()=>{if(readAgentHandoff(linkInAddress()).open||readRipLink(linkInAddress()).open)setNetwork('zksys-testnet')};window.addEventListener('hashchange',arrive);return()=>window.removeEventListener('hashchange',arrive)},[network]);
+ useEffect(()=>{if(network==='zksys-testnet')return;const arrive=()=>{if(readAgentHandoff(linkInAddress()).open||readPacksLink(linkInAddress()).open)setNetwork('zksys-testnet')};window.addEventListener('hashchange',arrive);return()=>window.removeEventListener('hashchange',arrive)},[network]);
  return network==='zksys-testnet'?<ZkSysApp key={network} onNetwork={setNetwork}/>:<SolanaApp key={network} network={network} onNetwork={setNetwork}/>;
 }
 // Mounted only when the page has its root element, so tests can import and render <App/> on their own.

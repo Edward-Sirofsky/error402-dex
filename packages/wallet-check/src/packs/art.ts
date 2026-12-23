@@ -1,7 +1,7 @@
 // What is engraved on each pack. Drawn by us on a canvas: no artwork, characters or logos from the card makers.
 // Red channel: polished lettering. Green channel: the same lettering, softened, from which the metal shader works out
 // the bevelled edges. Blue channel: a wide halo where the ridges are pressed flat. Everything else about the pack (ridges, colour, light) is computed in the shader.
-import type { Pack } from '../../../packs/src/types';
+import type { Face } from './common';
 import { SHORT, WORDMARK } from '../mark';
 
 export const DISPLAY = '"Anybody Variable"';
@@ -26,7 +26,7 @@ export function fit(ctx: CanvasRenderingContext2D, text: string, width: number, 
 export const STAMP = { left: 64, base: 1026, scale: 6.6 };
 const split = (name: string) => { const w = name.split(' '), half = Math.ceil(w.length / 2); return w.length > 1 && name.length > 8 ? [w.slice(0, half).join(' '), w.slice(half).join(' ')] : [name]; };
 
-export function packArt(pack: Pack): HTMLCanvasElement {
+export function packArt(pack: Face): HTMLCanvasElement {
   const canvas = document.createElement('canvas'); canvas.width = ART_W; canvas.height = ART_H;
   const ctx = canvas.getContext('2d')!;
   const left = 64, right = ART_W - 64;
@@ -60,5 +60,20 @@ export function packArt(pack: Pack): HTMLCanvasElement {
   const c = s.getImageData(0, 0, ART_W, ART_H);
   for (let i = 0; i < a.data.length; i += 4) { a.data[i + 1] = b.data[i]; a.data[i + 2] = Math.min(255, c.data[i] * 3.4); }
   ctx.putImageData(a, 0, 0);
+  return canvas;
+}
+
+let back: HTMLCanvasElement | undefined;
+/** The back of a card whose own back is not shown: ridged dark metal with our 402 in the middle. */
+export function cardBack(): HTMLCanvasElement {
+  if (back) return back;
+  const w = 480, h = 768, canvas = back = document.createElement('canvas'), ctx = canvas.getContext('2d')!; canvas.width = w; canvas.height = h;
+  const base = ctx.createLinearGradient(0, 0, w, h); base.addColorStop(0, '#16365f'); base.addColorStop(0.5, '#0c2240'); base.addColorStop(1, '#123057'); ctx.fillStyle = base; ctx.fillRect(0, 0, w, h);
+  // Ridges run around the mark like grooves on a coin, each with a lit and a shaded side.
+  for (let r = 96; r < 560; r += 11) for (const [shift, colour] of [[0, 'rgba(160,204,248,.30)'], [2.4, 'rgba(2,8,20,.5)']] as const) { ctx.beginPath(); ctx.ellipse(w / 2, h / 2 + shift, r * 0.86, r, 0, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = colour; ctx.stroke(); }
+  ctx.save(); ctx.translate(w / 2, h / 2); const scale = 250 / (SHORT.right - SHORT.left); ctx.scale(scale, scale); ctx.translate(-(SHORT.left + SHORT.right) / 2, -SHORT.base + 9);
+  for (const [path, colour] of [[SHORT.letters, '#dbe9f8'], [WORDMARK.cold, '#5da4ee'], [WORDMARK.hot, '#ffbf58']] as const) { ctx.shadowColor = 'rgba(0,6,18,.8)'; ctx.shadowBlur = 14; ctx.fillStyle = colour; ctx.fill(new Path2D(path)); }
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(190,220,250,.42)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.roundRect(20, 20, w - 40, h - 40, 26); ctx.stroke();
   return canvas;
 }

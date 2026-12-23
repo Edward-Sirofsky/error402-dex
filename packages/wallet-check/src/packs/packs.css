@@ -47,7 +47,7 @@
 #glass402 .k-packs[data-tall=true] .k-card { width: auto; }
 
 /* Ticket */
-#glass402 .g-app.sapphire .k-ticket.k-ticket { grid-column: 3; grid-row: 1 / -1; background: var(--pane-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
+#glass402 .g-app.sapphire .k-ticket.k-ticket { background: var(--pane-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
 /* The button always stays in view. Where the page scrolls, its strip hides whatever passes underneath. */
 #glass402 .k-buy { position: sticky; bottom: 0; z-index: 2; padding: 14px 0 16px; background: linear-gradient(transparent, var(--pane-solid) 14px); }
 #glass402 .k-buy .g-action { margin: 0; }
@@ -166,7 +166,6 @@
   #glass402 .k-packs .market { flex: 0 0 auto; }
   #glass402 .g-app[data-page=packs] { overflow: clip; } /* hidden would stop the Rip button from staying in view */
   #glass402 .k-stage, #glass402 .g-app.sapphire .k-board.k-board { grid-column: 1; }
-  #glass402 .g-app.sapphire .k-ticket.k-ticket { grid-column: 2; grid-row: 2 / -1; }
 }
 @media (max-width: 760px) {
   #glass402 .k-packs { display: flex; flex-direction: column; gap: 12px; }

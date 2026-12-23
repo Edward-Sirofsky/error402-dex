@@ -9,7 +9,7 @@ The Agents page shows the steps for each app. `/agent-setup.html` is the longer 
 
 ## Hosting the web version
 
-The public site is static files on Cloudflare Pages. `/mcp` and `/api/packs` run in a small Worker next to them, `packages/wallet-check/hosting/worker.ts`, which `npm run build` bundles into `dist/_worker.js`. `public/_routes.json` sends only those addresses to it. It needs no key, secret or environment variable. Agent wallets also need a D1 database bound as `DB`; without it `/api/wallet` answers 503 and everything else works. The tables are created on first use.
+The public site is static files on Cloudflare Pages. `/mcp`, `/api/packs`, `/api/coins`, `/api/wallet` and `/api/battles` run in a small Worker next to them, `packages/wallet-check/hosting/worker.ts`, which `npm run build` bundles into `dist/_worker.js`. `public/_routes.json` sends only those addresses to it. It needs no key, secret or environment variable. Agent wallets and private battles also need a D1 database bound as `DB`; without it `/api/wallet` and `/api/battles` answer 503 and everything else works. The tables are created on first use.
 
 `HOSTS` in that file is the list of names the agent endpoint answers to. Requests for another host, or from another website, get 403. One visitor can make 90 agent calls a minute in each copy of the Worker; for a public launch, add a Cloudflare rate-limiting rule as well. Review links always lead to the beta address, or to a loopback address when run locally.
 
@@ -29,18 +29,21 @@ The default review destination is `https://beta.error402.io/`. For the local pro
 
 ## Agent wallets
 
-A person opens an agent wallet on the Agents page, sets limits, saves their own wallets by name and connects an agent. The agent gets a personal address, `/mcp/e402_…`, with four more tools:
+A person opens an agent wallet on the Agents page, sets limits, saves their own wallets by name and connects an agent. The agent gets a personal address, `/mcp/e402_…`, with five more tools:
 
 - `my_agent_wallet`: balance, limits, saved names, cards held.
+- `swap_coins`: swap one coin for another (USDC, USDT, BTC, ETH, SOL, AVAX, BNB, XRP, DOGE, LINK, ADA, LTC) by amount, dollar value or percentage.
 - `buy_pack`: buy and open 1 to 10 packs at once.
 - `sell_cards`: sell cards back at the offered price; without a list, those from the newest opening.
-- `send_to_saved_wallet`: an amount, or a percentage of the last sale or the balance, to a saved name.
+- `send_to_saved_wallet`: an amount, or a percentage of the last sale or the balance, or an amount of one coin, to a saved name.
 
 **The money is practice money.** It is a number in a database, not a token. Openings replay real past pulls. Nothing is bought, owned or sent.
 
+Swaps are booked at live prices with a 0.3% fee; no order reaches any market. Prices come from Coinbase and DefiLlama. A coin is refused while the two differ by more than 5%, and a price older than two minutes is not used.
+
 The rules are enforced by the server (`packages/agent-wallet/src/rules.ts`), not by the agent:
 
-- A limit per pack, and a limit for all agents together over 24 hours.
+- A limit per pack, a limit for packs of all agents together over 24 hours, a limit per swap and at most 50 swaps in 24 hours.
 - Money can only go to a saved name. No tool accepts an address, and no tool changes limits or saved wallets.
 - A new saved wallet waits one minute before it can be used. With real money this should be a day.
 - Opening a wallet, connecting an agent, saving a wallet, raising a limit and resuming need the owner's signature over a readable text that names the site, the change and the time. It is valid once, for five minutes. Lowering a limit, pausing, removing and disconnecting work at once.

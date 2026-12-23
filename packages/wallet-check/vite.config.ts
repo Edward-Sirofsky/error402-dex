@@ -3,13 +3,17 @@ import {defineConfig} from 'vite';
 import {createAgentEndpoint,ENDPOINT} from '../agent-connector/src/http';
 import {createPacksService} from '../packs/src/service';
 import {createWallets,WALLET_API} from '../agent-wallet/src/service';
+import {COIN_API,coinsApi,createPrices} from '../agent-wallet/src/coins';
 import {createStore,type Sql} from '../agent-wallet/src/store';
 import {nodeSqlite} from '../agent-wallet/src/node-sqlite';
 import {packsApi,serve} from '../packs/src/vite';
+import {BATTLE_API,createBattles} from '../battles/src/service';
 // The website and the agent tools read pack data through one service, so they share its cache.
 const packs=createPacksService();
 // Practice agent wallets of this computer, in one file that Git ignores. Opened on first use, so a build never creates it.
 let database:Promise<Sql>|undefined;
-const wallets=createWallets({packs,store:createStore(()=>database??=nodeSqlite(fileURLToPath(new URL('../../data/agent-wallet.sqlite',import.meta.url))))});
+const open=()=>database??=nodeSqlite(fileURLToPath(new URL('../../data/agent-wallet.sqlite',import.meta.url)));
+const prices=createPrices();
+const wallets=createWallets({packs,prices,store:createStore(open)});
 // Local-only UI. The billing proxy points exclusively to the loopback simulation service.
-export default defineConfig({plugins:[packsApi(packs),serve('error402-agent-endpoint',ENDPOINT,createAgentEndpoint({packs,agent:wallets.agent})),serve('error402-wallet-api',WALLET_API,wallets.api)],server:{host:'127.0.0.1',port:4020,strictPort:true,proxy:{'/api/shorts':{target:'http://127.0.0.1:4022',changeOrigin:true},'/api/ai':{target:'http://127.0.0.1:4022',changeOrigin:true}},fs:{deny:['**/data/**','**/keystore/**','**/.env*','**/*.sqlite','**/*.sqlite-*','**/*.db','**/*.keystore.json']}},build:{sourcemap:false,rolldownOptions:{onwarn(warning,defaultHandler){if(warning.code==='MODULE_LEVEL_DIRECTIVE'&&warning.message.includes('use client'))return;defaultHandler(warning)}}}});
+export default defineConfig({plugins:[packsApi(packs),serve('error402-agent-endpoint',ENDPOINT,createAgentEndpoint({packs,agent:wallets.agent})),serve('error402-wallet-api',WALLET_API,wallets.api),serve('error402-coins',COIN_API,coinsApi(prices)),serve('error402-battles',BATTLE_API,createBattles({packs,open}))],server:{host:'127.0.0.1',port:4020,strictPort:true,proxy:{'/api/shorts':{target:'http://127.0.0.1:4022',changeOrigin:true},'/api/ai':{target:'http://127.0.0.1:4022',changeOrigin:true}},fs:{deny:['**/data/**','**/keystore/**','**/.env*','**/*.sqlite','**/*.sqlite-*','**/*.db','**/*.keystore.json']}},build:{sourcemap:false,rolldownOptions:{onwarn(warning,defaultHandler){if(warning.code==='MODULE_LEVEL_DIRECTIVE'&&warning.message.includes('use client'))return;defaultHandler(warning)}}}});

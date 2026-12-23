@@ -4,18 +4,25 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { averageReturn, drawPulls, sellBack } from '../../../packs/src/demo';
 import { MAX_PACKS, type RipIntent } from '../../../packs/src/handoff';
 import { TIERS, type Card, type Pack, type Pull, type Tier } from '../../../packs/src/types';
+import { createPortal } from 'react-dom';
+import { BattleBoard, BattleTicket, Seats } from './Battle';
+import { CollectionBoard, CollectionBox, type Saved } from './Collection';
+import { Fight, type Won } from './Fight';
+import { trapTab } from './focus';
 import { heatColour, priceHeat, TIER_HEAT, TIER_NAME } from './heat';
 import { heat, money, percent, picture, Result, Tally, type Opening, type Rip } from './Results';
 import { PackScene, type Phase } from './scene';
 import { PackSound } from './sound';
+import { useBattles } from './useBattles';
 import { setGlass, wantsSolid } from '../glass/field';
 import './packs.css';
 
 type Loaded<T> = { data: T; at: number; stale: boolean };
-type Board = 'inside' | 'pulls' | 'mine';
-type Saved = Pull & { rip?: string; outcome?: Rip['outcome']; paid?: number };
+type Board = 'inside' | 'pulls';
 type Pictures = Awaited<ReturnType<PackScene['loadCard']>>;
-const HISTORY_KEY = 'error402-demo-rips', HISTORY_MAX = 60;
+const HISTORY_KEY = 'error402-demo-rips', HISTORY_MAX = 150;
+/** The strip along the top of the stage that holds the switch between single packs and battles. */
+const MODES = 54;
 const plural = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const ago = (at: string, now: number) => { const s = Math.max(0, (now - Date.parse(at)) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`; };
 
@@ -42,13 +49,13 @@ function useLive<T>(path: string | null, every = 0) {
   return { value, error: current?.error, retry: () => setAgain(n => n + 1) };
 }
 function savedRips(): Saved[] { try { const list = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]') as unknown; return Array.isArray(list) ? (list as Saved[]).filter(p => p && typeof p.front === 'string' && typeof p.value === 'number' && TIERS.includes(p.tier)) : []; } catch { return []; } }
-const outcomeOf = (c: Saved) => c.outcome === 'sold' ? `Sold for ${money(c.paid ?? 0)}` : c.outcome === 'kept' ? 'Kept' : 'Demo, not owned';
 
-export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link?: { intent?: RipIntent; error?: string } }) {
+export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link?: { intent?: RipIntent; error?: string; battle?: string } }) {
   const list = useLive<Pack[]>('list', 60_000);
   const [picked, setCategory] = useState(link?.intent ? '' : 'Pokémon'), [code, setCode] = useState(link?.intent?.pack ?? '');
   const [count, setCount] = useState(link?.intent?.count ?? 1), [autoSell, setAutoSell] = useState(link?.intent?.autoSell ?? false);
-  const [board, setBoard] = useState<Board>('inside'), [tier, setTier] = useState<Tier>('epic'), [tall, setTall] = useState(false);
+  const [board, setBoard] = useState<Board>('inside'), [tier, setTier] = useState<Tier>('epic'), [tall, setTall] = useState(false), [collection, setCollection] = useState(false);
+  const [battling, setBattling] = useState(!!link?.battle), [stageScene, setStageScene] = useState<PackScene | null>(null), [stageBox, setStageBox] = useState<HTMLElement | null>(null);
   const [phase, setPhase] = useState<Phase>('browse'), [reached, setReached] = useState(-1);
   const [opening, setOpening] = useState<Opening | null>(null), [preparing, setPreparing] = useState(false), [problem, setProblem] = useState(link?.error ?? ''), [notice, setNotice] = useState(link?.intent ? 'Filled in from your agent’s link. Check it, then rip.' : '');
   const [rips, setRips] = useState(savedRips), [soundOn, setSoundOn] = useState(true), [flat, setFlat] = useState(false), [now, setNow] = useState(Date.now);
@@ -62,7 +69,8 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
   const pack = shown.find(p => p.code === code) ?? shown[Math.min(1, shown.length - 1)];
   const pulls = useLive<Pull[]>(pack ? `pulls?pack=${pack.code}` : null, 60_000);
   const inside = useLive<Card[]>(pack && board === 'inside' ? `cards?pack=${pack.code}&tier=${tier}` : null);
-  const ripping = phase !== 'browse' || opening !== null;
+  const b = useBattles({ on: battling, link: link?.battle, packs, pack, sound: useCallback(() => sound.current, []) });
+  const ripping = opening !== null || !['browse', 'lobby'].includes(phase) || b.fight !== null;
 
   /** What a double click on a pack does: the same as the button. */
   const ripNow = useRef(() => {}), [touch] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
@@ -78,9 +86,9 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, noise = new PackSound(); sound.current = noise; setSoundOn(noise.on);
     let made: PackScene | null = null;
     try { made = new PackScene(canvas.current!, { phase: setPhase, tier: setReached, melted: share => { melted.current?.style.setProperty('--done', String(share)); }, open: () => ripNow.current(), hover: over => { if (stage.current) stage.current.style.cursor = over ? 'pointer' : ''; } }, noise, calm); } catch { setFlat(true); setGlass(wantsSolid() ? 'solid' : 'css'); }
-    scene.current = made;
+    scene.current = made; setStageScene(made);
     if (import.meta.env.DEV) (window as unknown as { packScene?: PackScene | null }).packScene = made;
-    const measure = () => { const e = stage.current, r = e?.getBoundingClientRect(); if (e && r) made?.setStage({ left: r.left, top: r.top, width: r.width, height: getComputedStyle(e).visibility === 'hidden' ? 0 : r.height }); };
+    const measure = () => { const e = stage.current, r = e?.getBoundingClientRect(); if (e && r) made?.setStage({ left: r.left, top: r.top + MODES, width: r.width, height: getComputedStyle(e).visibility === 'hidden' ? 0 : r.height - MODES }); };
     place3d.current = measure;
     const resize = () => { made?.resize(); measure(); };
     const watch = new ResizeObserver(measure); if (stage.current) watch.observe(stage.current);
@@ -89,18 +97,22 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
     const clock = setInterval(() => setNow(Date.now()), 30_000);
     return () => { clearInterval(clock); watch.disconnect(); removeEventListener('resize', resize); removeEventListener('scroll', measure, { capture: true }); removeEventListener('pointermove', move); made?.dispose(); noise.dispose(); scene.current = null; };
   }, []);
-  useEffect(() => { place3d.current(); }, [tall]);
+  useEffect(() => { place3d.current(); }, [tall, collection]);
+  useEffect(() => { if (!battling) scene.current?.leaveArena(); }, [battling]);
   const first = useRef(true);
   useEffect(() => { scene.current?.setTheme(mode === 'dark', first.current); first.current = false; }, [mode, flat]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the scene only cares which pack it is, not every stock change
-  useEffect(() => { if (pack && !ripping) void scene.current?.setPack(pack, count); }, [pack?.code, count, ripping]);
+  useEffect(() => { if (pack && !ripping && !battling) void scene.current?.setPack(pack, count); }, [pack?.code, count, ripping, battling]);
 
-  const record = useCallback((done: Rip[]) => setRips(old => {
+  const store = (change: (old: Saved[]) => Saved[]) => setRips(old => { const next = change(old).slice(0, HISTORY_MAX); try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch {} return next; });
+  const record = useCallback((done: Rip[], rate: number) => store(old => {
     const known = new Map(old.map(r => [r.rip, r]));
-    const fresh = done.filter(r => !known.has(r.key)).map(r => ({ ...r.card, rip: r.key, outcome: r.outcome, paid: r.paid }));
-    const next = [...fresh, ...old.map(r => { const d = r.rip ? done.find(x => x.key === r.rip) : undefined; return d ? { ...r, outcome: d.outcome, paid: d.paid } : r; })].slice(0, HISTORY_MAX);
-    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch {} return next;
+    const fresh = done.filter(r => !known.has(r.key)).map(r => ({ ...r.card, rip: r.key, outcome: r.outcome, paid: r.paid, rate }));
+    return [...fresh, ...old.map(r => { const d = r.rip ? done.find(x => x.key === r.rip) : undefined; return d ? { ...r, outcome: d.outcome, paid: d.paid } : r; })];
   }), []);
+  /** The winner of a battle gets every card on the table. */
+  const won = useCallback((cards: Won[]) => store(old => [...cards.map(({ card, sold, paid, rate }): Saved => ({ ...card, back: null, at: new Date().toISOString(), wallet: '', rip: crypto.randomUUID(), outcome: sold ? 'sold' : 'kept', paid, rate })), ...old]), []);
+  const sellOne = (card: Saved) => { sound.current?.wake(); sound.current?.sell(); store(old => old.map(c => c.rip === card.rip ? { ...c, outcome: 'sold', paid: sellBack(c.value, c.rate ?? 0) } : c)); };
 
   const close = useCallback(async (sold = false) => {
     setOpening(null); setReached(-1);
@@ -117,7 +129,7 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
       pictures.current = await Promise.all(cards.map(card => scene.current ? scene.current.loadCard(card) : null));
       const made: Rip[] = cards.map(card => { const auto = !replay && autoSell && card.tier === 'common'; return { key: crypto.randomUUID(), card, auto, outcome: auto ? 'sold' : 'open', paid: auto ? sellBack(card.value, pack.buyback) : 0 }; });
       setReached(-1); setOpening({ pack, rips: made, at: 0, replay: !!replay });
-      if (!replay) record(made);
+      if (!replay) record(made, pack.buyback);
       if (scene.current) void scene.current.open(cards[0], pictures.current[0]!, sold); else setPhase('shown');
     } catch (error) { setProblem((error as Error).message); if (opening) void close(); }
     finally { setPreparing(false); }
@@ -132,7 +144,7 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
   const finish = (sell: string[], again: boolean) => {
     if (!opening || preparing) return;
     const done = opening.rips.map((r): Rip => r.outcome !== 'open' ? r : sell.includes(r.key) ? { ...r, outcome: 'sold', paid: sellBack(r.card.value, opening.pack.buyback) } : { ...r, outcome: 'kept' });
-    if (!opening.replay) record(done);
+    if (!opening.replay) record(done, opening.pack.buyback);
     if (again) { void start(undefined, sell.length > 0); return; }
     if (!opening.replay) { const sold = done.filter(r => r.outcome === 'sold'), kept = done.length - sold.length; setNotice(`Demo: ${[kept && `${plural(kept, 'card')} kept`, sold.length && `${plural(sold.length, 'card')} sold back for ${money(sold.reduce((sum, r) => sum + r.paid, 0))}`].filter(Boolean).join(', ')}.`); }
     void close(sell.length > 0);
@@ -152,9 +164,7 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
   const keys = (e: React.KeyboardEvent) => {
     // Escape never sells anything: it skips ahead, lays out what is left, and finally keeps every card.
     if (e.key === 'Escape') { if (phase === 'tally') finish([], false); else if (phase === 'shown') { if (opening && opening.rips.length > 1) layOut(); else finish([], false); } else scene.current?.skip(); return; }
-    if (e.key !== 'Tab') return;
-    const all = [...dialog.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], at = all.indexOf(document.activeElement as HTMLButtonElement);
-    if (!all.length) return; e.preventDefault(); all[(at + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
+    trapTab(e, dialog.current);
   };
 
   if (!list.value && list.error) return <section className="g-section k-empty"><h2>Packs could not load.</h2><p>{list.error}</p><button className="g-connect" onClick={list.retry}>Try again</button></section>;
@@ -167,31 +177,32 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
 
   return <>
     <canvas ref={canvas} className="k-canvas" data-over={ripping} aria-hidden="true" hidden={flat}/>{flat && <div className="g-glow" aria-hidden="true"/>}
-    <div className="k-packs" data-away={ripping} data-tall={tall} inert={ripping}>
+    <div className="k-packs" data-away={ripping} data-tall={collection || (tall && !battling)} data-battle={battling} inert={ripping}>
       <aside className="g-markets" aria-label="Pack categories"><p className="g-label">Card packs</p>
         {categories.map(name => { const from = packs.filter(p => p.category === name), low = Math.min(...from.map(p => p.price)); return <button className="market" key={name} aria-pressed={name === category} onClick={() => { setCategory(name); setCode(''); setNotice(''); }}>
           <span className="coin" aria-hidden="true">{name[0]}</span><span><strong>{name}</strong><small>From {money(low)}</small></span></button>; })}
         {!list.value && <p className="k-note">Loading packs…</p>}
       </aside>
 
-      <section className="k-stage" ref={stage} aria-label={`${category} packs`} {...pointer}>
-        <h2 className={flat ? 'k-flat-title' : 'k-hidden'}>{category}</h2>
-        {pack && !flat && <span className="k-hint">{touch ? 'Double-tap' : 'Double-click'} any {money(pack.price)} pack to open it. Grab one to throw it.</span>}
+      <section className="k-stage" ref={e => { stage.current = e; setStageBox(e); }} aria-label={battling ? 'Battle' : `${category} packs`} {...pointer}>
+        <div className="g-periods w-ways k-modes" role="group" aria-label="Packs or battles">{([[false, 'Rip packs'], [true, 'Pack battles']] as const).map(([on, text]) => <button key={text} aria-pressed={battling === on} onClick={() => { setBattling(on); setCollection(false); setNotice(''); }}>{text}</button>)}</div>
+        <h2 className={flat && !battling ? 'k-flat-title' : 'k-hidden'}>{category}</h2>
+        {battling && stageBox && createPortal(<Seats b={b} scene={stageScene}/>, stageBox)}
+        {pack && !flat && !battling && <span className="k-hint">{touch ? 'Double-tap' : 'Double-click'} any {money(pack.price)} pack to open it. Grab one to throw it.</span>}
       </section>
 
-      <section className="g-center k-board" aria-label="Prizes and pulls">
-        <div className="k-tabs"><div role="tablist" aria-label="Prizes and pulls">{([['inside', "What's inside"], ['pulls', 'Latest pulls'], ['mine', `Your demos${rips.length ? ` ${rips.length}` : ''}`]] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={board === id} onClick={() => setBoard(id)}>{label}</button>)}</div>
+      {collection ? <CollectionBoard cards={rips} onSell={sellOne} onClose={() => setCollection(false)}/> : battling ? <BattleBoard b={b}/> : <section className="g-center k-board" aria-label="Prizes and pulls">
+        <div className="k-tabs"><div role="tablist" aria-label="Prizes and pulls">{([['inside', "What's inside"], ['pulls', 'Latest pulls']] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={board === id} onClick={() => setBoard(id)}>{label}</button>)}</div>
           {board === 'inside' && <span className="k-tiers" role="group" aria-label="Rarity">{[...TIERS].reverse().map(t => <button key={t} aria-pressed={tier === t} style={heat(t)} onClick={() => setTier(t)}><i/>{TIER_NAME[t]}{pack && <small>{percent(pack.odds[t])}</small>}</button>)}</span>}
           <button className="k-expand" aria-expanded={tall} onClick={() => setTall(!tall)}>{tall ? 'Show less' : 'See all'}</button>
         </div>
         <div className="k-row" role="tabpanel" tabIndex={0} key={`${board}${pack?.code}${tier}`}>
           {board === 'inside' && (inside.value ? inside.value.data.length ? inside.value.data.map(c => tile(c, c.grade || TIER_NAME[c.tier], c.id)) : <p className="k-note">No {TIER_NAME[tier].toLowerCase()} cards are listed right now.</p> : <p className="k-note">{inside.error ?? 'Loading cards…'}</p>)}
           {board === 'pulls' && (pulls.value ? pulls.value.data.slice(0, 24).map(p => tile(p, `${ago(p.at, now)} by ${p.wallet}`, p.id + p.at, p)) : <p className="k-note">{pulls.error ?? 'Loading pulls…'}</p>)}
-          {board === 'mine' && (rips.length ? rips.map((c, i) => tile(c, outcomeOf(c), c.id + i)) : <p className="k-note">Rip a demo pack and the card shows up here.</p>)}
         </div>
-      </section>
+      </section>}
 
-      <aside className="g-ticket k-ticket" aria-label="Rip packs">
+      <div className="k-side">{battling ? <BattleTicket b={b} shown={shown}/> : <aside className="g-ticket k-ticket" aria-label="Rip packs">
         <div className="g-ticketheading"><h3>Rip</h3><span>Demo, replays real pulls</span></div>
         {pack ? <><div className="k-scroll">
           <div className="k-editions" role="radiogroup" aria-label="Pack">{shown.map(p => <button key={p.code} role="radio" aria-checked={p === pack} style={{ '--heat': heatColour(0.24 + 0.76 * priceHeat(p.price)) } as CSSProperties} title={`${p.edition.startsWith('$') ? p.category : p.edition}, ${money(p.price)}`} onClick={() => { setCode(p.code); setNotice(''); }}><i/>{money(p.price)}{shown.filter(o => o.price === p.price).length > 1 && <small>{p.edition}</small>}</button>)}</div>
@@ -206,8 +217,11 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
             {back !== null && <div className="g-detail" title="Average card value × buyback, as a share of the pack price"><span>Average return if sold back</span><span>{back.toFixed(1)}%</span></div>}</div>
           </div><div className="k-buy"><p className="k-note" aria-live="polite">{problem || notice}{(list.value?.stale || pulls.value?.stale) && ' The supplier is not answering, so these figures may be a few minutes old.'}</p><button className="g-action" ref={ripButton} disabled={preparing || !pulls.value?.data.length} onClick={() => void start()}>{preparing ? `Getting your ${count > 1 ? 'cards' : 'card'}…` : pulls.value ? count > 1 ? `Rip ${count} demo packs` : 'Rip a demo pack' : pulls.error ? 'Pulls did not load' : 'Loading…'}</button></div>
         </> : <p className="k-note">{list.value ? 'No packs are open in this category right now.' : 'Loading…'}</p>}
-      </aside>
+      </aside>}
+        <CollectionBox cards={rips} onOpen={() => setCollection(true)}/>
+      </div>
     </div>
+    {b.fight && <Fight key={`${b.fight.battle.promise}${b.fight.from}`} fight={b.fight} b={b} scene={stageScene} sound={sound.current} onWon={won}/>}
 
     {opening && current && <div className="k-opening" ref={dialog} role="dialog" aria-modal="true" aria-label="Opening packs" tabIndex={-1} data-phase={phase} data-flat={flat} onKeyDown={keys} {...pointer}>
       {opening.rips.length > 1 && phase !== 'tally' && <p className="k-place"><b>{opening.at + 1}</b> of {opening.rips.length}</p>}

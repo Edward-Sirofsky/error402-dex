@@ -8,7 +8,7 @@ const line = (change: Change): string => {
     case 'open': return 'Open my agent wallet on this device';
     case 'save-wallet': return `Save the wallet "${change.name}"\nAddress: ${change.address}\nMy agents can send to it after ${WAIT_MS / 60_000} minute`;
     case 'connect': return `Let ${change.name} use my agent wallet, inside my limits`;
-    case 'limits': return `Set my limits to ${usd(change.perPack * 100)} per pack and ${usd(change.perDay * 100)} per day`;
+    case 'limits': return `Set my limits to ${usd(change.perPack * 100)} per pack, ${usd(change.perTrade * 100)} per trade and ${usd(change.perDay * 100)} per day for packs`;
     case 'resume': return 'Let my agents spend again';
     default: return change.do;
   }
@@ -18,6 +18,6 @@ export const approvalText = (site: string, owner: string, change: Change, at: nu
 
 /** Anything that gives an agent more room needs the owner's signature. Anything that takes room away works at once. */
 export function needsApproval(change: Change, now: Limits | null): boolean {
-  if (change.do === 'limits') return !now || change.perPack > now.perPack || change.perDay > now.perDay;
+  if (change.do === 'limits') return !now || change.perPack > now.perPack || change.perTrade > now.perTrade || change.perDay > now.perDay;
   return change.do === 'open' || change.do === 'save-wallet' || change.do === 'connect' || change.do === 'resume';
 }

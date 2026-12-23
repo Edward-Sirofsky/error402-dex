@@ -6,35 +6,23 @@ import { GLOW_GLSL } from '../glow-shader';
 import { GlassField, setGlass, wantsSolid } from '../glass/field';
 import { GlassLayer } from '../glass/layer';
 import { LIGHT_GLSL, POSES } from '../glass/light';
-import { loadDisplayFont, packArt } from './art';
-import { DARK, LIGHT, PAGE, priceHeat, RAMP_GLSL, TIER_HEAT, toLab, type Vec3 } from './heat';
+import { Arena, type Hands } from './arena';
+import { cardBack, loadDisplayFont, packArt } from './art';
+import { clamp, DEPTH, ease, FOV, PACK_H, PACK_W, vec3s, VIEW, type Body, type Face, type Phase, type Rect, type Slab } from './common';
+import { DARK, LIGHT, PAGE, priceHeat, RAMP_GLSL, TIER_HEAT, toLab } from './heat';
 import { HeatField, CATCH_AT, GRID_H, GRID_W } from './heat-field';
 import { CUTS, metalFragment, metalVertex } from './metal';
 import type { PackSound } from './sound';
 
-export type Phase = 'browse' | 'clearing' | 'sealed' | 'melting' | 'climbing' | 'facedown' | 'turning' | 'shown' | 'selling' | 'tally';
-export type Rect = { left: number; top: number; width: number; height: number };
-type Body = {
-  group: THREE.Group; front: THREE.Mesh; shade: THREE.Mesh; skins: THREE.ShaderMaterial[]; art: THREE.CanvasTexture; gone: number;
-  p: THREE.Vector3; v: THREE.Vector3; home: THREE.Vector3; rot: THREE.Vector3; spin: THREE.Vector3; lean: number;
-  scale: number; toScale: number; loose: number; seed: number; radius: number;
-  /** Its place in the circle, as a share of one lap, and the place it is moving to. */
-  slot: number; toSlot: number;
-};
-type Slab = { group: THREE.Group; front: THREE.ShaderMaterial; back: THREE.ShaderMaterial; edge: THREE.MeshBasicMaterial; textures: THREE.Texture[]; height: number };
+export type { Phase, Rect } from './common';
 type Drag = { body: Body | null; id: number; x: number; y: number; at: number; sx: number; sy: number; st: number; moved: boolean; off: THREE.Vector3; u: number; v: number; torch: boolean; twice: boolean };
 
-const FOV = 30, VIEW = 10, DEPTH = VIEW / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-const PACK_W = 2, PACK_H = 3;
-const ease = { out: (t: number) => 1 - (1 - t) ** 3, inOut: (t: number) => t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2, back: (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2, linear: (t: number) => t };
 const TIER_STEPS = Object.values(TIER_HEAT);
 /** Packs on the stage, all of the chosen kind, and how many of them can stand together in front when several are bought. */
 const FLOATING = { wide: 9, narrow: 7 }, FAN = 5;
 /** How fast the packs circle the stage, in world units a second. */
 const PACE = 0.5;
 const wrap = (v: number) => v - Math.round(v);
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-const vec3s = (ramp: Vec3[]) => ramp.map(c => new THREE.Vector3(...c));
 
 function pillow(): THREE.BufferGeometry {
   const g = new THREE.PlaneGeometry(PACK_W, PACK_H, 36, 54), pos = g.attributes.position as THREE.BufferAttribute;
@@ -157,6 +145,8 @@ export class PackScene {
   cardArea: Rect | null = null;
   private slabPose = { x: 0, y: 0, turn: 0, tilt: 0, lift: 0 };
   phase: Phase = 'browse';
+  /** Set while the page shows battles instead of single packs. */
+  arena: Arena | null = null;
   /** Glass panes in front of the packs, drawn here so they bend what floats behind them. Only while the page itself does not scroll. */
   private glass: GlassLayer | null = null; private panes: GlassField | null = null; private drawn = false; private still = matchMedia('(min-width:1051px) and (min-height:650px)');
 
@@ -210,14 +200,36 @@ export class PackScene {
     this.stage = rect; if (!resized && !dx && !dy) return;
     this.layout();
     // Scrolling carries the packs along with the page instead of letting them catch up.
+    if (!resized) this.arena?.shift(dx, dy);
     if (!resized && this.phase === 'browse') for (const b of this.bodies) { const depth = (DEPTH - b.p.z) / DEPTH; b.p.x += dx * depth; b.p.y += dy * depth; }
+  }
+  /** Clears the stage for a battle. The packs that were floating here fly off. */
+  enterArena(): Arena {
+    if (this.arena) return this.arena;
+    ++this.run; this.settle(); this.drag = null; this.hover = null; this.on.hover?.(false); this.picked = false; this.front = []; this.orbit = [];
+    const old = this.bodies; this.bodies = []; old.forEach(b => this.leave(b)); this.pack = null; this.wanted = null;
+    this.arena = new Arena(this.hands()); this.setPhase('lobby'); return this.arena;
+  }
+  leaveArena() { if (!this.arena) return; ++this.run; this.settle(); this.fast = false; this.quiet(); this.arena.dispose(); this.arena = null; this.mood.immersive = 0; this.setPhase('browse'); }
+  /** What the arena may use of this scene. */
+  private hands(): Hands {
+    const me = this;
+    return {
+      calm: this.calm, sound: this.sound, scene: this.scene, backScene: this.backScene, mood: this.mood, look: this.look,
+      get view() { return me.view; }, get time() { return me.time; }, get fast() { return me.fast; }, set fast(on) { me.fast = on; },
+      toWorld: (x, y) => this.toWorld(x, y), unit: () => this.unit(), sweep: () => this.sweep(), phase: phase => this.setPhase(phase),
+      body: (pack, art) => this.create(pack, art, 0), removeBody: b => this.remove(b), slab: images => this.makeSlab(images), dropSlab: slab => this.drop(slab), fade: (slab, show) => this.fade(slab, show),
+      tween: (d, f, e) => this.tween(d, f, e), halo: () => { const h = new THREE.Mesh(this.halo.geometry, this.halo.material.clone()); this.scene.add(h); return h; },
+      burst: (x, y, count, speed, heat) => { this.slabPose.x = x; this.slabPose.y = y; this.burst(count, speed, heat); }, ember: (...a) => this.ember(...a),
+      shine: (x, y, tier, rays, rain) => { Object.assign(this.slabPose, { x, y }); this.show.tier = tier; this.show.toRays = rays; this.show.rain = rain; this.show.flash = Math.max(this.show.flash, rays * 0.6); if (rays) this.ripple(); }, quiet: () => this.quiet(),
+    };
   }
   setTheme(dark: boolean, now = false) { this.fresh = 120; this.mood.toDark = dark ? 1 : 0; if (now) this.mood.dark = this.mood.toDark; }
   /** Fills the stage with packs of one kind; `count` of them stand in front, ready to be opened. */
   async setPack(pack: Pack, count: number) {
     this.wanted = { pack, count };
     await loadDisplayFont();
-    if (this.disposed || this.wanted.pack !== pack || this.wanted.count !== count) return;
+    if (this.disposed || this.arena || this.wanted?.pack !== pack || this.wanted.count !== count) return;
     if (this.pack?.code !== pack.code) {
       this.drag = null; this.picked = false; this.orbit = []; this.bodies.forEach(b => this.leave(b));
       const art = new THREE.CanvasTexture(packArt(pack)); art.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
@@ -245,7 +257,7 @@ export class PackScene {
     body.loose = 2; body.gone = 0.0001; body.v.set(side * (7 + body.seed % 5), 5 + body.seed % 4, -9); body.spin.set(-3, side * 6, side * 2); this.leaving.push(body);
   }
 
-  private create(pack: Pack, art: THREE.CanvasTexture, index: number): Body {
+  private create(pack: Face, art: THREE.CanvasTexture, index: number): Body {
     // Closed packs only show their outside; both skins meet at the rim, where drawing the insides too would leave a ragged edge.
     const make = (mirror: number) => new THREE.ShaderMaterial({ side: THREE.FrontSide, vertexShader: metalVertex, fragmentShader: metalFragment, uniforms: {
       uRamp: { value: vec3s(DARK) }, uArt: { value: art }, uHeatMap: { value: this.coldMap }, uHeat: { value: priceHeat(pack.price) }, uSweep: { value: 0 }, uAmbient: { value: 0.1 }, uLettering: { value: mirror ? 0 : 1 },
@@ -403,24 +415,24 @@ export class PackScene {
   /** For the "open it for me" button and the keyboard: draws the torch across the pack. */
   melt() { if (this.phase === 'sealed') this.auto = 0.0001; }
 
-  async loadCard(card: Card): Promise<{ front: HTMLImageElement; back: HTMLImageElement | null }> {
+  async loadCard(card: { front: string; back?: string | null }): Promise<{ front: HTMLImageElement; back: HTMLImageElement | null }> {
     const load = (id: string) => new Promise<HTMLImageElement>((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('The card picture did not load.')); i.src = `/api/packs/image/${id}`; });
     const [front, back] = await Promise.all([load(card.front), card.back ? load(card.back).catch(() => null) : null]);
     return { front, back };
   }
-  private buildSlab(images: { front: HTMLImageElement; back: HTMLImageElement | null }) {
-    this.clearSlab();
-    const aspect = clamp(images.front.naturalHeight / Math.max(1, images.front.naturalWidth), 0.6, 2), width = Math.min(1.66, 2.7 / aspect), height = width * aspect;
+  private buildSlab(images: { front: HTMLImageElement; back: HTMLImageElement | null }) { this.clearSlab(); this.slab = this.makeSlab(images); }
+  /** `images` is null when the picture did not load: the card is then the same on both sides. */
+  private makeSlab(images: { front: HTMLImageElement; back: HTMLImageElement | null } | null): Slab {
+    const aspect = images ? clamp(images.front.naturalHeight / Math.max(1, images.front.naturalWidth), 0.6, 2) : 1.6, width = Math.min(1.66, 2.7 / aspect), height = width * aspect;
     const texture = (source: TexImageSource) => { const t = new THREE.Texture(source as HTMLImageElement); t.anisotropy = 8; t.needsUpdate = true; return t; };
-    const plain = document.createElement('canvas'); plain.width = plain.height = 4; const c = plain.getContext('2d')!; c.fillStyle = '#10233b'; c.fillRect(0, 0, 4, 4);
-    const textures = [texture(images.front), texture(images.back ?? plain)];
+    const plain = cardBack(), textures = [texture(images?.front ?? plain), texture(images?.back ?? plain)];
     const face = (map: THREE.Texture) => new THREE.ShaderMaterial({ transparent: true, vertexShader: cardVertex, fragmentShader: cardFragment, uniforms: { uRamp: { value: vec3s(DARK) }, uMap: { value: map }, uHot: { value: 0 }, uHeat: { value: 0 }, uRim: { value: 0 }, uSweep: { value: 2 }, uAspect: { value: aspect }, uShow: { value: 1 } } });
     const front = face(textures[0]), back = face(textures[1]), plane = new THREE.PlaneGeometry(width, height), group = new THREE.Group();
     const a = new THREE.Mesh(plane, front), b = new THREE.Mesh(plane, back); a.position.z = 0.032; b.position.z = -0.032; b.rotation.y = Math.PI;
     const r = 0.07, w = width / 2 - 0.004, h = height / 2 - 0.004, shape = new THREE.Shape(); shape.moveTo(-w + r, -h); shape.lineTo(w - r, -h); shape.quadraticCurveTo(w, -h, w, -h + r); shape.lineTo(w, h - r); shape.quadraticCurveTo(w, h, w - r, h); shape.lineTo(-w + r, h); shape.quadraticCurveTo(-w, h, -w, h - r); shape.lineTo(-w, -h + r); shape.quadraticCurveTo(-w, -h, -w + r, -h);
     const edge = new THREE.MeshBasicMaterial({ color: '#b9cbe0', transparent: true, opacity: 1 }), body = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: false }), edge); body.position.z = -0.03;
     group.add(body, a, b); this.scene.add(group);
-    this.slab = { group, front, back, edge, textures, height };
+    return { group, front, back, edge, textures, height };
   }
   private clearSlab() { if (this.slab) this.drop(this.slab); this.slab = null; this.retired.forEach(slab => this.drop(slab)); }
   private drop(slab: Slab) {
@@ -568,7 +580,7 @@ export class PackScene {
       f.rain -= dt; f.drops += dt * (f.tier === 'epic' ? 80 : 45) * Math.min(1, f.rain); const wide = this.view.w * this.unit();
       for (; f.drops >= 1; f.drops--) this.ember((Math.random() - 0.5) * wide * 1.1, VIEW * 0.54, -1.5 + Math.random() * 4, (Math.random() - 0.5) * 0.5, -1.4 - Math.random() * 1.2, 0, 0.035 + Math.random() ** 3 * 0.12, 2.6 + Math.random() * 1.8, -1.7);
     }
-    const open = this.phase !== 'browse' && this.phase !== 'clearing' && this.phase !== 'tally';
+    const open = !this.idle && this.phase !== 'clearing' && this.phase !== 'tally';
     this.aura.visible = open && (f.rays > 0.01 || f.flash > 0.01 || Math.min(r.x, r.y, r.z) < 0.99); this.aura.position.set(this.slabPose.x, this.slabPose.y + 0.12, -1);
     u.uRays.value = f.rays * (1 + f.kick * 0.2); u.uFlash.value = f.flash; u.uSpin.value = this.time * 0.11; u.uHeat.value = this.mood.heat;
   }
@@ -595,7 +607,7 @@ export class PackScene {
     if (this.disposed) return;
     this.frame = requestAnimationFrame(this.tick);
     const raw = (now - this.last) / 1000, dt = Math.min(0.05, raw); this.last = now;
-    const visible = this.phase !== 'browse' || (this.stage.top < this.view.h + 80 && this.stage.top + this.stage.height > -160);
+    const visible = !this.idle || (this.stage.top < this.view.h + 80 && this.stage.top + this.stage.height > -160);
     // Scrolled past the stage only the light is left to see, so one last frame without packs stays up and nothing is drawn after it.
     if (visible || this.panes?.busy) this.fresh = 40; else if (this.fresh > 0) this.fresh--; else { if (this.glass && this.still.matches) this.panes?.panes(now, dt, 0, 0); return; }
     // If this device cannot keep up, draw fewer pixels rather than fewer frames.
@@ -603,19 +615,21 @@ export class PackScene {
     if (this.slow > 45 && this.view.dpr > 1) { this.view.dpr = Math.max(1, this.view.dpr * 0.75); this.slow = 0; this.applySize(); }
     this.time += dt; this.update(dt); this.draw(dt);
   };
+  /** Nothing is being opened: the page is what matters and the stage is only a part of it. */
+  private get idle() { return this.phase === 'browse' || this.phase === 'lobby'; }
   private update(dt: number) {
     for (const t of [...this.tweens]) { t.t += dt; const k = Math.min(1, t.t / t.d); t.f(t.e(k)); if (k >= 1) { this.tweens.delete(t); t.done(); } }
     const m = this.mood, near = 1 - Math.exp(-dt * 5);
     m.dark += (m.toDark - m.dark) * near; m.shake = Math.max(0, m.shake - dt * 1.9);
     this.look.x += (this.look.tx - this.look.x) * near; this.look.y += (this.look.ty - this.look.y) * near;
-    if (this.phase === 'browse') { const hot = this.pack ? priceHeat(this.pack.price) : 0.3; m.heat += (0.4 + hot * 0.4 - m.heat) * near * 0.5; m.rise += (1.16 + hot * 0.2 - m.rise) * near * 0.5; }
+    if (this.idle) { const price = this.arena ? this.arena.price : this.pack?.price, hot = price ? priceHeat(price) : 0.3; m.heat += (0.4 + hot * 0.4 - m.heat) * near * 0.5; m.rise += (1.16 + hot * 0.2 - m.rise) * near * 0.5; }
     const over = this.phase === 'browse' && this.mouse && !this.away && !this.drag ? this.packAt(this.mouse.x, this.mouse.y) : null; if (over !== this.hover) { this.hover = over; this.on.hover?.(!!over); }
-    this.circle(dt); this.movePacks(dt); this.stack();
+    this.circle(dt); this.movePacks(dt); this.stack(); this.arena?.update(dt);
     if (this.phase === 'sealed' || this.phase === 'melting') this.meltStep(dt);
     this.moveSlab(dt); this.moveShow(dt); this.moveEmbers(dt);
   }
   private movePacks(dt: number) {
-    const s = this.stage, k = this.unit(), c = this.toWorld(s.left + s.width / 2, s.top + s.height / 2), hw = s.width * k / 2, hh = s.height * k / 2, opening = this.phase !== 'browse';
+    const s = this.stage, k = this.unit(), c = this.toWorld(s.left + s.width / 2, s.top + s.height / 2), hw = s.width * k / 2, hh = s.height * k / 2, opening = !this.idle;
     for (const b of [...this.leaving]) { b.gone += dt; b.p.addScaledVector(b.v, dt); b.rot.addScaledVector(b.spin, dt); b.scale *= Math.exp(-dt * 2.6); this.pose(b); if (b.gone > 0.75) { this.leaving.splice(this.leaving.indexOf(b), 1); this.remove(b); } }
     for (const b of this.bodies) {
       const held = this.drag?.body === b && this.drag.moved, hero = b === this.hero;
@@ -646,7 +660,7 @@ export class PackScene {
       if (gap > 0) { const f = gap * 9 * dt; for (const [q, w] of [[a, -1], [b, 1]] as const) if (this.drag?.body !== q) { q.v.x += dx / d * f * w * 3; q.v.y += dy / d * f * w * 3; q.loose = Math.max(q.loose, 0.25); } }
     }
   }
-  private pose(b: Body) { b.group.position.copy(b.p); b.group.rotation.set(b.rot.x, b.rot.y, b.rot.z); b.group.scale.setScalar(b.scale); b.group.visible = (this.phase === 'browse' && !this.away) || (this.phase === 'clearing' && (b === this.hero || !this.solo)) || (b === this.hero && (this.phase === 'sealed' || this.phase === 'melting')); }
+  private pose(b: Body) { b.group.position.copy(b.p); b.group.rotation.set(b.rot.x, b.rot.y, b.rot.z); b.group.scale.setScalar(b.scale); b.group.visible = (this.idle && !this.away) || (this.phase === 'clearing' && (b === this.hero || !this.solo)) || (b === this.hero && (this.phase === 'sealed' || this.phase === 'melting')); }
 
   private meltStep(dt: number) {
     const f = this.field, d = this.drag; let active = 0;
@@ -709,11 +723,12 @@ export class PackScene {
     u.uTime.value = this.calm ? 0 : this.time; u.uHeat.value = m.heat; u.uRise.value = m.rise; u.uGlow.value = m.glow; u.uClock.value = this.calm ? 40 : performance.now() / 1000 % 3600; u.uDark.value = dark; u.uShow.value = i;
     u.uStage.value.set(mix(s.left + s.width / 2, w / 2), -h * 0.06, w * 1.24, h * 0.9);
     const ambient = 0.1 + (1 - dark) * 0.34, sweep = this.sweep(), shade = (1 - dark) * 0.5; this.shadeSkin.uniforms.uPower.value = shade;
-    for (const b of [...this.bodies, ...this.leaving]) {
+    const all = [...this.bodies, ...this.leaving, ...(this.arena?.bodies ?? [])];
+    for (const b of all) {
       // Seen edge-on a turning pack throws a narrow shade. Nearer packs throw theirs a little further away.
       b.shade.visible = b.group.visible && shade > 0.01; b.shade.position.set(b.p.x + 0.05 * b.scale, b.p.y - (0.3 + (b.p.z + 3) * 0.03) * b.scale, b.p.z - 0.45); b.shade.rotation.z = b.rot.z; b.shade.scale.set(b.scale * Math.max(0.25, Math.abs(Math.cos(b.rot.y))), b.scale, 1);
     }
-    for (const b of [...this.bodies, ...this.leaving]) for (const skin of b.skins) { skin.uniforms.uSweep.value = sweep * 0.9; skin.uniforms.uAmbient.value += (ambient + (b === this.hover ? 0.16 : 0) - skin.uniforms.uAmbient.value) * 0.16; skin.uniforms.uTime.value = this.time; }
+    for (const b of all) for (const skin of b.skins) { skin.uniforms.uSweep.value = sweep * 0.9; skin.uniforms.uAmbient.value += (ambient + (b === this.hover ? 0.16 : 0) - skin.uniforms.uAmbient.value) * 0.16; skin.uniforms.uTime.value = this.time; }
     const shake = m.shake * m.shake * 0.16; this.camera.position.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, DEPTH - this.show.push);
     this.renderer.clear(); this.renderer.render(this.backScene, this.backCamera); this.renderer.clearDepth(); this.renderer.render(this.scene, this.camera);
     const live = !!this.glass && this.still.matches;
@@ -728,7 +743,7 @@ export class PackScene {
   advance(seconds: number) { for (let t = 0; t < seconds; t += 1 / 60) { this.time += 1 / 60; this.update(1 / 60); } this.draw(); }
 
   dispose() {
-    this.disposed = true; cancelAnimationFrame(this.frame); document.removeEventListener('visibilitychange', this.visibility); ++this.run; this.tweens.clear();
+    this.arena?.dispose(); this.arena = null; this.disposed = true; cancelAnimationFrame(this.frame); document.removeEventListener('visibilitychange', this.visibility); ++this.run; this.tweens.clear();
     this.clearSlab(); const all = [...this.bodies, ...this.leaving]; this.bodies = []; this.leaving = []; all.forEach(b => this.remove(b)); this.shape.dispose(); this.flat.dispose(); this.shadeSkin.dispose(); this.fieldMap.dispose(); this.coldMap.dispose(); this.backdrop.dispose(); this.embers.points.geometry.dispose(); this.embers.points.material.dispose(); this.halo.geometry.dispose(); this.halo.material.dispose(); this.aura.geometry.dispose(); this.aura.material.dispose();
     this.panes?.dispose(); this.glass?.dispose(); this.panes = this.glass = null; setGlass(wantsSolid() ? 'solid' : 'css');
     this.renderer.dispose(); this.renderer.forceContextLoss(); // browsers allow only a few 3D canvases at a time

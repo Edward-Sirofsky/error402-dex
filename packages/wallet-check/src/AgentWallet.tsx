@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { DEFAULT_REVIEW_SITE } from '../../dex/src/agent-handoff';
 import { looksSecret, readAddress, shortAddress } from '../../agent-wallet/src/address';
-import { DAY_STOPS, MAX_AGENTS, MAX_SAVED, PACK_STOPS, usd, type Activity, type Change, type WalletView } from '../../agent-wallet/src/types';
-import { Code, isLocal } from './AgentConnect';
+import { DAY_STOPS, MAX_AGENTS, MAX_SAVED, PACK_STOPS, TRADE_STOPS, usd, type Activity, type Change, type WalletView } from '../../agent-wallet/src/types';
+import { coinAmount } from '../../agent-wallet/src/coins';
+import { Code, Copy, isLocal } from './AgentConnect';
+import { AgentDemo } from './AgentDemo';
 import { change, keepOwner, loadOwner, openWallet, readWallet, WalletError, type Owner, type Result } from './owner';
 import { heatColour, TIER_HEAT, TIER_NAME } from './packs/heat';
 import type { Connection } from './wallet';
@@ -16,21 +18,22 @@ function ago(at: number, now: number) { const s = Math.max(0, Math.round((now - 
 /** The dark metal card from the packs, warmer the more of today's budget is gone. */
 function Metal({ balance, used, label, children }: { balance: number; used: number; label: string; children?: React.ReactNode }) {
   const warm = 0.22 + used * 0.78; // the inner colours follow the same scale, so blue never mixes straight into gold
-  return <div className="w-metal" style={{ ...heat(warm), '--mid': heatColour(warm * 0.66), '--low': heatColour(warm * 0.36) } as CSSProperties}><div className="w-metal-top"><strong>Agent wallet</strong><span>Practice money</span></div>
+  return <div className="w-metal" style={{ ...heat(warm), '--mid': heatColour(warm * 0.66), '--low': heatColour(warm * 0.36) } as CSSProperties}><div className="w-metal-top"><strong>Agent wallet</strong><span>Practice money, USDC</span></div>
     <p className="w-balance"><small>{label}</small>{money(balance)}</p>{children}</div>;
 }
 
 function Start({ connection, onOpen, problem, busy }: { connection?: Connection; onOpen: (own: boolean) => void; problem: string; busy: boolean }) {
   return <div className="w-start">
-    <Metal balance={1_000_000} used={0.12} label="You start with"><p className="w-metal-foot">Not real. Nothing here can cost you anything.</p></Metal>
     <div className="w-pitch">
-      <ol><li><strong>Set the limits.</strong> The biggest pack it may buy, and the most it may spend in a day.</li><li><strong>Save your own wallets by name.</strong> It can send to “Savings”, never to an address somebody gives it.</li><li><strong>Connect Claude or Codex, then just say it.</strong></li></ol>
-      <figure className="w-talk" aria-label="Example of a conversation"><p data-me="true">Buy me a $50 Pokémon pack.</p><p>Done. You pulled a Pikachu worth $62.</p><p data-me="true">Sell it and send 80% to Savings.</p><p>Sold for $52.70. $42.16 is in Savings.</p><figcaption>Example</figcaption></figure>
-      <div className="w-buttons"><button type="button" className="g-action" disabled={busy} onClick={() => onOpen(false)}>{busy ? 'Opening…' : 'Start with practice money'}</button>
+      <h3>Three steps to start</h3>
+      <ol><li><strong>Open a practice wallet</strong>You get $10,000 and a few coins to play with. Not real. Nothing here can cost you anything.</li><li><strong>Connect Claude or Codex</strong>Copy one line. We show you where to paste it.</li><li><strong>Say what you want</strong>In your own words, typed or spoken.</li></ol>
+      <div className="w-buttons"><button type="button" className="g-action" disabled={busy} onClick={() => onOpen(false)}>{busy ? 'Opening…' : 'Open my practice wallet'}</button>
         {connection && <button type="button" className="g-secondary" disabled={busy} onClick={() => onOpen(true)}>Use {shortAddress(connection.address)} to approve</button>}</div>
-      <p className="w-fine">{connection ? 'Your wallet only signs a message. It cannot move anything.' : 'No wallet needed. To approve changes with MetaMask or Pali instead, connect it at the top first.'}</p>
       {problem && <p className="w-problem" role="alert">{problem}</p>}
+      <p className="w-fine">{connection ? 'Your wallet only signs a message. It cannot move anything.' : 'No wallet needed. To approve changes with MetaMask or Pali instead, connect it at the top first.'}</p>
+      <dl><div><dt>You decide</dt><dd>the biggest pack, the biggest trade and the most per day</dd></div><div><dt>It can send</dt><dd>only to wallets you saved by name, never to an address somebody gives it</dd></div></dl>
     </div>
+    <AgentDemo/>
   </div>;
 }
 
@@ -40,14 +43,21 @@ function Slider({ name, stops, value, onChange, hint }: { name: string; stops: r
     <input id={id} type="range" min={0} max={stops.length - 1} step={1} value={at} aria-valuetext={usd(value * 100)} style={{ '--at': at / (stops.length - 1), '--tone': heatColour(0.25 + 0.75 * at / (stops.length - 1)) } as CSSProperties} onChange={e => onChange(stops[Number(e.target.value)]!)}/><small>{hint}</small></div>;
 }
 
+function CoinsPanel({ wallet }: { wallet: WalletView }) {
+  if (!wallet.coins.length) return null;
+  return <section className="w-panel w-coins" aria-labelledby="w-coins"><h3 id="w-coins">Coins</h3>
+    <ul>{wallet.coins.map(c => <li key={c.coin}><strong>{c.coin}</strong><span>{coinAmount(c.coin, c.units).replace(` ${c.coin}`, '')}</span><b>{c.worth === null ? '…' : money(c.worth)}</b></li>)}</ul></section>;
+}
+
 type Act = (key: string, wanted: Change) => Promise<Result | null>;
 function LimitsPanel({ wallet, act, busy }: { wallet: WalletView; act: Act; busy: string }) {
-  const [draft, setDraft] = useState(wallet.limits), { perPack, perDay } = wallet.limits;
-  useEffect(() => setDraft({ perPack, perDay }), [perPack, perDay]);
-  const changed = draft.perPack !== perPack || draft.perDay !== perDay, raised = draft.perPack > perPack || draft.perDay > perDay;
+  const [draft, setDraft] = useState(wallet.limits), { perPack, perTrade, perDay } = wallet.limits;
+  useEffect(() => setDraft({ perPack, perTrade, perDay }), [perPack, perTrade, perDay]);
+  const changed = draft.perPack !== perPack || draft.perTrade !== perTrade || draft.perDay !== perDay, raised = draft.perPack > perPack || draft.perTrade > perTrade || draft.perDay > perDay;
   return <section className="w-panel w-limits" aria-labelledby="w-limits"><h3 id="w-limits">Limits</h3>
-    <Slider name="Biggest pack" stops={PACK_STOPS} value={draft.perPack} onChange={v => setDraft(d => ({ perPack: v, perDay: Math.max(d.perDay, v) }))} hint="A pack that costs more is refused."/>
-    <Slider name="Most per day" stops={DAY_STOPS} value={draft.perDay} onChange={v => setDraft(d => ({ perDay: v, perPack: Math.min(d.perPack, PACK_STOPS.filter(p => p <= v).at(-1)!) }))} hint="All your agents together, over 24 hours."/>
+    <Slider name="Biggest pack" stops={PACK_STOPS} value={draft.perPack} onChange={v => setDraft(d => ({ ...d, perPack: v, perDay: Math.max(d.perDay, v) }))} hint="A pack that costs more is refused."/>
+    <Slider name="Biggest trade" stops={TRADE_STOPS} value={draft.perTrade} onChange={v => setDraft(d => ({ ...d, perTrade: v }))} hint="For swapping one coin into another."/>
+    <Slider name="Most on packs per day" stops={DAY_STOPS} value={draft.perDay} onChange={v => setDraft(d => ({ ...d, perDay: v, perPack: Math.min(d.perPack, PACK_STOPS.filter(p => p <= v).at(-1)!) }))} hint="All your agents together, over 24 hours."/>
     <div className="w-buttons" data-show={changed}><button type="button" className="g-action" disabled={!changed || !!busy} onClick={() => void act('limits', { do: 'limits', ...draft })}>{busy === 'limits' ? 'Saving…' : raised ? 'Approve higher limits' : 'Save lower limits'}</button><button type="button" className="g-secondary" disabled={!changed || !!busy} onClick={() => setDraft(wallet.limits)}>Undo</button></div></section>;
 }
 
@@ -89,13 +99,16 @@ function AgentsPanel({ wallet, now, act, busy }: { wallet: WalletView; now: numb
   </section>;
 }
 
+const SAYS = ['Swap 10 AVAX to USDT on error402', 'Buy me a $50 Pokémon pack on error402', 'Sell it and send 80% to Savings'];
 function Feed({ wallet, now }: { wallet: WalletView; now: number }) {
   const last = useRef(wallet.activity[0]?.id ?? 0), worth = wallet.cards.reduce((sum, c) => sum + c.offer, 0);
   const row = (a: Activity) => <li key={a.id} data-kind={a.kind} data-new={a.id > last.current || undefined}><span className="w-by"><strong>{a.by}</strong><small>{ago(a.at, now)}</small></span>
     <span className="w-what"><span>{a.kind === 'refused' ? `Refused. ${a.text}` : a.text}</span>{a.cards && <span className="w-cards">{a.cards.map((c, i) => <span key={i} style={heat(TIER_HEAT[c.tier])}><img src={picture(c.front)} alt="" loading="lazy"/><span><b>{money(c.value)}</b><small>{TIER_NAME[c.tier]} · {c.name}</small></span></span>)}</span>}</span>
     {a.amount !== undefined && <strong className="w-amount" data-in={a.amount > 0}>{a.amount > 0 ? '+' : '−'}{money(Math.abs(a.amount))}</strong>}</li>;
   return <section className="w-panel w-feed" aria-labelledby="w-feed"><div className="w-head"><h3 id="w-feed">What your agent did</h3>{wallet.cards.length > 0 && <span className="w-fine">{wallet.cards.length} {wallet.cards.length === 1 ? 'card' : 'cards'} held, {money(worth)} if sold back</span>}</div>
-    {wallet.activity.length ? <ul aria-live="polite" aria-relevant="additions">{wallet.activity.slice(0, 20).map(row)}</ul> : <p className="w-fine">Nothing yet. Connect an agent, then say: “Buy me a $50 Pokémon pack on error402.”</p>}</section>;
+    {wallet.activity.length ? <ul aria-live="polite" aria-relevant="additions">{wallet.activity.slice(0, 20).map(row)}</ul> : null}
+    {!wallet.activity.some(a => a.by !== 'You') && <><p className="w-fine">{wallet.agents.length ? 'Your agent is connected. Say one of these to it:' : 'Nothing yet. Once an agent is connected, say one of these to it:'}</p>
+      <ul className="w-try">{SAYS.map((say, i) => <li key={say}><q>{say}</q><Copy text={say} label={`sentence ${i + 1}`}/></li>)}</ul></>}</section>;
 }
 
 export function AgentWallet({ connection }: { connection?: Connection }) {
@@ -121,9 +134,9 @@ export function AgentWallet({ connection }: { connection?: Connection }) {
   return <div className="w-wallet">
     {problem && <p className="w-problem" role="alert">{problem}</p>}
     <div className="w-side"><Metal balance={wallet.balance} used={used} label="Balance"><div className="w-meter"><span style={{ width: `${Math.max(wallet.spentToday ? 2 : 0, used * 100)}%` }}/></div><p className="w-metal-foot">{usd(wallet.spentToday)} of {usd(day)} used in the last 24 hours</p></Metal>
-      <label className="w-switch"><span><strong>{wallet.paused ? 'Agents are paused' : 'Agents can spend'}</strong><small>{wallet.paused ? 'They can look, but not buy, sell or send.' : 'Switch off to stop all of them at once.'}</small></span><input type="checkbox" role="switch" aria-label="Agents can spend" checked={!wallet.paused} disabled={!!busy} onChange={() => void act('pause', { do: wallet.paused ? 'resume' : 'pause' })}/></label>
+      <label className="w-switch"><span><strong>{wallet.paused ? 'Agents are paused' : 'Agents can spend'}</strong><small>{wallet.paused ? 'They can look, but not swap, buy, sell or send.' : 'Switch off to stop all of them at once.'}</small></span><input type="checkbox" role="switch" aria-label="Agents can spend" checked={!wallet.paused} disabled={!!busy} onChange={() => void act('pause', { do: wallet.paused ? 'resume' : 'pause' })}/></label>
       <LimitsPanel wallet={wallet} act={act} busy={busy}/></div>
-    <div className="w-main"><AgentsPanel wallet={wallet} now={now} act={act} busy={busy}/><SavedPanel wallet={wallet} now={now} act={act} busy={busy}/></div>
+    <div className="w-main"><AgentsPanel wallet={wallet} now={now} act={act} busy={busy}/><CoinsPanel wallet={wallet}/><SavedPanel wallet={wallet} now={now} act={act} busy={busy}/></div>
     <Feed wallet={wallet} now={now}/>
     <div className="w-end"><span>{owner.key ? 'This browser approves changes. With real money, your own wallet will.' : `${shortAddress(owner.address)} approves changes.`}</span>
       {asking ? <span className="w-ask">Delete this practice wallet and its history?<button type="button" className="w-text" disabled={!!busy} onClick={() => void act('delete', { do: 'delete' })}>Delete</button><button type="button" className="w-text" onClick={() => setAsking(false)}>Keep it</button></span>

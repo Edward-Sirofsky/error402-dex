@@ -1,0 +1,7 @@
+{
+  "name": "@error402/battles",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pack battles: everyone opens the same packs, the highest total takes every card. Demo cards only"
+}

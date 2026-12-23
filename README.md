@@ -10,6 +10,8 @@ the trading website served at the public beta. **Testnet only. Test assets only.
 | `packages/dex` | Contract artifacts and compilation (`src/contracts.ts`), protocol-fee configuration (`src/fees.ts`), shared chain/ABI constants (`src/shared.ts`), `WrappedTestSYS.sol`, the local test token `TestUSD.sol`, the testnet deployment record, and tests that deploy everything on a local in-process EVM (Hardhat's EDR) |
 | `packages/dex/deployments/zksys-testnet.json` | Addresses and transaction hashes of the live testnet deployment |
 | `packages/wallet-check` | The website (React + viem): swaps with automatic quotes, liquidity, price chart, transaction-status recovery |
+| `packages/packs`, `packages/battles` | Card pack data and demo openings; the rules and server of pack battles |
+| `packages/agent-connector`, `packages/agent-wallet` | The tools for Claude and Codex; the practice wallet and its limits |
 | `licenses/` | Licences of third-party components (see `THIRD_PARTY_NOTICES.md`) |
 
 The Factory, Pair and Router02 are the published Uniswap V2 build artifacts, loaded unchanged from
@@ -46,9 +48,15 @@ npm run build
 
 Claude and Codex can connect to error402 at `/mcp` and prepare trades and pack openings. They return a link; the person opens it, checks it and approves in their own wallet. The connector needs no key and cannot sign or spend.
 
-An agent can also get its own **agent wallet**: it buys packs, sells cards and sends money to wallets the owner saved by name, inside limits the owner set. It holds practice money only. Its rules are in `packages/agent-wallet`.
+An agent can also get its own **agent wallet**: it swaps coins, buys packs, sells cards and sends money to wallets the owner saved by name, inside limits the owner set. It holds practice money only. Its rules are in `packages/agent-wallet`.
 
 The steps are on the **Agents** page. See [the agent integration guide](docs/AGENT_INTEGRATION.md) for the tools, for hosting `/mcp`, and for running the connector as a local program instead.
+
+## Pack battles
+
+Two to four players open the same packs, up to ten rounds; the highest total takes every card. Against bots everything happens in the browser. A private battle is joined by link and kept by the server for a week. Both are demos with cards that other people really pulled.
+
+Before anyone sits down, the server publishes a SHA-256 seal over its secret, the rounds and the full deck. The deal follows from that secret and a random number from each player's browser; a bot's number follows from the secret. “Check that it was fair” repeats the deal and compares, so a changed deck, secret or bot shows. It cannot show a server that shares its secret with one of the players, which has to be solved before real money. Players get a name automatically. The rules are in `packages/battles`.
 
 ## Live testnet deployment
 

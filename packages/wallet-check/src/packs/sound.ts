@@ -177,6 +177,21 @@ export class PackSound {
       if (tier === 'epic') { this.clip('impact', t, 0.36, 0.95); this.drum(t, 73, 0.55, 1); this.cymbal(t, 0.12, 1.8); this.horns(t, [N.D3, N.A3, N.D4, N.Fs4, N.A4, N.D5], 0.048, 1.5, 3400); this.choir(t, [N.D4, N.Fs4, N.A4, N.D5], 0.04, 2.1, 0.08); [N.D6, N.Fs6, N.A6].forEach((hz, i) => this.glass(t + 0.1 + i * 0.07, hz, 0.05)); }
     });
   }
+  // ---- Battles
+  /** War drums under the start of a round. They get heavier as the battle goes on. */
+  war(level: number) {
+    const c = this.ready(); if (!c) return; const t = c.currentTime, beats = [0, 0.24, 0.36, 0.48, 0.72, 0.96, 1.08, 1.2, 1.32, 1.44];
+    beats.forEach((at, i) => { const strong = i % 3 === 0; this.drum(t + at, strong ? 52 : 68, (strong ? 0.34 : 0.2) * (0.7 + level * 0.5), strong ? 0.5 : 0.24); });
+    this.horns(t, level > 0.6 ? [N.D2, N.A2, N.D3] : [N.D2, N.A2], 0.026 + level * 0.02, 1.7, 700 + level * 700);
+  }
+  /** The wall between two players is pushed. */
+  push(level: number) { const c = this.ready(); if (!c) return; const t = c.currentTime; this.air(t, 0.55, 0.16 + level * 0.12, 260, 2600, 0.7, 0.35, 0.3); this.tone(t, 52, 0.3 + level * 0.14, 0.2, 0.4, { to: 104, wet: 0.25 }); if (level > 0.8) { this.drum(t + 0.3, 60, 0.4, 0.7); this.horns(t + 0.28, [N.A3, N.D4], 0.045, 0.24, 2400); this.horns(t + 0.42, [N.D4, N.Fs4, N.A4], 0.05, 0.6, 2800); this.metal(t + 0.3, 330, 0.07, 1); } }
+  /** Somebody takes a seat. */
+  join() { const c = this.ready(); if (!c) return; const t = c.currentTime; this.drum(t, 70, 0.4, 0.5); this.glass(t + 0.04, N.D5, 0.08); this.glass(t + 0.14, N.A5, 0.08); }
+  /** The last seconds before everybody opens. */
+  count(last: boolean) { const c = this.ready(); if (!c) return; const t = c.currentTime; this.drum(t, last ? 60 : 82, last ? 0.5 : 0.3, last ? 0.8 : 0.25); this.wood(t, last ? N.D5 : N.D4, 0.12); }
+  /** Lost: the light goes out of the chord. */
+  fall() { const c = this.ready(); if (!c) return; const t = c.currentTime; this.stage(() => { this.tone(t, 110, 0.5, 0.004, 1.6, { to: 30, wet: 0.35 }); this.drum(t, 55, 0.4, 1); this.horns(t, [N.D3, N.F3, N.A3], 0.045, 0.7, 1300); this.horns(t + 0.55, [N.C3, N.E4 / 2, N.G3], 0.04, 0.7, 1000); this.horns(t + 1.1, [N.Bb2, N.D3, N.F3], 0.04, 1.9, 800); this.air(t, 1.8, 0.09, 2400, 260, 0.6, 0.5, 0.05); }); }
   /** A card is sold: three struck coins and a breath of air. */
   sell() { const c = this.ready(); if (!c) return; const t = c.currentTime; [1174.66, 1567.98, 2349.32].forEach((hz, i) => this.metal(t + i * 0.075, hz, 0.085 - i * 0.012, 0.7 + i * 0.25)); this.air(t, 0.7, 0.16, 900, 6800, 0.8, 0.4, 0.16); this.tone(t, 98, 0.3, 0.005, 0.35, { to: 49, wet: 0.2 }); }
   dispose() { this.flame?.stop(); this.flame = null; if (this.ctx instanceof AudioContext) void this.ctx.close(); this.ctx = null; }
