@@ -52,8 +52,8 @@ html:has(.f-over, .f-share) { overflow: hidden; }
 #glass402 .f-fine { margin: 13px 2px 0; font-size: 12px; line-height: 1.45; color: var(--muted); text-align: center; }
 #glass402 .g-app .k-rarity .f-tell { width: auto; min-height: 36px; margin: -6px -4px -6px auto; padding: 5px 18px; font-size: 13px; }
 #glass402 .g-app .k-rarity span + .f-tell { margin-left: 8px; }
-#glass402 .k-two { display: flex; gap: 6px; }
-#glass402 .g-app .k-two .k-sell { min-width: 0; padding-inline: 4px; }
+#glass402 .k-two { display: flex; flex-wrap: wrap; gap: 6px; }
+#glass402 .g-app .k-two .k-sell { min-width: 0; }
 @keyframes f-up { from { opacity: 0; transform: translateY(36px); } }
 @keyframes f-wait { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 

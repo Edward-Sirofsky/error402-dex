@@ -20,6 +20,9 @@ describe('battle rules', () => {
     expect(d.totals[d.winner]).toBe(Math.max(...d.totals));
     expect(pot(d)).toHaveLength(9); expect(entry(rounds)).toBe(10_000);
   });
+  it('deals the real back of a card along, so it looks the same as in a single pack', async () => {
+    const d = await deal(newSeed(), [newSeed(), newSeed()], rounds, decks); expect(d.cards.flat().every(c => c.back === 'back')).toBe(true);
+  });
   it('never deals the same card twice', async () => {
     const all = Array.from({ length: 10 }, () => face(PACKS[0]!)), d = await deal(newSeed(), Array.from({ length: 4 }, newSeed), all, decks);
     expect(new Set(d.cards.flat().map(c => c.id)).size).toBe(40);

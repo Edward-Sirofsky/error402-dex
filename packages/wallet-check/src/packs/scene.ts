@@ -8,9 +8,9 @@ import { GlassLayer } from '../glass/layer';
 import { LIGHT_GLSL, POSES } from '../glass/light';
 import { Arena, type Hands } from './arena';
 import { cardBack, loadDisplayFont, packArt } from './art';
-import { clamp, DEPTH, ease, FOV, PACK_H, PACK_W, vec3s, VIEW, type Body, type Face, type Phase, type Rect, type Slab } from './common';
+import { clamp, DEPTH, ease, INSIDE, FOV, PACK_H, PACK_W, vec3s, VIEW, type Body, type Face, type Phase, type Rect, type Slab } from './common';
 import { DARK, LIGHT, PAGE, priceHeat, RAMP_GLSL, TIER_HEAT, toLab } from './heat';
-import { HeatField, CATCH_AT, GRID_H, GRID_W } from './heat-field';
+import { HeatField, CATCH_AT, GRID_H, GRID_W, stroke } from './heat-field';
 import { CUTS, metalFragment, metalVertex } from './metal';
 import type { PackSound } from './sound';
 
@@ -418,7 +418,13 @@ export class PackScene {
   melt() { if (this.phase === 'sealed') this.auto = 0.0001; }
 
   async loadCard(card: { front: string; back?: string | null }): Promise<{ front: HTMLImageElement; back: HTMLImageElement | null }> {
-    const load = (id: string) => new Promise<HTMLImageElement>((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('The card picture did not load.')); i.src = `/api/packs/image/${id}`; });
+    // Now and then a single picture takes very long. After two seconds it is asked for once more, and the first answer counts.
+    const load = (id: string) => new Promise<HTMLImageElement>((resolve, reject) => {
+      let left = 2, twice = false, done = false; const fail = () => reject(new Error('The card picture did not load.'));
+      const ask = (url: string) => { const i = new Image(); i.onload = () => { done = true; resolve(i); }; i.onerror = () => { if (--left) again(); else fail(); }; i.src = url; };
+      const again = () => { if (twice || done) return; twice = true; ask(`/api/packs/image/${id}?again`); };
+      ask(`/api/packs/image/${id}`); setTimeout(again, 2000); setTimeout(fail, 15_000);
+    });
     const [front, back] = await Promise.all([load(card.front), card.back ? load(card.back).catch(() => null) : null]);
     return { front, back };
   }
@@ -668,8 +674,7 @@ export class PackScene {
     const f = this.field, d = this.drag; let active = 0;
     if (this.phase === 'sealed') {
       if (this.auto > 0) {
-        // Three passes across the pack, top to bottom.
-        const path = (t: number) => ({ u: 0.5 + 0.42 * Math.sin(t * Math.PI * 3 - Math.PI / 2), v: 0.86 - t * 0.72 }), a = path(this.auto), t = Math.min(1, this.auto + dt / 1.7), b = path(t);
+        const a = stroke(this.auto), t = Math.min(1, this.auto + dt / 1.7), b = stroke(t);
         f.torch(a.u, a.v, b.u, b.v, dt); this.auto = t; active = 1; if (t >= 1) this.auto = 0.0001;
       } else if (d?.torch) {
         const uv = this.packUv(d.x, d.y);
@@ -689,7 +694,7 @@ export class PackScene {
   private moveSlab(dt: number) {
     const slab = this.slab, p = this.slabPose, h = this.halo; h.visible = !!slab && this.phase !== 'clearing' && this.phase !== 'browse';
     if (!slab) return;
-    const inside = this.phase === 'sealed' || this.phase === 'melting' || this.phase === 'clearing', size = inside ? (this.hero?.scale ?? 1) : this.slabSize();
+    const inside = this.phase === 'sealed' || this.phase === 'melting' || this.phase === 'clearing', size = inside ? (this.hero?.scale ?? 1) * INSIDE : this.slabSize();
     if (this.phase !== 'browse') { const now = slab.group.scale.x || size; slab.group.scale.setScalar(now + (size - now) * (inside ? 1 : 1 - Math.exp(-dt * 6))); }
     if ((this.phase === 'shown' || this.phase === 'selling') && this.cardArea) {
       const a = this.cardArea, to = this.toWorld(a.left + a.width / 2, a.top + a.height / 2), g = this.calm ? 1 : 1 - Math.exp(-dt * 5);

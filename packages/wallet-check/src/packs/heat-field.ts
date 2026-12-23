@@ -4,6 +4,9 @@ export const GRID_W = 64, GRID_H = 96;
 /** Share of the pack that has to be gone before the rest goes by itself. */
 export const CATCH_AT = 0.15;
 
+/** The way the torch takes when nobody holds it: three passes across the pack, top to bottom. `t` runs from 0 to 1. */
+export const stroke = (t: number) => ({ u: 0.5 + 0.42 * Math.sin(t * Math.PI * 3 - Math.PI / 2), v: 0.86 - t * 0.72 });
+
 export class HeatField {
   readonly heat = new Float32Array(GRID_W * GRID_H);
   readonly gone = new Float32Array(GRID_W * GRID_H);

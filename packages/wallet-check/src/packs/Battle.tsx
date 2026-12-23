@@ -42,7 +42,7 @@ export function BattleTicket({ b, shown }: { b: Battles; shown: Pack[] }) {
       <div className="g-ticketheading"><h3>{live.state === 'closed' ? 'Battle closed' : live.state === 'dealt' ? 'The battle is on' : seated ? `Waiting for ${free} more` : 'A friend challenges you'}</h3><span>Private, demo</span></div>
       {live.state === 'closed' ? <><p className="k-note">Nobody took the last seat in time, or the host left. Nothing was opened.</p><div className="k-buy"><button className="g-action" onClick={() => void b.leave()}>Set up a new battle</button></div></>
         : <><div className="k-scroll">
-          {seated && <div className="b-invite"><p>Send this link to your {free > 1 ? 'friends' : 'friend'}. The battle starts by itself when every seat is taken.</p>
+          {seated && <div className="b-invite"><p>Send this link to your {free > 1 ? 'friends' : 'friend'}. {free > 1 ? 'They sit down by opening it, and the battle starts by itself when every seat is taken.' : 'The battle starts by itself the moment they open it.'}</p>
             <input id="battle-link" readOnly value={b.link} aria-label="Link to this battle" onFocus={e => e.target.select()}/>
             <div className="k-actions"><button className="g-action" onClick={() => void copy()}>{copied ? 'Copied, now send it' : 'Copy link'}</button>{share && <button className="g-secondary" onClick={() => void navigator.share({ title: 'error402 pack battle', text: 'I challenge you to a pack battle', url: b.link }).catch(() => undefined)}>Share</button>}</div></div>}
           <div className="g-fields"><div className="g-field"><label>Each player opens</label><div className="g-amountrow"><output>{money(pays)}</output></div><small>{list.length} {list.length === 1 ? 'round' : 'rounds'}: {[...new Set(list.map(r => `${list.filter(x => x.code === r.code).length} × ${r.category} ${label(r)}`))].join(', ')}</small></div></div>
@@ -61,7 +61,7 @@ export function BattleTicket({ b, shown }: { b: Battles; shown: Pack[] }) {
       <div className="g-fields b-stakes"><div className="g-field"><label>Each player opens</label><div className="g-amountrow"><output>{money(pays)}</output></div><small>{rounds.length} {rounds.length === 1 ? 'pack' : 'packs'}</small></div>
         <div className="g-field"><label>Winner takes</label><div className="g-amountrow"><output>{rounds.length * size} cards</output></div><small>{rounds.length ? `Usually about ${money(Math.round(usual))}` : 'Every card'}</small></div></div>
     </div>
-    <div className="k-buy">{note}<button className="g-action" disabled={b.busy || !rounds.length} onClick={() => void b.start()}>{b.busy ? 'Dealing the cards…' : friends ? 'Create the battle' : size === 2 ? `Battle ${BOTS[0]}` : `Battle ${size - 1} bots`}</button></div>
+    <div className="k-buy">{note}<button className="g-action" disabled={b.busy || !rounds.length} onClick={() => void b.start()}>{b.arriving ? 'Joining the battle…' : b.busy ? 'Dealing the cards…' : friends ? 'Create the battle' : 'Start the battle'}</button></div>
   </aside>;
 }
 

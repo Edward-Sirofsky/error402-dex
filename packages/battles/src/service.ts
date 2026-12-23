@@ -5,8 +5,9 @@ import type { Pack, Pull } from '../../packs/src/types.js';
 import { botSeed, BATTLE_ID, BOTS, commit, deal, face, MAX_ROUNDS, MAX_SEATS, MIN_SEATS, NAMES, newSeed, SEED, toDeck, type Battle, type BattlePack, type Deal, type Decks } from './engine.js';
 
 export const BATTLE_API = '/api/battles';
-/** How long a battle waits for its players, how long everyone gets to load the first cards, and how long it is kept. */
-export const WAIT_MS = 30 * 60_000, LEAD_MS = 6_000, KEEP_MS = 7 * 86_400_000;
+/** How long a battle waits for its players, how soon it starts once the last one sits down (three, two, one, and a moment for
+ *  everyone to hear of it), and how long it is kept. */
+export const WAIT_MS = 30 * 60_000, LEAD_MS = 3_800, KEEP_MS = 7 * 86_400_000;
 type Seat = { name: string; bot: boolean; seed: string; key: string };
 type Doc = { v: 1; id: string; made: number; closed: boolean; size: number; rounds: BattlePack[]; decks: Decks; secret: string; promise: string; seats: Seat[]; startsAt: number; deal?: Deal; next?: string };
 type Answer = { battle: Battle; key?: string };

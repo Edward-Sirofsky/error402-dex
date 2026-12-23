@@ -21,17 +21,17 @@ function Count({ value }: { value: number }) { const now = useCount(value); retu
 export function Fight({ fight, b, scene, sound, onWon }: { fight: Playing; b: Battles; scene: PackScene | null; sound: PackSound | null; onWon: (cards: Won[]) => void }) {
   const { battle, replay } = fight, deal = battle.deal!, me = mine(battle), rounds = battle.rounds, n = battle.seats.length;
   const [at, setAt] = useState(-1), [up, setUp] = useState<boolean[][]>(() => rounds.map(() => battle.seats.map(() => false))), [steps, setSteps] = useState<number[]>([]);
-  const [settled, setSettled] = useState(0), [ended, setEnded] = useState(false), [ticks, setTicks] = useState(0), [soundOn, setSoundOn] = useState(sound?.on ?? true);
+  const [settled, setSettled] = useState(0), [ended, setEnded] = useState(false), [ticks, setTicks] = useState(0), [soundOn, setSoundOn] = useState(sound?.on ?? true), [asleep, setAsleep] = useState(false);
   const root = useRef<HTMLDivElement>(null), skipped = useRef(false), places = useRef(new Map<string, DOMRect>());
   const totals = battle.seats.map((_, s) => deal.cards.reduce((sum, row, r) => sum + (up[r][s] ? cents(row[s].value) : 0), 0) / 100);
   const best = Math.max(...totals), leader = settled > 0 || ended ? totals.indexOf(best) : -1;
 
   useEffect(() => {
     let gone = false; const hold = async (ms: number) => { const until = performance.now() + ms; while (!gone && !skipped.current && performance.now() < until) await wait(30); }, over = () => gone || skipped.current;
-    const pictures = (r: number) => Promise.all(deal.cards[r]?.map(c => scene ? scene.loadCard(c).catch(() => null) : null) ?? []);
+    const pictures = (r: number) => Promise.all(deal.cards[r]?.map(c => scene ? Promise.race([scene.loadCard(c).catch(() => null), wait(7000).then(() => null)]) : null) ?? []);
     const show = (r: number, s: number) => setUp(old => old.map((row, i) => i === r ? row.map((v, j) => v || j === s) : row));
     void (async () => {
-      const arena = scene?.enterArena(); let next = pictures(0); sound?.wake();
+      const arena = scene?.enterArena(); let next = pictures(0); sound?.wake(); setAsleep(!!sound?.on && sound.asleep);
       await arena?.begin(rects(root.current), rounds[0]); let sum = battle.seats.map(() => 0), lead = -1;
       // Friends start together: everybody counts down to the same moment.
       while (!over()) { const left = Math.ceil((fight.from - Date.now()) / 1000); if (left <= 0) break; if (left <= 3) { sound?.count(false); setTicks(left); } await hold((fight.from - Date.now()) % 1000 || 1000); }
@@ -60,8 +60,8 @@ export function Fight({ fight, b, scene, sound, onWon }: { fight: Playing; b: Ba
 
   const skip = () => { skipped.current = true; scene?.skip(); };
   const label = (s: number) => battle.seats[s].you ? 'You' : battle.seats[s].name;
-  return <div className="k-opening b-fight" ref={root} role="dialog" aria-modal="true" aria-label="Pack battle" tabIndex={-1} data-phase={ended ? 'tally' : 'battle'} data-flat={!scene} onKeyDown={e => { if (e.key === 'Escape') { if (ended) b.close(); else skip(); } else trapTab(e, root.current); }}>
-    <div className="k-corner"><button onClick={() => setSoundOn(sound?.toggle() ?? false)} aria-pressed={soundOn}>{soundOn ? 'Sound on' : 'Sound off'}</button>{!ended && <button onClick={skip}>Skip</button>}</div>
+  return <div className="k-opening b-fight" ref={root} role="dialog" aria-modal="true" aria-label="Pack battle" tabIndex={-1} data-phase={ended ? 'tally' : 'battle'} data-flat={!scene} onClickCapture={() => { if (asleep) { sound?.wake(); setTimeout(() => setAsleep(false)); } }} onKeyDown={e => { if (e.key === 'Escape') { if (ended) b.close(); else skip(); } else trapTab(e, root.current); }}>
+    <div className="k-corner"><button onClick={() => { if (!asleep) setSoundOn(sound?.toggle() ?? false); }} aria-pressed={soundOn && !asleep}>{asleep ? 'Tap for sound' : soundOn ? 'Sound on' : 'Sound off'}</button>{!ended && <button onClick={skip}>Skip</button>}</div>
     <p className="k-hidden" aria-live="polite">{ended ? `${label(deal.winner)} won with ${money(deal.totals[deal.winner] / 100)}.` : at >= 0 && up[at].every(Boolean) ? battle.seats.map((_, s) => `${label(s)} ${money(totals[s])}`).join(', ') : ''}</p>
     {!ended && <><p className="k-place b-place"><b>{Math.max(1, at + 1)}</b> of {rounds.length}<span>{rounds[Math.max(0, at)].category} {money(rounds[Math.max(0, at)].price)}</span></p>
       {ticks > 0 && <p className="b-ticks" key={ticks} aria-hidden="true">{ticks}</p>}

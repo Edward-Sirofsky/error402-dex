@@ -4,9 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { emptyWallet, Refusal, view } from '../../agent-wallet/src/rules';
 import { botBattle, check, face, toDeck, type BattlePack } from '../../battles/src/engine';
-import type { Pull } from '../../packs/src/types';
+import type { Pack, Pull } from '../../packs/src/types';
 import { fresh, SCENES, SPARE } from '../src/AgentDemo';
-import { CollectionBoard, CollectionBox, owned, type Saved } from '../src/packs/Collection';
+import { CollectionBoard, CollectionBox, offer, owned, type Saved } from '../src/packs/Collection';
 import battle from '../src/packs/Battle.tsx?raw';
 import { mine, worth } from '../src/packs/useBattles';
 
@@ -30,7 +30,12 @@ describe('my collection', () => {
   });
   it('explains itself while it is empty, and offers a price for each card when open', () => {
     const empty = renderToStaticMarkup(createElement(CollectionBox, { cards: [], onOpen: () => {} })); expect(text(empty)).toContain('Cards you keep or win'); expect(empty).toContain('disabled=""');
-    const open = text(renderToStaticMarkup(createElement(CollectionBoard, { cards, onSell: () => {}, onShare: () => {}, onClose: () => {} }))); expect(open).toContain('My collection 2'); expect(open).toContain('Sold 1'); expect(open).toContain('Worth $240'); expect(open).toContain('$170');
+    const open = text(renderToStaticMarkup(createElement(CollectionBoard, { cards, packs: [], onSell: () => {}, onShare: () => {}, onClose: () => {} }))); expect(open).toContain('My collection 2'); expect(open).toContain('Sold 1'); expect(open).toContain('Worth $240'); expect(open).toContain('$170');
+  });
+  it('lets every kept card be sold, also the last one and one from before the rate was written down', () => {
+    const range = { from: 2500, to: 5000 }, big = { code: 'big', buyback: 93, ranges: { common: range } } as unknown as Pack, small = { code: 'small', buyback: 85, ranges: { common: { from: 25, to: 50 } } } as unknown as Pack;
+    const old = card('old', 3850, { rate: undefined }); expect(offer(old, [small, big])).toBe(3580.5); expect(offer(card('new', 40), [big])).toBe(34); expect(offer(card('odd', 9), [small, big])).toBe(7.65); expect(offer(old, [])).toBe(3272.5);
+    const html = text(renderToStaticMarkup(createElement(CollectionBoard, { cards: [old], packs: [small, big], onSell: () => {}, onShare: () => {}, onClose: () => {} }))); expect(html).toContain('Sell for $3,580.50');
   });
 });
 

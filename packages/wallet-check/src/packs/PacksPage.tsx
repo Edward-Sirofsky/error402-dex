@@ -6,7 +6,7 @@ import { MAX_PACKS, type RipIntent } from '../../../packs/src/handoff';
 import { TIERS, type Card, type Pack, type Pull, type Tier } from '../../../packs/src/types';
 import { createPortal } from 'react-dom';
 import { BattleBoard, BattleTicket, Seats } from './Battle';
-import { CollectionBoard, CollectionBox, type Saved } from './Collection';
+import { CollectionBoard, CollectionBox, offer, type Saved } from './Collection';
 import { Fight, type Won } from './Fight';
 import { trapTab } from './focus';
 import { GiftBoard, GiftScreen, GiftTicket, Welcome } from './Gift';
@@ -54,7 +54,7 @@ function useLive<T>(path: string | null, every = 0) {
   const current = state.path === path ? state : undefined, value = current?.value ?? (path ? kept.get(path) as Loaded<T> | undefined : undefined);
   return { value, error: current?.error, retry: () => setAgain(n => n + 1) };
 }
-function savedRips(): Saved[] { try { const list = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]') as unknown; return Array.isArray(list) ? (list as Saved[]).filter(p => p && typeof p.front === 'string' && typeof p.value === 'number' && TIERS.includes(p.tier)) : []; } catch { return []; } }
+function savedRips(): Saved[] { try { const list = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]') as unknown; return Array.isArray(list) ? (list as Saved[]).filter(p => p && typeof p.front === 'string' && typeof p.value === 'number' && TIERS.includes(p.tier)).map(p => p.rip ? p : { ...p, rip: crypto.randomUUID() }) : []; } catch { return []; } }
 
 export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link?: { intent?: RipIntent; error?: string; battle?: string; gift?: string; pull?: string } }) {
   const list = useLive<Pack[]>('list', 60_000);
@@ -123,8 +123,8 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
     return [...fresh, ...old.map(r => { const d = r.rip ? done.find(x => x.key === r.rip) : undefined; return d ? { ...r, outcome: d.outcome, paid: d.paid } : r; })];
   }), []);
   /** The winner of a battle gets every card on the table. */
-  const won = useCallback((cards: Won[]) => store(old => [...cards.map(({ card, sold, paid, rate }): Saved => ({ ...card, back: null, at: new Date().toISOString(), wallet: '', rip: crypto.randomUUID(), outcome: sold ? 'sold' : 'kept', paid, rate })), ...old]), []);
-  const sellOne = (card: Saved) => { sound.current?.wake(); sound.current?.sell(); store(old => old.map(c => c.rip === card.rip ? { ...c, outcome: 'sold', paid: sellBack(c.value, c.rate ?? 0) } : c)); };
+  const won = useCallback((cards: Won[]) => store(old => [...cards.map(({ card, sold, paid, rate }): Saved => ({ ...card, back: card.back ?? null, at: new Date().toISOString(), wallet: '', rip: crypto.randomUUID(), outcome: sold ? 'sold' : 'kept', paid, rate })), ...old]), []);
+  const sellOne = (card: Saved) => { sound.current?.wake(); sound.current?.sell(); store(old => old.map(c => c.rip === card.rip ? { ...c, outcome: 'sold', paid: offer(c, packs) } : c)); };
 
   const close = useCallback(async (sold = false) => {
     setOpening(null); setReached(-1);
@@ -217,7 +217,7 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
         {pack && !flat && way === 'rip' && <span className="k-hint">{touch ? 'Double-tap' : 'Double-click'} any {money(pack.price)} pack to open it. Grab one to throw it.</span>}
       </section>
 
-      {collection ? <CollectionBoard cards={rips} onSell={sellOne} onShare={setSharing} onClose={() => setCollection(false)}/> : battling ? <BattleBoard b={b}/> : gifting ? <GiftBoard g={g} now={now}/> : <section className="g-center k-board" aria-label="Prizes and pulls">
+      {collection ? <CollectionBoard cards={rips} packs={packs} onSell={sellOne} onShare={setSharing} onClose={() => setCollection(false)}/> : battling ? <BattleBoard b={b}/> : gifting ? <GiftBoard g={g} now={now}/> : <section className="g-center k-board" aria-label="Prizes and pulls">
         <div className="k-tabs"><div role="tablist" aria-label="Prizes and pulls">{([['inside', "What's inside"], ['pulls', 'Latest pulls']] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={board === id} onClick={() => setBoard(id)}>{label}</button>)}</div>
           {board === 'inside' && <span className="k-tiers" role="group" aria-label="Rarity">{[...TIERS].reverse().map(t => <button key={t} aria-pressed={tier === t} style={heat(t)} onClick={() => setTier(t)}><i/>{TIER_NAME[t]}{pack && <small>{percent(pack.odds[t])}</small>}</button>)}</span>}
           <button className="k-expand" aria-expanded={tall} onClick={() => setTall(!tall)}>{tall ? 'Show less' : 'See all'}</button>

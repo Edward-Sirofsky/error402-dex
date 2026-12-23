@@ -18,6 +18,8 @@ export type Face = Pick<Pack, 'code' | 'category' | 'edition' | 'price'>;
 
 export const FOV = 30, VIEW = 10, DEPTH = VIEW / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 export const PACK_W = 2, PACK_H = 3;
+/** A card inside its pack is this much smaller than the pack, so that no corner looks out before the metal is gone. */
+export const INSIDE = 0.92;
 export const ease = { out: (t: number) => 1 - (1 - t) ** 3, inOut: (t: number) => t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2, back: (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2, linear: (t: number) => t };
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export const vec3s = (ramp: Vec3[]) => ramp.map(c => new THREE.Vector3(...c));

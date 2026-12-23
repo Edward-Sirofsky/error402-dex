@@ -42,7 +42,10 @@ export class PackSound {
     for (let c = 0; c < 2; c++) { const r = room.getChannelData(c); let low = 0; for (let i = 0; i < len; i++) { const k = i / len; low += ((Math.random() * 2 - 1) - low) * (0.75 - k * 0.6); r[i] = low * (1 - k) ** 2.8; } }
     this.hall = ctx.createConvolver(); this.hall.buffer = room; const wet = ctx.createGain(); wet.gain.value = 0.55; this.hall.connect(wet).connect(this.out); this.bus = this.out; this.echo = this.hall;
   }
-  private ready() { return this.on && this.ctx ? this.ctx : null; }
+  /** Nobody has touched the page yet, for example right after opening a friend's link: the browser keeps it silent. */
+  get asleep() { return typeof AudioContext !== 'undefined' && this.ctx instanceof AudioContext && this.ctx.state === 'suspended' && navigator.userActivation?.hasBeenActive === false; }
+  // What is played while it is asleep would all sound at once later on, so it is left out.
+  private ready() { return this.on && this.ctx && !this.asleep ? this.ctx : null; }
   private shape(at: number, peak: number, attack: number, decay: number, wet = 0) {
     const g = this.ctx!.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), at + attack); g.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay); g.connect(this.bus);
     if (wet) { const w = this.ctx!.createGain(); w.gain.value = wet; g.connect(w).connect(this.echo); }

@@ -43,8 +43,8 @@ export default {
       return await agent(request) ?? new Response('Not found', { status: 404 });
     }
     if (url.pathname === BATTLE_API) {
-      // Counted apart from the agents: a page that waits for a friend asks every second or two.
-      if (tooMany(`battle ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`, Date.now(), 240)) return Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
+      // Counted apart from the agents: a page that waits for a friend asks every second, and at an event a room shares one address.
+      if (tooMany(`battle ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`, Date.now(), 900)) return Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
       return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await using(env.DB).battles?.(request) ?? Response.json({ error: 'Private battles are not switched on at this address yet. You can battle bots.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
     }
     if (url.pathname === GIFT_API || url.pathname === RIP_API || url.pathname.startsWith(`${RIP_API}/`)) {

@@ -5,9 +5,9 @@ import * as THREE from 'three';
 import type { Tier } from '../../../packs/src/types';
 import { GLOW_GLSL } from '../glow-shader';
 import { loadDisplayFont, packArt } from './art';
-import { clamp, ease, PACK_H, PACK_W, vec3s, VIEW, type Body, type Face, type Phase, type Rect, type Slab } from './common';
+import { clamp, ease, INSIDE, PACK_H, PACK_W, vec3s, VIEW, type Body, type Face, type Phase, type Rect, type Slab } from './common';
 import { DARK, PAGE, RAMP_GLSL, TIER_HEAT, toLab } from './heat';
-import { GRID_H, GRID_W, HeatField } from './heat-field';
+import { GRID_H, GRID_W, HeatField, stroke } from './heat-field';
 import type { PackSound } from './sound';
 
 export type Pictures = { front: HTMLImageElement; back: HTMLImageElement | null } | null;
@@ -61,7 +61,7 @@ void main(){
 
 export class Arena {
   private lanes: Lane[] = []; private arts = new Map<string, THREE.CanvasTexture>(); private leaving: { b: Body; v: THREE.Vector3; age: number }[] = [];
-  private wall: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; private clash = 0; private sparks = 0; private wish = 0; private gone = false; private fighting = false; private measure: (() => Rect[]) | null = null; private looked = 0;
+  private wall: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; private clash = 0; private sparks = 0; private wish = 0; private gone = false; private fighting = false; private measure: (() => Rect[]) | null = null; private looked = 0; private pace = 1;
   /** The dearest pack in play sets the warmth of the page behind the stage. */
   price = 0;
 
@@ -132,9 +132,10 @@ export class Arena {
   /** One round. `pace` above 1 plays it faster. Resolves when every card lies face up. */
   async round(pack: Face, images: Pictures[], tiers: Tier[], level: number, pace: number, on: { step: (seat: number, tier: number) => void; reveal: (seat: number) => void }) {
     const h = this.hands, { sound, calm } = h, last = tiers.map(t => TIERS.indexOf(t)), top = Math.max(...last), live = () => !this.gone && this.fighting;
-    const time = (s: number) => calm ? s * 0.4 : s / pace;
+    const time = (s: number) => calm ? s * 0.4 : s / pace; this.pace = calm ? 2.5 : pace;
     await loadDisplayFont(); if (!live()) return;
-    // 1. A pack lands in front of everybody.
+    // 1. A pack lands in front of everybody. After the count of three it already lies there.
+    const ready = this.lanes.every(l => l.pack && Math.hypot(l.pack.p.x - l.x, l.pack.p.y - l.y) < 0.05);
     this.lanes.forEach((l, i) => {
       if (l.slab) h.dropSlab(l.slab); l.slab = h.slab(images[i]); l.slab.group.visible = false; Object.assign(l, { turn: Math.PI, lift: 0, shrink: 0, drop: 0, rim: 0, tremble: 0, melting: false }); l.field.reset(); l.map.needsUpdate = true;
       if (!l.pack) { l.pack = h.body(pack, this.art(pack)); l.pack.p.set(l.x, l.y + VIEW, 0); l.pack.rot.set(-0.7, (i % 2 ? -1 : 1) * 1.6, 0.35); l.pack.scale = this.packSize(l); }
@@ -142,13 +143,13 @@ export class Arena {
       b.skins.forEach(s => { s.uniforms.uHeatMap.value = l.map; s.uniforms.uMelt.value = 1; s.uniforms.uInner.value = 0; s.side = THREE.DoubleSide; s.needsUpdate = true; });
     });
     if (!h.fast) sound.war(level);
-    await h.tween(time(0.72), k => this.glide(k), ease.linear);
+    await h.tween(time(ready ? 0.12 : 0.72), k => this.glide(k), ease.linear);
     if (!live()) return; if (!h.fast) { sound.land(); if (!calm) { h.mood.shake = 0.4 + level * 0.2; this.clash = Math.max(this.clash, 0.4); } }
-    // 2. They all burn open together.
-    this.lanes.forEach(l => { l.slab!.group.visible = true; l.melting = true; }); let was = 0;
-    await h.tween(time(0.36), k => { this.lanes.forEach((l, i) => { const a = (t: number) => i % 2 ? 1.05 - t * 1.1 : t * 1.1 - 0.05; l.field.torch(a(was), 1 - was, a(k), 1 - k, 0.05); }); was = k; }, ease.linear);
-    if (!live()) return; if (!h.fast) { sound.catch(); if (!calm) h.mood.shake = 0.5; } this.lanes.forEach(l => { l.field.fire = 1; });
-    await h.tween(time(1.02), k => this.lanes.forEach(l => { l.rim = 0.35 * k; }), ease.linear); if (!live()) return;
+    // 2. They all burn open together, with the same stroke that opens a single pack.
+    this.lanes.forEach(l => { l.slab!.group.visible = true; l.melting = true; }); let was = 0; if (!h.fast) sound.torch(true);
+    await h.tween(time(1.3), k => { const a = stroke(was), b = stroke(k); this.lanes.forEach(l => l.field.torch(a.u, a.v, b.u, b.v, 0.02)); was = k; sound.torchLevel(1, this.lanes[0]?.field.melted ?? 0); }, ease.linear);
+    sound.torch(false); if (!live()) return; if (!h.fast) { sound.catch(); if (!calm) h.mood.shake = 0.5; } this.lanes.forEach(l => { l.field.fire = 1; });
+    await h.tween(time(1.1), k => this.lanes.forEach(l => { l.rim = 0.35 * k; }), ease.linear); if (!live()) return;
     this.lanes.forEach(l => { l.melting = false; if (l.pack) h.removeBody(l.pack); l.pack = null; });
     // 3. All of them warm up at once. Whoever stops climbing turns over; the others go on.
     const turning: Promise<void>[] = [];
@@ -167,11 +168,12 @@ export class Arena {
     const strike = () => {
       if (hit) return; hit = true; shown(); if (h.fast) return;
       if (loud && i) h.sound.hit(tier); else h.sound.card(tier); if (h.calm) return;
-      h.mood.shake = 0.25 + i * 0.35; this.clash = Math.max(this.clash, 0.25 + i * 0.25); h.burst(l.x, l.y, 60 + i * 150, 3 + i * 1.5, STEPS[i]); if (i >= 2) h.shine(l.x, l.y, tier, i === 3 ? 1 : 0.6, i === 3 ? 2.4 : 0.8);
+      // The stage has light for one: the best card of the round gets it, and any other rare one still gets its sparks.
+      h.mood.shake = 0.25 + i * 0.35; this.clash = Math.max(this.clash, 0.25 + i * 0.25); h.burst(l.x, l.y, 90 + i * 150, 3.4 + i * 1.5, STEPS[i]); if (loud || i >= 2) h.shine(l.x, l.y, tier, [0.26, 0.4, 0.6, 1][i], [0, 0.3, 0.8, 2.4][i]);
     };
     if (l.slab) l.slab.front.uniforms.uHot.value = 1;
-    if (drama) { if (!h.fast) h.sound.breath(0.5 + i * 0.1); await h.tween(time(0.5 + i * 0.1), k => { l.turn = Math.PI * (1 - k * 0.48); l.lift = k * 0.9; l.tremble = k; }, ease.inOut); l.tremble = 0; strike(); await h.tween(time(0.4), k => { l.turn = Math.PI * 0.52 * (1 - k); l.lift = 0.9 * (1 - k); }, ease.out); }
-    else await h.tween(time(0.58), k => { l.turn = Math.PI * (1 - k); l.lift = Math.sin(k * Math.PI) * 0.8; if (k > 0.5) strike(); }, ease.inOut);
+    if (drama) { if (!h.fast) h.sound.breath(0.5 + i * 0.1); await h.tween(time(0.5 + i * 0.1), k => { l.turn = Math.PI * (1 - k * 0.48); l.lift = k * 0.9; l.tremble = k; }, ease.inOut); l.tremble = 0; strike(); const from = Math.PI * 0.52, to = i === 3 ? -Math.PI * 2 : 0; await h.tween(time(i === 3 ? 0.95 : 0.42), k => { l.turn = from + (to - from) * k; l.lift = 0.9 * (1 - k); }, ease.out); l.turn = 0; }
+    else await h.tween(time(0.75), k => { l.turn = Math.PI * (1 - k); l.lift = Math.sin(k * Math.PI) * 0.8; if (k > 0.5) strike(); }, ease.inOut);
     strike(); void h.tween(time(1), k => { if (l.slab) l.slab.front.uniforms.uHot.value = 1 - k; }, ease.linear);
   }
   /** Pushes the walls. `share`: how much of the pot lies in front of each player. */
@@ -209,14 +211,14 @@ export class Arena {
       }
       if (l.pack) this.pose(l.pack);
       if (l.melting) {
-        l.field.step(dt); l.map.needsUpdate = true; l.pack?.skins.forEach(s => { s.uniforms.uInner.value = Math.min(1, 0.25 + l.field.melted * 2); });
-        if (!h.calm && l.pack) for (let i = 0; i < 6; i++) { const e = l.field.edge(); if (!e) break; h.ember(l.x + (e.u - 0.5) * PACK_W * l.pack.scale, l.y + (e.v - 0.5) * PACK_H * l.pack.scale, 0.2, (Math.random() - 0.5) * 2, 0.6 + Math.random() * 2.2, Math.random(), 0.03 + Math.random() ** 4 * 0.12, 0.4 + Math.random() * 1.1); }
+        for (let n = Math.max(1, Math.round(this.pace)); n > 0; n--) l.field.step(dt); l.map.needsUpdate = true; l.pack?.skins.forEach(s => { s.uniforms.uInner.value = Math.min(1, 0.25 + l.field.melted * 2); });
+        if (!h.calm && l.pack) for (let i = l.field.fire ? Math.round(24 / this.lanes.length) : 3; i > 0; i--) { const e = l.field.edge(); if (!e) break; h.ember(l.x + (e.u - 0.5) * PACK_W * l.pack.scale, l.y + (e.v - 0.5) * PACK_H * l.pack.scale, 0.2, (Math.random() - 0.5) * 2, 0.6 + Math.random() * 2.2, Math.random(), 0.03 + Math.random() ** 4 * 0.12, 0.4 + Math.random() * 1.1); }
       }
       const s = l.slab; l.halo.visible = !!s && s.group.visible;
       if (s) {
-        const inside = !!l.pack, size = (inside ? l.pack!.scale * 0.98 : this.slabSize(l)) * (1 - l.shrink * 0.72), old = s.group.scale.x, jolt = () => (Math.random() - 0.5) * l.tremble, float = h.calm || inside ? 0 : Math.sin(t * 1.1 + n * 1.7) * 0.05;
+        const inside = !!l.pack, size = (inside ? l.pack!.scale * INSIDE : this.slabSize(l)) * (1 - l.shrink * 0.72), old = s.group.scale.x, jolt = () => (Math.random() - 0.5) * l.tremble, float = h.calm || inside ? 0 : Math.sin(t * 1.1 + n * 1.7) * 0.05;
         s.group.scale.setScalar(inside || l.shrink ? size : old + (size - old) * near);
-        s.group.position.set(l.x + jolt() * 0.08, l.y + float + jolt() * 0.06 - l.drop * l.area.height * h.unit() * 0.62, l.lift); s.group.rotation.set(h.look.y * 0.14, l.turn + h.look.x * 0.2, jolt() * 0.05);
+        s.group.position.set(l.x + jolt() * 0.08, l.y + float + jolt() * 0.06 - l.drop * l.area.height * h.unit() * 0.62, l.lift); const lean = inside ? 0 : 1; s.group.rotation.set(h.look.y * 0.14 * lean, l.turn + h.look.x * 0.2 * lean, jolt() * 0.05);
         for (const m of [s.front, s.back]) { m.uniforms.uSweep.value = sweep; m.uniforms.uHeat.value = l.heat; m.uniforms.uRim.value = m === s.back ? l.rim : 0.5 * s.front.uniforms.uHot.value; }
         const scale = Math.max(0.3, s.group.scale.x); l.halo.position.set(l.x, l.y, -0.8); l.halo.scale.set(6.4 * scale, 7.4 * scale, 1); const u = l.halo.material.uniforms, power = (l.melting ? 0.5 : 0.24 + l.heat * 0.34 + l.tremble * 0.25) * (1 - l.shrink); u.uHeat.value = l.melting ? 0.86 : l.heat; u.uPower.value += (power - u.uPower.value) * near;
       }
@@ -238,5 +240,5 @@ export class Arena {
     this.sparks += dt * (5 + this.clash * 110);
     for (; this.sparks >= 1; this.sparks--) { const i = Math.floor(Math.random() * (n - 1)), a = this.lanes[i], b = this.lanes[i + 1], cell = b.x - a.x, x = (a.x + b.x) / 2 + (a.weight - b.weight) / 2 * cell; if (Math.abs(x) > w / k) continue; h.ember(x + (Math.random() - 0.5) * 0.16, (Math.random() - 0.5) * VIEW, -0.3, (Math.random() - 0.5) * (1 + this.clash * 5), 0.4 + Math.random() * 1.4, Math.random(), 0.02 + Math.random() ** 4 * 0.1, 0.4 + Math.random()); }
   }
-  dispose() { this.gone = true; this.fighting = false; ++this.wish; this.leaving.forEach(x => this.hands.removeBody(x.b)); this.leaving = []; this.lanes.forEach(l => this.free(l)); this.lanes = []; this.arts.forEach(t => t.dispose()); this.arts.clear(); this.hands.backScene.remove(this.wall); this.wall.geometry.dispose(); this.wall.material.dispose(); }
+  dispose() { this.gone = true; this.fighting = false; this.hands.sound.torch(false); ++this.wish; this.leaving.forEach(x => this.hands.removeBody(x.b)); this.leaving = []; this.lanes.forEach(l => this.free(l)); this.lanes = []; this.arts.forEach(t => t.dispose()); this.arts.clear(); this.hands.backScene.remove(this.wall); this.wall.geometry.dispose(); this.wall.material.dispose(); }
 }

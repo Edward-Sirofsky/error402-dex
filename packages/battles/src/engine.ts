@@ -11,7 +11,8 @@ export const MAX_ROUNDS = 10, MIN_SEATS = 2, MAX_SEATS = 4;
 /** Recent pulls per pack that take part. Enough for the largest battle, small enough to send along for checking. */
 export const DECK_SIZE = 120;
 export type BattlePack = Pick<Pack, 'code' | 'category' | 'edition' | 'price' | 'buyback'>;
-export type BattleCard = Pick<Pull, 'id' | 'name' | 'grade' | 'value' | 'tier' | 'front'>;
+/** `back` is missing in battles from before it was dealt along. */
+export type BattleCard = Pick<Pull, 'id' | 'name' | 'grade' | 'value' | 'tier' | 'front'> & { back?: string | null };
 export type Decks = Record<string, BattleCard[]>;
 export type Deal = {
   /** One list per round, one card per seat. */
@@ -47,7 +48,7 @@ const sha = async (text: string) => new Uint8Array(await crypto.subtle.digest('S
 export const face = ({ code, category, edition, price, buyback }: BattlePack): BattlePack => ({ code, category, edition, price, buyback });
 export const toDeck = (history: readonly Pull[]): BattleCard[] => {
   const seen = new Set<string>();
-  return history.filter(p => !seen.has(p.id) && seen.add(p.id)).slice(0, DECK_SIZE).map(({ id, name, grade, value, tier, front }) => ({ id, name, grade, value, tier, front }));
+  return history.filter(p => !seen.has(p.id) && seen.add(p.id)).slice(0, DECK_SIZE).map(({ id, name, grade, value, tier, front, back }) => ({ id, name, grade, value, tier, front, back }));
 };
 /** What one player pays to take part, in cents. The same for every seat. */
 export const entry = (rounds: readonly BattlePack[]) => rounds.reduce((sum, p) => sum + cents(p.price), 0);
