@@ -19,6 +19,7 @@ import {currentHead} from '../../dex/src/chain-head';
 import {readAgentHandoff} from '../../dex/src/agent-handoff';
 import {readRipLink} from '../../packs/src/handoff';
 import {readBattleLink} from '../../battles/src/engine';
+import {readSharePath} from '../../gifts/src/gift';
 import {getAddress,encodeFunctionData,type Address,type Hex,type Abi,parseAbi} from 'viem';
 import {transactionDeadline,client,guard,send,amount,balance,switchNetwork,formatUnits,erc20,routerAbi,pairAbi,minimumOutput,chainReader,releasesLock,TxError,type Connection,type Provider} from './wallet';
 import {TESTNET_TREASURY,factoryAbi,ZKSYS,TUSD,EXPLORER,route,type Deployment} from '../../dex/src/shared';
@@ -50,9 +51,10 @@ const store=storeLock();
 // A display read: it never writes (any migration of old data runs under the lock, see loadLocks).
 function storedLocks():{locks:PendingRecord[];ok:boolean}{try{return {locks:readLocks(localStorage,Date.now(),false),ok:true}}catch{return {locks:[],ok:false}}}
 
-const linkInAddress=()=>typeof window==='undefined'?'':window.location.hash;
-/** Everything that opens the Packs page: an agent's filled-in rip, or an invitation to a private battle. */
-const readPacksLink=(hash:string):ReturnType<typeof readRipLink>&{battle?:string}=>{if(!hash.startsWith('#battle='))return readRipLink(hash);const battle=readBattleLink(hash);return battle?{open:true,battle}:{open:true,error:'That battle link is not complete. Ask your friend to send it again.'}};
+/** A gift and a shared pull have a real address, /gift/… and /rip/…, so that apps can show a preview. Everything else is a # link. */
+const linkInAddress=()=>{if(typeof window==='undefined')return '';const share=readSharePath(window.location.pathname);return share?share.gift?`#gift=${share.gift}`:share.pull?`#pull=${share.pull}`:'#gift=':window.location.hash};
+/** Everything that opens the Packs page: an agent's filled-in rip, a private battle, a gift or a shared pull. */
+const readPacksLink=(hash:string):ReturnType<typeof readRipLink>&{battle?:string;gift?:string;pull?:string}=>{if(hash==='#gift=')return {open:true,error:'That link is not complete. Ask for it again.'};if(hash.startsWith('#gift='))return {open:true,gift:hash.slice(6)};if(hash.startsWith('#pull='))return {open:true,pull:hash.slice(6)};if(!hash.startsWith('#battle='))return readRipLink(hash);const battle=readBattleLink(hash);return battle?{open:true,battle}:{open:true,error:'That battle link is not complete. Ask your friend to send it again.'}};
 
 export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
  const [agentHandoff,setAgentHandoff]=useState(()=>readAgentHandoff(linkInAddress())),[rip,setRip]=useState(()=>({...readPacksLink(linkInAddress()),id:0}));
@@ -60,7 +62,7 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
  const [page,setPage]=useState<'trade'|'packs'|'pools'|'agents'>(rip.open?'packs':agentHandoff.open?'agents':'trade'),[market,setMarket]=useState<1|2>(1),[period,setPeriod]=useState(900);
  useEffect(()=>{
   // Links from an agent only fill something in. The link is taken out of the address bar once it has been read.
-  const read=(arrived:boolean)=>{const draft=readAgentHandoff(window.location.hash),packs=readPacksLink(window.location.hash);if(!draft.open&&!packs.open)return;if(arrived&&draft.open){setAgentHandoff(draft);setPage('agents')}if(arrived&&packs.open){setRip(last=>({...packs,id:last.id+1}));setPage('packs')}window.history.replaceState(null,'',window.location.pathname+window.location.search)};
+  const read=(arrived:boolean)=>{const draft=readAgentHandoff(window.location.hash),packs=readPacksLink(window.location.hash);if(!draft.open&&!packs.open)return;if(arrived&&draft.open){setAgentHandoff(draft);setPage('agents')}if(arrived&&packs.open){setRip(last=>({...packs,id:last.id+1}));setPage('packs')}window.history.replaceState(null,'',(readSharePath(window.location.pathname)?'/':window.location.pathname)+window.location.search)};
   const changed=()=>read(true);read(false);window.addEventListener('hashchange',changed);return()=>window.removeEventListener('hashchange',changed);
  },[]);
  const [mobilePane,setMobilePane]=useState<'swap'|'chart'>('swap');

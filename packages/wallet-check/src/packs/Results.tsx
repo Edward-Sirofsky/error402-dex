@@ -6,7 +6,8 @@ import { heatColour, TIER_HEAT, TIER_NAME } from './heat';
 
 /** One opened pack. `auto`: a common that was sold the moment it was pulled, because the visitor asked for that. */
 export type Rip = { key: string; card: Pull; auto: boolean; outcome: 'open' | 'kept' | 'sold'; paid: number };
-export type Opening = { pack: Pack; rips: Rip[]; at: number; replay: boolean };
+/** `gift`: the gift this one pack came out of. Its giver paid, so the next thing to do is not another pack but telling people. */
+export type Opening = { pack: Pack; rips: Rip[]; at: number; replay: boolean; gift?: string; note?: string };
 type Finish = (sell: string[], again: boolean) => void;
 
 export const money = (value: number) => value.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: value % 1 ? 2 : 0, maximumFractionDigits: 2 });
@@ -15,11 +16,14 @@ export const picture = (id: string) => `/api/packs/image/${id}`;
 export const heat = (tier: Tier) => ({ '--heat': heatColour(TIER_HEAT[tier]) }) as CSSProperties;
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function Result({ opening: { pack, rips, at, replay }, flat, busy, ago, onPlace, onNext, onRest, onFinish }: { opening: Opening; flat: boolean; busy: boolean; ago: string; onPlace: (panel: DOMRect) => void; onNext: () => void; onRest: () => void; onFinish: Finish }) {
+/** The result stands next to the card, on wide screens and on a phone held sideways. Otherwise it lies below it. The same rule is in packs.css. */
+export const beside = () => matchMedia('(min-width: 820px), (max-height: 480px)').matches;
+
+export function Result({ opening: { pack, rips, at, replay, gift }, flat, busy, ago, onPlace, onNext, onRest, onShare, onFinish }: { opening: Opening; flat: boolean; busy: boolean; ago: string; onPlace: (panel: DOMRect) => void; onNext: () => void; onRest: () => void; onShare: () => void; onFinish: Finish }) {
   const rip = rips[at], { card } = rip, left = rips.length - at - 1, offer = sellBack(card.value, pack.buyback);
   const [value, setValue] = useState(0), panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const measure = () => { const p = panel.current; if (p) onPlace(new DOMRect(p.offsetLeft - (innerWidth < 820 ? p.offsetWidth / 2 : 0), p.offsetTop - (innerWidth < 820 ? 0 : p.offsetHeight / 2), p.offsetWidth, p.offsetHeight)); };
+    const measure = () => { const p = panel.current; if (p) onPlace(beside() ? new DOMRect(p.offsetLeft, p.offsetTop - p.offsetHeight / 2, p.offsetWidth, p.offsetHeight) : new DOMRect(p.offsetLeft - p.offsetWidth / 2, p.offsetTop, p.offsetWidth, p.offsetHeight)); };
     measure(); addEventListener('resize', measure); return () => removeEventListener('resize', measure);
   }, [onPlace]);
   useEffect(() => {
@@ -30,12 +34,16 @@ export function Result({ opening: { pack, rips, at, replay }, flat, busy, ago, o
   }, [card]);
   return <div className="k-result" ref={panel} style={heat(card.tier)}>
     {flat && <img src={picture(card.front)} alt=""/>}
-    <p className="k-rarity"><i/>{TIER_NAME[card.tier]}{rip.auto && <span>Auto-sold for {money(rip.paid)}</span>}</p>
+    <p className="k-rarity"><i/>{TIER_NAME[card.tier]}{rip.auto && <span>Auto-sold for {money(rip.paid)}</span>}{!gift && !replay && <button className="g-secondary f-tell" onClick={onShare}>Share</button>}</p>
     <p className="k-value" aria-label={money(card.value)}>{money(value === card.value ? value : Math.round(value))}</p>
     <h2>{card.name}</h2>
     <dl><div><dt>Grade</dt><dd>{card.grade || 'Not listed'}</dd></div><div><dt>Pack price</dt><dd>{money(pack.price)}</dd></div>{(replay || rips.length > 1) && !rip.auto && <div><dt>Sell straight back</dt><dd>{pack.buyback}% · {money(offer)}</dd></div>}</dl>
     <div className="k-actions">
-      {replay ? <button className="g-action" data-next onClick={() => onFinish([], false)}>Back to packs</button>
+      {gift && replay ? <><button className="g-action" data-next onClick={onShare}>Share your pull</button><button className="g-secondary k-wide" onClick={() => onFinish([], false)}>Done</button></>
+        : gift ? <><button className="g-action" data-next onClick={onShare}>Share your pull</button>
+          <button className="g-secondary" disabled={busy} onClick={() => onFinish([], false)}>Keep<small>Worth {money(card.value)}</small></button>
+          <button className="g-secondary" disabled={busy} onClick={() => onFinish([rip.key], false)}>Sell back<small>{pack.buyback}% · {money(offer)}</small></button></>
+        : replay ? <button className="g-action" data-next onClick={() => onFinish([], false)}>Back to packs</button>
         : left > 0 ? <><button className="g-action" data-next onClick={onNext}>Next pack</button>{left > 1 && <button className="g-secondary k-wide" onClick={onRest}>Open the other {left} at once</button>}</>
         : rips.length > 1 ? <button className="g-action" data-next onClick={onRest}>See all {rips.length} cards</button>
         : rip.outcome !== 'open' ? <><button className="g-action" data-next disabled={busy} onClick={() => onFinish([], true)}>{busy ? 'Getting your card…' : 'Rip another'}</button><button className="g-secondary k-wide" disabled={busy} onClick={() => onFinish([], false)}>Done</button></>
@@ -47,7 +55,7 @@ export function Result({ opening: { pack, rips, at, replay }, flat, busy, ago, o
   </div>;
 }
 
-export function Tally({ opening: { pack, rips, at }, busy, onTurn, onFinish }: { opening: Opening; busy: boolean; onTurn: (tier: Tier) => void; onFinish: Finish }) {
+export function Tally({ opening: { pack, rips, at }, busy, onTurn, onShare, onFinish }: { opening: Opening; busy: boolean; onTurn: (tier: Tier) => void; onShare: (rip: Rip) => void; onFinish: Finish }) {
   const [keep, setKeep] = useState<ReadonlySet<string>>(new Set()), [up, setUp] = useState(() => still() ? rips.length : at + 1);
   const turn = useRef(onTurn), next = useRef<HTMLButtonElement>(null); turn.current = onTurn;
   // Cards that were not opened one by one turn over here, one after the other.
@@ -68,6 +76,7 @@ export function Tally({ opening: { pack, rips, at }, busy, onTurn, onFinish }: {
       <button className="g-action" ref={next} data-next disabled={busy || !done} onClick={() => onFinish(sell.map(r => r.key), true)}>{busy ? 'Getting your cards…' : !open.length ? more[0].toUpperCase() + more.slice(1) : sell.length ? `Sell ${some} back & ${more}` : `Keep all & ${more}`}</button>
       {sell.length > 0 && <button className="g-secondary" disabled={busy || !done} onClick={() => onFinish(sell.map(r => r.key), false)}>Sell {some} back<small>{pack.buyback}% · {money(total(sell, offer))}</small></button>}
       <button className="g-secondary" disabled={busy || !done} onClick={() => onFinish([], false)}>{open.length ? <>Keep all<small>Worth {money(total(open, r => r.card.value))}</small></> : 'Done'}</button>
+      <button className="g-secondary" disabled={!done} onClick={() => onShare(rips.reduce((a, b) => b.card.value > a.card.value ? b : a))}>Share the best<small>{money(Math.max(...rips.map(r => r.card.value)))}</small></button>
     </div>
     <p className="g-fine">These cards were really pulled by other people. This is a demo, so nothing is owned or paid out.</p></footer>
   </div>;

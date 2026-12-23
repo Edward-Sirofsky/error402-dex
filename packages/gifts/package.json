@@ -1,0 +1,7 @@
+{
+  "name": "@error402/gifts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Gift links for packs, and the page and picture of a shared pull. Demo cards only"
+}

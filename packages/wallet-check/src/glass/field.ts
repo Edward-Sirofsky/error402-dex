@@ -3,7 +3,7 @@ import type { Kind, Pane } from './layer';
 
 // Later rules win, so a chosen button can look different from its neighbours. glass.css clears the same elements' own backgrounds.
 export const RULES: [string, Kind][] = [
-  ['.g-center, .g-ticket, .g-pool-detail, .g-pool-panel, .g-transaction, .g-footer, .a-connect, .a-draft, .a-more, .a-problem, .w-panel, .w-switch, .w-pitch, .w-demo, .k-result, .k-tally footer', 'panel'],
+  ['.g-center, .g-ticket, .g-pool-detail, .g-pool-panel, .g-transaction, .g-footer, .a-connect, .a-draft, .a-more, .a-problem, .w-panel, .w-switch, .w-pitch, .w-demo, .k-result, .k-tally footer, .f-sheet', 'panel'],
   ['.g-nav, .w-ways, .g-theme-toggle', 'bar'],
   ['.g-field, .g-sides, .a-code, .a-asks li, .w-list li, .k-switch, .k-count, .g-mobile-switch', 'well'],
   ['.g-connect, .g-secondary, .g-status, .n-button, .g-downarrow, .k-hint, .k-corner button, .a-agents label', 'button'],
@@ -13,7 +13,7 @@ export const RULES: [string, Kind][] = [
 ];
 const ALL = RULES.map(([s]) => s).join(',');
 // Menus open above other content, so they carry CSS glass; so does the bar that stays put on a phone while the page scrolls.
-const NOT_IN = '.n-menu, .g-wallet-picker, [hidden]';
+const NOT_IN = '.n-menu, .g-wallet-picker, .f-share, [hidden]';
 const TOUCHED = 'button, label, .g-nav, .g-theme-toggle';
 // These only exist while they are chosen or under the pointer; at rest there is nothing to see.
 const BARE = '.market, .g-pool-row, .g-periods button, .k-tabs button, .g-sides button, .g-mobile-switch button, .g-nav button, .k-count button';
@@ -76,7 +76,7 @@ export class GlassField {
       g.hover += (hover - g.hover) * quick; g.press += (press - g.press) * (this.calm ? 1 : 1 - Math.exp(-dt * 18));
       if (over) { const follow = this.calm ? 1 : 1 - Math.exp(-dt * 16); g.cx += (p.x - r.left - g.cx) * follow; g.cy += (p.y - r.top - g.cy) * follow; if (Math.abs(p.x - r.left - g.cx) > 0.4) busy = true; } else if (held) { g.cx = r.width / 2; g.cy = r.height * 0.8; }
       if (Math.abs(hover - g.hover) > 0.004 || Math.abs(press - g.press) > 0.004) busy = true;
-      const inShow = !!g.el.closest('.k-opening'), age = this.calm ? 1 : Math.max(0, Math.min(1, (now - g.born) / 260)); if (age < 1) busy = true;
+      const inShow = !!g.el.closest('.k-opening, .f-over'), age = this.calm ? 1 : Math.max(0, Math.min(1, (now - g.born) / 260)); if (age < 1) busy = true;
       g.alpha = (inShow ? 1 : fade) * age * (g.off ? 0.5 : 1) * (g.bare ? Math.min(1, g.hover * 0.7) : 1);
       if (g.alpha > 0.003) list.push(g);
     }

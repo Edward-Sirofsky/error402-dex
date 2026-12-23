@@ -30,7 +30,7 @@ describe('my collection', () => {
   });
   it('explains itself while it is empty, and offers a price for each card when open', () => {
     const empty = renderToStaticMarkup(createElement(CollectionBox, { cards: [], onOpen: () => {} })); expect(text(empty)).toContain('Cards you keep or win'); expect(empty).toContain('disabled=""');
-    const open = text(renderToStaticMarkup(createElement(CollectionBoard, { cards, onSell: () => {}, onClose: () => {} }))); expect(open).toContain('My collection 2'); expect(open).toContain('Sold 1'); expect(open).toContain('Worth $240'); expect(open).toContain('$170');
+    const open = text(renderToStaticMarkup(createElement(CollectionBoard, { cards, onSell: () => {}, onShare: () => {}, onClose: () => {} }))); expect(open).toContain('My collection 2'); expect(open).toContain('Sold 1'); expect(open).toContain('Worth $240'); expect(open).toContain('$170');
   });
 });
 

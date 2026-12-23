@@ -96,7 +96,7 @@
 #glass402 .k-scale li[data-lit=true] { border-color: var(--heat); opacity: 1; }
 #glass402 .k-scale li[data-now=true] { color: var(--ink); font-weight: 600; }
 
-#glass402 .k-result { position: absolute; left: calc(50% + 60px); top: 50%; transform: translateY(-50%); width: min(390px, 42vw); padding: 24px 24px 20px; border: 1px solid var(--edge); border-radius: 26px; background: rgba(5, 11, 20, .7); backdrop-filter: blur(26px) saturate(130%); -webkit-backdrop-filter: blur(26px) saturate(130%); box-shadow: inset 0 1px 0 var(--shine); cursor: default; animation: k-in .5s .25s both; }
+#glass402 .k-result { position: absolute; left: min(calc(50% + 60px), calc(100% - min(390px, 42vw) - 24px)); top: 50%; transform: translateY(-50%); width: min(390px, 42vw); padding: 24px 24px 20px; border: 1px solid var(--edge); border-radius: 26px; background: rgba(5, 11, 20, .7); backdrop-filter: blur(26px) saturate(130%); -webkit-backdrop-filter: blur(26px) saturate(130%); box-shadow: inset 0 1px 0 var(--shine); cursor: default; animation: k-in .5s .25s both; }
 #glass402 .k-result > img { display: block; max-height: 34vh; max-width: 100%; margin: 0 auto 16px; }
 #glass402 .k-rarity { display: flex; align-items: center; margin: 0; font-size: 14px; font-weight: 600; color: color-mix(in srgb, var(--heat) 62%, white); }
 #glass402 .k-rarity i { width: 10px; height: 10px; }
@@ -106,6 +106,7 @@
 #glass402 .k-result dl { margin: 0 0 18px; font-size: 13px; font-variant-numeric: tabular-nums; }
 #glass402 .k-result dl div { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid var(--edge); }
 #glass402 .k-result dt { color: var(--muted); }
+#glass402 .k-result :is(.g-fine, .g-secondary small) { color: color-mix(in srgb, var(--ink) 80%, var(--muted)); }
 #glass402 .k-result dd { margin: 0; text-align: right; }
 #glass402 .k-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #glass402 .k-actions button { min-height: 50px; margin: 0; padding: 8px 14px; font-size: 13px; }
@@ -211,6 +212,15 @@
   #glass402 .k-tally footer { position: sticky; bottom: 0; padding: 12px 12px 8px; border-radius: 28px; background: rgba(5, 11, 20, .92); }
   #glass402 .k-actions[data-row=true] { flex-wrap: wrap; }
   #glass402 .k-actions[data-row=true] .g-action { flex: 1 0 100%; margin: 0 0 5px; }
+}
+/* A phone held sideways: the card keeps the left half, everything to press is on the right. */
+@media (max-height: 480px) {
+  #glass402 .k-corner { right: auto; left: calc(16px + env(safe-area-inset-left)); }
+  #glass402 .k-result { left: auto; right: calc(12px + env(safe-area-inset-right)); top: 50%; bottom: auto; transform: translateY(-50%); width: min(400px, 50vw); max-height: calc(100% - 16px); overflow-y: auto; padding: 14px 18px 12px; border-radius: 22px; }
+  #glass402 .k-value { font-size: 34px; margin: 0 0 4px; }
+  #glass402 .k-result h2 { font-size: 14px; margin-bottom: 10px; }
+  #glass402 .k-result dl { display: none; }
+  #glass402 .k-result .g-fine { margin-top: 8px; font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { #glass402 :is(.k-prompt, .k-result, .k-corner, .k-place) { animation: none; } #glass402 .k-flip { transition: none; } }
 @media (prefers-reduced-transparency: reduce) { #glass402 .g-app.sapphire .k-board.k-board { background: var(--pane-solid); backdrop-filter: none; -webkit-backdrop-filter: none; } }

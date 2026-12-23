@@ -1,0 +1,118 @@
+/* Gifts and sharing. What a guest sees on a phone comes first here: one picture, one sentence, one button. */
+html:has(.f-over, .f-share) { overflow: hidden; }
+#glass402 .f-over { position: fixed; inset: 0; z-index: 91; display: flex; flex-direction: column; gap: 10px; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); overflow: hidden; outline: 0; animation: f-in .45s backwards; }
+#glass402 .f-top { flex: none; display: flex; align-items: center; justify-content: center; }
+#glass402 .f-top .g-wordmark { height: 26px; }
+#glass402 .f-stage { flex: 1; min-height: 0; margin-inline: -16px; display: grid; place-items: center; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* Without 3D there are no packs to show, so the words take the middle. */
+#glass402 .f-over[data-flat=true] { justify-content: center; gap: 34px; } #glass402 .f-over[data-flat=true] .f-stage { display: none; }
+#glass402 .f-stage[data-card=true] { cursor: default; padding: 10px 0 18px; perspective: 1100px; }
+#glass402 .f-stage img { min-height: 0; max-width: 74vw; max-height: 100%; height: 100%; object-fit: contain; border-radius: 3.2% / 2%; rotate: -3deg; filter: drop-shadow(0 26px 40px rgba(0, 4, 12, .55)) drop-shadow(0 0 46px color-mix(in srgb, var(--heat) 42%, transparent)); animation: f-card .8s .1s cubic-bezier(.2, .8, .25, 1) both; }
+#glass402 .f-sheet { flex: none; align-self: center; width: min(500px, 100%); padding: 24px 22px 16px; border-radius: 28px; text-align: center; }
+#glass402 .f-over h1 { margin: 0; font-family: "Anybody Variable", sans-serif; font-weight: 700; font-size: clamp(27px, 7.4vw, 40px); line-height: 1.08; letter-spacing: -.015em; font-variation-settings: "wdth" 112; text-wrap: balance; overflow-wrap: anywhere; }
+#glass402 .f-sheet > p { margin: 10px 0 0; font-size: 15px; line-height: 1.45; color: var(--muted); text-wrap: balance; }
+#glass402 .f-sheet > .f-note { margin: 0 auto 14px; }
+#glass402 .f-note { width: max-content; max-width: 100%; padding: 6px 15px; border: 1px solid color-mix(in srgb, #ffbf58 55%, var(--edge)); border-radius: 20px; background: color-mix(in srgb, #ffbf58 12%, transparent); color: var(--ink); font-size: 14px; font-weight: 600; }
+#glass402 .f-sheet > .k-rarity { justify-content: center; margin: 0 0 8px; color: var(--ink); font-variant-numeric: tabular-nums; }
+#glass402 .f-sheet .k-rarity i { display: inline-block; border-radius: 50%; background: var(--heat); margin-right: 8px; }
+#glass402 .f-do { display: grid; gap: 9px; margin-top: 18px; }
+#glass402 .f-do button { min-height: 50px; margin: 0; font-size: 15px; }
+#glass402 .f-do .g-action { min-height: 60px; font-size: 18px; font-weight: 600; }
+#glass402 .f-sheet > .g-action { min-height: 60px; margin-top: 18px; font-size: 18px; font-weight: 600; }
+#glass402 .f-sheet > .f-problem { color: var(--ink); font-weight: 550; }
+#glass402 .f-sheet > .f-wait { margin: 14px 0; }
+#glass402 .f-sheet > .f-fine { margin-top: 13px; font-size: 12px; }
+@keyframes f-in { from { opacity: 0; } }
+@keyframes f-card { from { opacity: 0; transform: translateY(40px) rotateY(-38deg) scale(.9); } }
+/* A phone held sideways: the packs keep the left half. */
+@media (max-height: 480px) and (min-aspect-ratio: 5/4) {
+  #glass402 .f-over:not(.f-screen) { display: grid; grid-template: 'brand sheet' auto 'stage sheet' minmax(0, 1fr) / minmax(0, 1fr) min(400px, 50vw); gap: 0 14px; padding-block: 12px; padding-inline: calc(16px + env(safe-area-inset-left)) calc(16px + env(safe-area-inset-right)); }
+  #glass402 .f-over:not(.f-screen) .f-top { justify-content: flex-start; } #glass402 .f-over:not(.f-screen) .f-stage { margin: 0 0 0 -16px; }
+  #glass402 .f-over .f-sheet { grid-area: sheet; align-self: center; max-height: 100%; overflow-y: auto; } #glass402 .f-sheet h1 { font-size: 25px; }
+  #glass402 .f-card { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 18px; width: min(780px, 100%); padding: 12px 18px; } #glass402 .f-card header { grid-column: 1 / -1; margin-bottom: 6px; }
+  #glass402 .f-card .f-picture { grid-row: 2 / span 4; align-self: start; } #glass402 .f-card .f-words { margin: 0 0 10px; font-size: 13px; } #glass402 .f-card .f-fine { margin-top: 8px; font-size: 11px; }
+}
+@media (max-height: 620px) { #glass402 .f-sheet { padding: 14px 18px 10px; } #glass402 .f-do, #glass402 .f-sheet > .g-action { margin-top: 12px; } }
+
+/* The picture and the post */
+#glass402 .f-share { --ink: #eef3f9; --muted: #b4bfcc; --edge: rgba(214, 230, 250, .2); --rim: rgba(226, 238, 255, .16); --rim-top: rgba(236, 244, 255, .3); --clear: rgba(170, 200, 235, .09); --accent: #8fc0ee; position: fixed; inset: 0; z-index: 96; display: grid; place-items: center; padding: calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom)); background: rgba(2, 5, 10, .7); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); color: var(--ink); color-scheme: dark; animation: f-in .25s both; }
+#glass402 .f-card { width: min(580px, 100%); max-height: 100%; overflow-y: auto; padding: 18px 20px 16px; border: 1px solid var(--rim); border-radius: 28px; background: #0d1219; box-shadow: inset 0 1px 0 var(--rim-top), 0 40px 90px rgba(0, 2, 8, .7); outline: 0; animation: f-up .4s cubic-bezier(.2, .8, .25, 1) both; }
+#glass402 .f-card header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+#glass402 .f-card h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.2px; }
+#glass402 .f-close { width: 44px; height: 44px; margin: -6px -8px -6px 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); font-size: 26px; line-height: 1; }
+#glass402 .f-picture { aspect-ratio: 1200 / 630; overflow: hidden; border-radius: 14px; background: linear-gradient(100deg, #101a28 30%, #1a2c45 50%, #101a28 70%) 0 / 300% 100%; }
+#glass402 .f-picture:not([data-ready=true]) { animation: f-wait 1.4s linear infinite; }
+#glass402 .f-picture img { display: block; width: 100%; height: 100%; animation: f-in .4s both; }
+#glass402 .f-words { margin: 14px 2px 16px; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+#glass402 .g-app .f-card :is(.g-action, .g-secondary) { display: flex; align-items: center; justify-content: center; margin: 0; text-align: center; text-decoration: none; }
+#glass402 .g-app .f-card .g-action { width: 100%; min-height: 56px; font-size: 17px; font-weight: 600; }
+#glass402 .f-more { display: flex; gap: 8px; margin-top: 9px; }
+#glass402 .g-app .f-more > * { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 6px 8px; font-size: 14px; }
+#glass402 .f-more [aria-disabled=true] { opacity: .5; pointer-events: none; }
+#glass402 .f-fine { margin: 13px 2px 0; font-size: 12px; line-height: 1.45; color: var(--muted); text-align: center; }
+#glass402 .g-app .k-rarity .f-tell { width: auto; min-height: 36px; margin: -6px -4px -6px auto; padding: 5px 18px; font-size: 13px; }
+#glass402 .g-app .k-rarity span + .f-tell { margin-left: 8px; }
+#glass402 .k-two { display: flex; gap: 6px; }
+#glass402 .g-app .k-two .k-sell { min-width: 0; padding-inline: 4px; }
+@keyframes f-up { from { opacity: 0; transform: translateY(36px); } }
+@keyframes f-wait { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+
+/* Making a gift */
+#glass402 .f-sizes { display: grid; grid-template-columns: repeat(6, 1fr); margin-bottom: 14px; }
+#glass402 .g-app .f-sizes button { width: auto; min-height: 40px; }
+#glass402 .f-field { display: block; margin-bottom: 14px; }
+#glass402 .f-field span { display: block; margin: 0 2px 7px; font-size: 12px; color: var(--muted); }
+#glass402 .f-field small { display: block; margin: 6px 2px 0; font-size: 12px; color: var(--muted); }
+#glass402 .g-app .f-field input { width: 100%; min-height: 46px; padding: 8px 14px; border: 1px solid var(--rim); border-radius: 14px; background: var(--deep); color: var(--ink); font-size: 16px; }
+#glass402 .f-field input::placeholder { color: var(--muted); opacity: .8; }
+#glass402 .f-qr { display: block; aspect-ratio: 1; height: auto; border-radius: 18px; background: #fff; color: #0a1626; }
+#glass402 .f-invite { display: grid; justify-items: center; gap: 10px; margin-bottom: 14px; text-align: center; font-size: 13px; line-height: 1.45; }
+#glass402 .f-invite .f-qr { width: clamp(150px, 24vh, 250px); }
+#glass402 .f-invite p { margin: 0; text-wrap: balance; }
+#glass402 .g-app .f-invite input { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--rim); border-radius: 12px; background: var(--deep); color: var(--ink); font-size: 13px; text-align: center; }
+#glass402 .f-progress { margin: 0 2px 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+#glass402 .f-progress > span { display: block; height: 6px; border-radius: 6px; background: linear-gradient(90deg, #1c5aa6, #4c95e4, #ffd896, #ffbf58) 0 0 / 100% 100%, var(--deep); clip-path: inset(0 calc(100% - var(--part) * 100%) 0 0 round 6px); transition: clip-path .6s cubic-bezier(.2, .8, .25, 1); }
+#glass402 .f-progress { position: relative; }
+#glass402 .f-progress::before { content: ''; position: absolute; inset: 0 0 auto; height: 6px; border-radius: 6px; background: var(--edge); }
+#glass402 .f-progress p { margin: 8px 0 0; color: var(--muted); }
+#glass402 .f-progress b { color: var(--ink); font-weight: 600; }
+#glass402 .f-row { display: flex; gap: 8px; }
+#glass402 .f-row + .f-row { margin-top: 8px; }
+#glass402 .g-app .k-buy .f-row button { flex: 1 1 0; width: auto; min-width: 0; margin: 0; padding-inline: 8px; }
+#glass402 .g-app .k-buy .f-row .g-action { flex-grow: 2; }
+#glass402 .g-app .f-made { cursor: pointer; }
+#glass402 .f-price { display: grid; place-items: center; font-family: "Anybody Variable", sans-serif; font-weight: 700; font-size: 30px; font-variation-settings: "wdth" 110; letter-spacing: -.02em; }
+
+/* The big screen for a room: read from across it. */
+#glass402 .f-screen { display: grid; grid-template: 'top top' auto 'code words' auto 'code packs' minmax(0, 1fr) 'wall wall' auto / auto minmax(0, 1fr); gap: 2vh 3.4vw; padding: 3vh 3vw; }
+#glass402 .f-screen .f-top { grid-area: top; justify-content: space-between; }
+#glass402 .f-screen .f-top .g-wordmark { height: clamp(28px, 4.6vh, 60px); }
+#glass402 .g-app .f-screen .f-top button { width: auto; margin: 0; padding-inline: 22px; opacity: .75; }
+#glass402 .f-screen > .f-qr { grid-area: code; align-self: center; width: min(58vh, 38vw); border-radius: 3vh; box-shadow: 0 0 12vh rgba(76, 149, 228, .28); }
+#glass402 .f-scan { grid-area: words; position: relative; padding-top: 1vh; }
+/* The light behind the page is as bright as these words, so they bring their own quiet ground. */
+#glass402 .f-scan::before { content: ''; position: absolute; z-index: -1; inset: -5vh -5vw; background: radial-gradient(closest-side, color-mix(in srgb, var(--pane-solid) 88%, transparent) 45%, transparent); }
+#glass402 .f-screen h1 { font-size: clamp(30px, 5.6vh, 84px); }
+#glass402 .f-screen .f-scan p { margin: 1.4vh 0 0; font-size: clamp(16px, 2.5vh, 34px); color: var(--muted); }
+#glass402 .f-screen .f-scan .f-note { margin: 0 0 1.8vh; padding: .5em 1.1em; border-radius: 2em; color: var(--ink); }
+#glass402 .f-screen .f-stage { grid-area: packs; margin: 0; }
+#glass402 .f-wall { grid-area: wall; display: flex; gap: 1.2vw; min-height: 19vh; margin: 0; padding: 0; list-style: none; overflow: hidden; }
+#glass402 .f-wall li { flex: none; display: grid; grid-template: 1fr 1fr / auto auto; gap: 0 12px; align-items: center; padding: 1.4vh 20px 1.4vh 14px; border: 1px solid color-mix(in srgb, var(--heat) 60%, var(--edge)); border-radius: 22px; background: radial-gradient(130% 90% at 20% 100%, color-mix(in srgb, var(--heat) 34%, transparent), transparent), color-mix(in srgb, var(--pane-solid) 74%, transparent); animation: f-card .7s cubic-bezier(.2, .8, .25, 1) both; }
+#glass402 .f-wall img { grid-row: 1 / -1; height: 15.5vh; border-radius: 6px; }
+#glass402 .f-wall b { align-self: end; font-size: clamp(20px, 3.4vh, 46px); font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+#glass402 .f-wall span { align-self: start; font-size: clamp(13px, 1.9vh, 24px); color: var(--muted); }
+#glass402 .f-wall .f-none { --heat: #4c95e4; display: grid; grid-template: auto / auto; place-items: center; font-size: clamp(16px, 2.3vh, 28px); color: var(--muted); border-style: dashed; }
+#glass402 .f-wall .f-none:only-child { width: 100%; }
+#glass402 .f-wall .f-none[data-live=true] { --heat: #ffbf58; max-width: 13em; color: var(--ink); text-align: center; text-wrap: balance; }
+@media (max-width: 760px) {
+  #glass402 .f-screen { grid-template: 'top' auto 'code' auto 'words' auto 'packs' minmax(0, 1fr) 'wall' auto / minmax(0, 1fr); }
+  #glass402 .f-screen .f-top .g-wordmark { height: 26px; }
+  #glass402 .f-scan { padding: 0; text-align: center; } #glass402 .f-wall { min-height: 0; } #glass402 .f-wall .f-none { min-height: 11vh; padding: 12px 20px; } #glass402 .f-scan .f-note { margin-inline: auto; }
+  #glass402 .f-screen > .f-qr { justify-self: center; width: min(38vh, 78vw); }
+  #glass402 .f-share { place-items: end center; }
+  #glass402 .g-app .k-rarity .f-tell { min-height: 44px; margin-block: -10px; }
+  #glass402 .g-app .f-sizes button { min-height: 46px; }
+  #glass402 .f-invite .f-qr { width: min(62vw, 250px); }
+}
+@media (max-width: 760px) and (max-height: 700px) { #glass402 .f-words { font-size: 14px; margin-block: 10px 12px; } }
+@media (prefers-reduced-motion: reduce) { #glass402 :is(.f-over, .f-share, .f-card, .f-stage img, .f-wall li, .f-picture, .f-picture img) { animation: none; } }

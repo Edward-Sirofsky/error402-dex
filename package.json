@@ -11,7 +11,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "tsc -p packages/dex && tsc -p packages/wallet-check && tsc -p packages/ai-billing && tsc -p packages/agent-connector && tsc -p packages/packs && tsc -p packages/agent-wallet && tsc -p packages/battles",
+    "typecheck": "tsc -p packages/dex && tsc -p packages/wallet-check && tsc -p packages/ai-billing && tsc -p packages/agent-connector && tsc -p packages/packs && tsc -p packages/agent-wallet && tsc -p packages/battles && tsc -p packages/gifts",
     "test": "vitest run",
     "test:watch": "vitest",
     "demo": "node --import tsx packages/dex/src/demo.ts",

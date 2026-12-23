@@ -11,6 +11,7 @@ the trading website served at the public beta. **Testnet only. Test assets only.
 | `packages/dex/deployments/zksys-testnet.json` | Addresses and transaction hashes of the live testnet deployment |
 | `packages/wallet-check` | The website (React + viem): swaps with automatic quotes, liquidity, price chart, transaction-status recovery |
 | `packages/packs`, `packages/battles` | Card pack data and demo openings; the rules and server of pack battles |
+| `packages/gifts` | Gift links, shared pulls and their link previews |
 | `packages/agent-connector`, `packages/agent-wallet` | The tools for Claude and Codex; the practice wallet and its limits |
 | `licenses/` | Licences of third-party components (see `THIRD_PARTY_NOTICES.md`) |
 
@@ -51,6 +52,12 @@ Claude and Codex can connect to error402 at `/mcp` and prepare trades and pack o
 An agent can also get its own **agent wallet**: it swaps coins, buys packs, sells cards and sends money to wallets the owner saved by name, inside limits the owner set. It holds practice money only. Its rules are in `packages/agent-wallet`.
 
 The steps are on the **Agents** page. See [the agent integration guide](docs/AGENT_INTEGRATION.md) for the tools, for hosting `/mcp`, and for running the connector as a local program instead.
+
+## Gifts and shared pulls
+
+One link or QR code stands for 1 to 100 packs, and every browser that opens it gets one. The cards are shuffled when the gift is made and kept by the server, so nobody can see what is coming and a gift still opens when the card supplier cannot be reached. The giver sees a card only after its owner has turned it over. A gift lasts 60 days.
+
+Every pull can be shared as a picture with its own page, `/rip/…`, for 90 days. The server only makes that page for a pull it can check. Gifts and pulls are demos: no wallet, no account and no payment.
 
 ## Pack battles
 

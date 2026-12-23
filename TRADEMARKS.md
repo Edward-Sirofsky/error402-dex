@@ -11,7 +11,7 @@ Brand assets excluded from the MIT licence:
 | `packages/wallet-check/src/mark.ts` | error402 name and logo (header, packs) |
 | `packages/wallet-check/public/favicon.svg` | error402 logo (browser icon) |
 | `packages/wallet-check/public/apple-touch-icon.png` | error402 logo (home-screen icon) |
-| `packages/wallet-check/public/social-preview.png` | error402 social sharing image with name and logo |
+| `packages/wallet-check/public/social-preview.jpg`, `gift-preview.jpg` | error402 social sharing images with name and logo |
 | The logo mark drawn inline in `packages/wallet-check/src/main.tsx` (the `g-brand-mark` SVG in the page header) | error402 logo; the surrounding code is MIT, the logo design is not |
 
 You may use, copy and modify the code under MIT. If you publish a fork or deploy your own copy, please replace the

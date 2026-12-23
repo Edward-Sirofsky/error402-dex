@@ -148,7 +148,7 @@ export class PackScene {
   /** Set while the page shows battles instead of single packs. */
   arena: Arena | null = null;
   /** Glass panes in front of the packs, drawn here so they bend what floats behind them. Only while the page itself does not scroll. */
-  private glass: GlassLayer | null = null; private panes: GlassField | null = null; private drawn = false; private still = matchMedia('(min-width:1051px) and (min-height:650px)');
+  private glass: GlassLayer | null = null; private panes: GlassField | null = null; private drawn = false; private covered = 0; private cover = 0; private still = matchMedia('(min-width:1051px) and (min-height:650px)');
 
   constructor(private canvas: HTMLCanvasElement, private on: { phase: (phase: Phase) => void; tier: (index: number) => void; melted: (share: number) => void; open: () => void; hover?: (over: boolean) => void }, private sound: PackSound, private calm: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -224,9 +224,11 @@ export class PackScene {
       shine: (x, y, tier, rays, rain) => { Object.assign(this.slabPose, { x, y }); this.show.tier = tier; this.show.toRays = rays; this.show.rain = rain; this.show.flash = Math.max(this.show.flash, rays * 0.6); if (rays) this.ripple(); }, quiet: () => this.quiet(),
     };
   }
+  /** Something lies over the page while the packs keep floating, so the page's own glass goes away. */
+  setCover(on: boolean) { this.covered = on ? 1 : 0; this.fresh = 60; }
   setTheme(dark: boolean, now = false) { this.fresh = 120; this.mood.toDark = dark ? 1 : 0; if (now) this.mood.dark = this.mood.toDark; }
-  /** Fills the stage with packs of one kind; `count` of them stand in front, ready to be opened. */
-  async setPack(pack: Pack, count: number) {
+  /** Fills the stage with packs of one kind; `count` of them stand in front, ready to be opened. `present`: even if it is only one. */
+  async setPack(pack: Pack, count: number, present = false) {
     this.wanted = { pack, count };
     await loadDisplayFont();
     if (this.disposed || this.arena || this.wanted?.pack !== pack || this.wanted.count !== count) return;
@@ -237,7 +239,7 @@ export class PackScene {
       if (this.pack) this.sound.whoosh(0.25);
       this.pack = pack;
     }
-    this.chosen = clamp(count, 1, Math.min(FAN, this.bodies.length)); this.layout();
+    if (present) this.picked = true; this.chosen = clamp(count, 1, Math.min(FAN, this.bodies.length)); this.layout();
   }
   /** Brings a pack to the front; the one that was there takes its place in the circle. */
   private choose(body: Body) {
@@ -734,7 +736,7 @@ export class PackScene {
     const live = !!this.glass && this.still.matches;
     if (live) {
       this.glass!.resize(w, h, this.view.dpr, 1, false); this.glass!.capture(); this.glass!.soften();
-      this.glass!.panes(this.panes!.panes(performance.now(), dt, 0, 0, Math.max(0, 1 - i * 1.6)), u.uClock.value, dark); this.renderer.resetState();
+      this.glass!.panes(this.panes!.panes(performance.now(), dt, 0, 0, Math.max(0, 1 - i * 1.6) * (1 - (this.cover += (this.covered - this.cover) * (this.calm ? 1 : 1 - Math.exp(-dt * 12))))), u.uClock.value, dark); this.renderer.resetState();
     }
     if (live !== this.drawn || !this.told) { this.drawn = live; this.told = true; setGlass(wantsSolid() ? 'solid' : live ? 'live' : 'css'); }
   }

@@ -1,12 +1,16 @@
-// The hosted half of the website on Cloudflare Pages: the agent endpoint, the pack data, coin prices, private battles and the practice agent wallets.
+// The hosted half of the website on Cloudflare Pages: the agent endpoint, the pack data, coin prices, private battles, gifts, shared pulls and the
+// practice agent wallets.
 // Everything else is a static file and never reaches this code (see public/_routes.json). It holds no keys to anything
-// real. Agent wallets and private battles need a D1 database bound as DB; without one the rest works and the page says they are off.
+// real. Agent wallets, private battles and gifts need a D1 database bound as DB; without one the rest works and the page says they are off.
 import { createAgentEndpoint, ENDPOINT } from '../../agent-connector/src/http.js';
 import { createPacksService } from '../../packs/src/service.js';
 import { createWallets, WALLET_API, type Wallets } from '../../agent-wallet/src/service.js';
 import { COIN_API, coinsApi, createPrices } from '../../agent-wallet/src/coins.js';
 import { createStore, d1 } from '../../agent-wallet/src/store.js';
 import { BATTLE_API, createBattles } from '../../battles/src/service.js';
+import { GIFT_API, readSharePath, RIP_API } from '../../gifts/src/gift.js';
+import { giftPreview, pullPreview, withPreview } from '../../gifts/src/preview.js';
+import { createGifts, type Gifts } from '../../gifts/src/service.js';
 
 type Env = { ASSETS: { fetch: (request: Request) => Promise<Response> }; DB?: Parameters<typeof d1>[0] };
 type Context = { waitUntil: (work: Promise<unknown>) => void };
@@ -14,11 +18,11 @@ const HOSTS = ['beta.error402.io', 'error402-testnet.pages.dev'];
 
 // A Worker may not wait for a network call that belongs to another visitor, so each request makes its own.
 const packs = createPacksService({ share: false }), prices = createPrices({ share: false }), coins = coinsApi(prices);
-let parts: { db: Env['DB']; wallets?: Wallets; battles?: ReturnType<typeof createBattles>; agent: ReturnType<typeof createAgentEndpoint> } | undefined;
+let parts: { db: Env['DB']; wallets?: Wallets; battles?: ReturnType<typeof createBattles>; gifts?: Gifts; agent: ReturnType<typeof createAgentEndpoint> } | undefined;
 function using(db: Env['DB']) {
   if (parts && parts.db === db) return parts;
   const wallets = db && createWallets({ packs, prices, store: createStore(() => d1(db)) });
-  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent }) };
+  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), gifts: db && createGifts({ packs, open: () => d1(db) }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent }) };
 }
 
 /** Calls per visitor and minute, counted in this copy of the Worker. It slows a runaway agent; it is not a firewall. */
@@ -42,6 +46,21 @@ export default {
       // Counted apart from the agents: a page that waits for a friend asks every second or two.
       if (tooMany(`battle ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`, Date.now(), 240)) return Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
       return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await using(env.DB).battles?.(request) ?? Response.json({ error: 'Private battles are not switched on at this address yet. You can battle bots.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+    }
+    if (url.pathname === GIFT_API || url.pathname === RIP_API || url.pathname.startsWith(`${RIP_API}/`)) {
+      // At an event a whole room shares one address, so opening gifts has a lot of room. Storing pictures has less.
+      const storing = url.pathname === RIP_API && request.method === 'POST';
+      if (tooMany(`${storing ? 'share' : 'gift'} ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`, Date.now(), storing ? 60 : 900)) return Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
+      return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await using(env.DB).gifts?.api(request) ?? Response.json({ error: 'Gifts are not switched on at this address yet.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+    }
+    const share = readSharePath(url.pathname);
+    if (share) {
+      // The normal page. Its head says what the link is about, for the apps that show a preview.
+      const page = await env.ASSETS.fetch(new Request(`${url.origin}/`, { headers: { accept: 'text/html' } })), { gifts } = using(env.DB);
+      const gift = share.gift ? await gifts?.gift(share.gift) : null, pull = share.pull ? await gifts?.pull(share.pull) : null, site = `${url.origin}/`;
+      const about = gift ? giftPreview(gift, site) : pull ? pullPreview(pull, site) : null, headers = new Headers(page.headers);
+      for (const name of ['etag', 'content-length', 'last-modified']) headers.delete(name); headers.set('cache-control', 'no-cache');
+      const html = await page.text(); return new Response(about ? withPreview(html, about) : html, { status: page.status, headers });
     }
     if (url.pathname === COIN_API) return tooMany(`coins ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`) ? Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } }) : (await coins(request))!;
     if (!url.pathname.startsWith('/api/packs/')) return env.ASSETS.fetch(request);

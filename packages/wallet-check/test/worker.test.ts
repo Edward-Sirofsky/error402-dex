@@ -27,3 +27,7 @@ it('passes coin prices on, and nothing else', async () => {
   vi.stubGlobal('fetch', async (url: string) => url.includes('coinbase') ? Response.json({ data: { rates: { AVAX: '0.2', SOL: '0.01' } } }) : Promise.reject(new Error('down')));
   const answer = await ask('/api/coins'); expect(answer.status).toBe(200); expect((await answer.json()).prices).toMatchObject({ AVAX: 5, SOL: 100 }); expect((await ask('/api/coins', { method: 'POST' })).status).toBe(405);
 });
+it('answers a gift link and a shared pull with the normal page', async () => {
+  for (const path of ['/gift/Abcdefgh1234', '/rip/Abcdefgh1234', '/gift/broken']) { const answer = await ask(path); expect(answer.status).toBe(200); expect(await answer.text()).toBe('page'); expect(answer.headers.get('cache-control')).toBe('no-cache'); }
+  const off = await ask('/api/gifts?id=Abcdefgh1234'); expect(off.status).toBe(503); expect((await ask('/api/rips', {}, 'evil.example')).status).toBe(404);
+});
