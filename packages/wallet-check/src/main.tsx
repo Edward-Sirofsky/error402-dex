@@ -7,6 +7,7 @@ import {checkDeposit,depositNeeds} from './deposit';
 import './approved-glass.css';
 import './network.css';
 import {NetworkSelector} from './NetworkSelector';
+import {passFields} from './pass';
 import {canChangeNetwork,type NetworkId} from './network';
 import {SolanaApp} from './SolanaApp';
 import './agent.css';
@@ -408,7 +409,7 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
    </main>
    <aside className="g-ticket" aria-label="Swap test tokens"><div className="g-ticketheading"><h3>Swap</h3><span>Spot market</span></div><div className="g-sides"><button aria-pressed={from===0&&to===market} disabled={busy} onClick={()=>{setFrom(0);setTo(market)}}>Buy {selected.symbol}</button><button aria-pressed={from===market&&to===0} disabled={busy} onClick={()=>{setFrom(market);setTo(0)}}>Sell {selected.symbol}</button></div>
     <div className="g-fields"><div className="g-field"><label htmlFor="swap-amount">You pay</label><div className="g-amountrow"><input id="swap-amount" inputMode="decimal" autoComplete="off" value={input} disabled={busy} onChange={e=>{setInput(e.target.value);if(approvalMode==='exact')setApprovalEdited(true)}}/><select className="g-currency" aria-label="Pay token" value={from} disabled={busy} onChange={e=>{const i=Number(e.target.value);setFrom(i);if(to===i)setTo((i+1)%3)}}>{assets.map((a,i)=><option key={i} value={i}>{a.symbol}</option>)}</select></div><small>Balance: {balances[from]??'Connect wallet'}</small></div>
-    <button className="g-downarrow" aria-label="Reverse swap direction" disabled={busy} onClick={()=>{setFrom(to);setTo(from)}}>↓</button>
+    <button className="g-downarrow" aria-label="Reverse swap direction" disabled={busy} onClick={e=>{const fields=e.currentTarget.parentElement;setFrom(to);setTo(from);requestAnimationFrame(()=>passFields(fields))}}>↓</button>
     <div className="g-field"><label>You receive</label><div className="g-amountrow"><output title={quote?formatUnits(quote.output,assets[to].decimals):undefined}>{quote?Number(formatUnits(quote.output,assets[to].decimals)).toLocaleString('en-US',{maximumSignificantDigits:6}):'—'}</output><select className="g-currency" aria-label="Receive token" value={to} disabled={busy} onChange={e=>setTo(Number(e.target.value))}>{assets.map((a,i)=>i!==from&&<option key={i} value={i}>{a.symbol}</option>)}</select></div><small>Balance: {balances[to]??'Connect wallet'}</small></div></div>
     <SwapDetails book={quotes} current={currentQuote} decimals={assets[to].decimals} symbol={assets[to].symbol} quoting={quoting} expired={expired} pay={assets[from]}/>
     <TooLarge quote={currentQuote?quote:undefined} pay={assets[from]} disabled={busy||!!pending} onUse={text=>{setInput(text);if(approvalMode==='exact')setApprovalEdited(true)}}/>

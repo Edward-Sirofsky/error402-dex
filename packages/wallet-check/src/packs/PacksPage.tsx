@@ -153,7 +153,7 @@ export default function PacksPage({ mode, link }: { mode: 'light' | 'dark'; link
   useEffect(() => { if (opening && !preparing) (dialog.current?.querySelector<HTMLButtonElement>('[data-next]') ?? dialog.current)?.focus({ preventScroll: true }); }, [opening, phase, preparing]);
 
   // The card takes whatever space its details leave free: beside them on a wide screen, above them on a phone.
-  const place = useCallback((r: DOMRect) => { if (scene.current) scene.current.cardArea = innerWidth >= 820 ? { left: r.left - 60 - 440, top: 40, width: 440, height: innerHeight - 80 } : { left: 0, top: 66, width: innerWidth, height: Math.max(120, r.top - 66) }; }, []);
+  const place = useCallback((r: DOMRect) => { const wide = Math.max(440, Math.min(640, innerWidth * 0.23)); if (scene.current) scene.current.cardArea = innerWidth >= 820 ? { left: r.left - 60 - wide, top: 40, width: wide, height: innerHeight - 80 } : { left: 0, top: 66, width: innerWidth, height: Math.max(120, r.top - 66) }; }, []);
 
   // One pointer path for both the stage (throw, choose) and the opening (melt, turn).
   const pointer = {

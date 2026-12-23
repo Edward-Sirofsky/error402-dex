@@ -47,8 +47,10 @@ export class GlassField {
       let kind: Kind = 'panel'; for (const [rule, k] of RULES) if (el.matches(rule)) kind = k;
       const css = getComputedStyle(el); if (css.visibility === 'hidden') continue;
       const old = this.items.get(el), tone = /rgb\((\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(el.style.getPropertyValue('--heat'));
+      // The glass waits for a panel that comes in late, so it never stands there empty.
+      let late = 0; if (!old) for (let up: Element | null = el; up && up !== this.root; up = up.parentElement) { const c = up === el ? css : getComputedStyle(up); if (c.animationName === 'k-in') late = Math.max(late, parseFloat(c.animationDelay) * 1000 || 0); }
       const clips: Element[] = []; for (let up = el.parentElement; up && up !== this.root; up = up.parentElement) if (getComputedStyle(up).overflow !== 'visible') clips.push(up);
-      const item: Item = Object.assign(old ?? { el, x: 0, y: 0, w: 0, h: 0, hover: 0, press: 0, alpha: 0, cx: 0, cy: 0, clip: [0, 0, 0, 0] as Pane['clip'], born: now, still: true }, {
+      const item: Item = Object.assign(old ?? { el, x: 0, y: 0, w: 0, h: 0, hover: 0, press: 0, alpha: 0, cx: 0, cy: 0, clip: [0, 0, 0, 0] as Pane['clip'], born: now + late, still: true }, {
         kind, clips, bare: kind === 'tile' && el.matches(BARE), radius: css.borderTopLeftRadius.endsWith('%') ? 999 : parseFloat(css.borderTopLeftRadius) || 0,
         off: (el as HTMLButtonElement).disabled === true || el.hasAttribute('data-soon'), tone: tone ? [1, 2, 3].map(i => (+tone[i] / 255) ** 2.2) as Pane['tone'] : null }) as Item;
       next.set(el, item); this.sizes.observe(el);
@@ -74,7 +76,7 @@ export class GlassField {
       g.hover += (hover - g.hover) * quick; g.press += (press - g.press) * (this.calm ? 1 : 1 - Math.exp(-dt * 18));
       if (over) { const follow = this.calm ? 1 : 1 - Math.exp(-dt * 16); g.cx += (p.x - r.left - g.cx) * follow; g.cy += (p.y - r.top - g.cy) * follow; if (Math.abs(p.x - r.left - g.cx) > 0.4) busy = true; } else if (held) { g.cx = r.width / 2; g.cy = r.height * 0.8; }
       if (Math.abs(hover - g.hover) > 0.004 || Math.abs(press - g.press) > 0.004) busy = true;
-      const inShow = !!g.el.closest('.k-opening'), age = this.calm ? 1 : Math.min(1, (now - g.born) / 260); if (age < 1) busy = true;
+      const inShow = !!g.el.closest('.k-opening'), age = this.calm ? 1 : Math.max(0, Math.min(1, (now - g.born) / 260)); if (age < 1) busy = true;
       g.alpha = (inShow ? 1 : fade) * age * (g.off ? 0.5 : 1) * (g.bare ? Math.min(1, g.hover * 0.7) : 1);
       if (g.alpha > 0.003) list.push(g);
     }

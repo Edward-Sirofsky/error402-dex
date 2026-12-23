@@ -94,7 +94,7 @@
 /* The winner's table */
 #glass402 .b-end header { width: min(760px, 100%); }
 #glass402 .b-end h2 { font-size: clamp(28px, 5vw, 72px); text-wrap: balance; text-shadow: 0 2px 26px rgba(4, 7, 13, .75); animation: k-in .5s .1s both; }
-#glass402 .b-end header p { width: fit-content; margin-inline: auto; padding: 5px 14px; border-radius: 20px; background: rgba(5, 11, 20, .6); color: #eef3f9; }
+#glass402 .k-tally.b-end header p { width: fit-content; margin-inline: auto; padding: 5px 14px; border-radius: 20px; background: rgba(5, 11, 20, .6); color: #eef3f9; }
 #glass402 .k-tally .b-final { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: auto; max-width: none; margin: 14px 0 0; padding: 0; list-style: none; }
 #glass402 .k-tally .b-final li { position: relative; display: flex; align-items: baseline; gap: 12px; width: auto; min-width: 150px; padding: 9px 14px 11px; border: 1px solid var(--edge); border-radius: 14px; background: rgba(5, 11, 20, .78); overflow: hidden; font-size: 13px; font-variant-numeric: tabular-nums; }
 #glass402 .b-final li::after { content: ''; position: absolute; left: 0; bottom: 0; width: calc(var(--share) * 100%); height: 3px; background: #4c95e4; }
@@ -102,7 +102,9 @@
 #glass402 .b-final b { margin-left: auto; font-size: 15px; font-weight: 600; }
 #glass402 .k-tally.b-end > ul { --tall: clamp(112px, 20vh, 230px); }
 #glass402 .k-tally.b-end > ul:has(li:nth-child(6)) { --tall: clamp(92px, 14vh, 170px); max-width: calc((var(--tall) * .86 + 12px) * 6); }
-#glass402 .k-tally.b-end footer { position: sticky; bottom: 0; z-index: 1; }
+/* A big screen has room for the winnings: six to eight cards stand large in one row, as tall as the row allows. */
+@media (min-width: 1200px) and (min-height: 800px) { #glass402 .k-tally.b-end > ul:has(li:nth-child(6)):not(:has(li:nth-child(9))) { --tall: min(300px, 26vh, calc((92vw - 84px) / 6.9)); width: 92vw; max-width: none; } }
+#glass402 .k-tally.b-end footer { position: sticky; bottom: 0; z-index: 1; animation: k-in .4s .6s both; }
 #glass402 .b-won { display: grid; gap: 8px; padding: 9px; border: 1px solid color-mix(in srgb, var(--heat) 40%, var(--edge)); border-radius: 18px; background: radial-gradient(120% 70% at 50% 0, color-mix(in srgb, var(--heat) 26%, transparent), transparent), rgba(3, 8, 16, .74); text-align: left; }
 #glass402 .b-won img { width: 100%; height: var(--tall); object-fit: contain; }
 #glass402 .k-tally .b-won .k-card-text { min-height: 0; }
@@ -149,4 +151,4 @@
   #glass402 .k-tally .b-final li { min-width: 44%; flex: 1; }
   #glass402 .k-tally.b-end > ul, #glass402 .k-tally.b-end > ul:has(li:nth-child(6)) { --tall: 112px; max-width: none; }
 }
-@media (prefers-reduced-motion: reduce) { #glass402 :is(.b-card, .b-pile img, .b-ticks, .b-end h2) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #glass402 :is(.b-card, .b-pile img, .b-ticks, .b-end h2, .b-end footer) { animation: none; } }
