@@ -2,7 +2,7 @@
   "name": "error402-dex",
   "private": true,
   "version": "0.1.0",
-  "description": "error402 DEX on zkSYS testnet: Uniswap V2 deployment configuration, tests and the trading website",
+  "description": "error402 DEX: swaps on zkSYS testnet, Solana and Avalanche, card packs, and the trading website",
   "type": "module",
   "workspaces": [
     "packages/*"

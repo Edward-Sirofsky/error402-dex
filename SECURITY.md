@@ -1,7 +1,8 @@
 # Security
 
-This project runs on the zkSYS **testnet** with test assets only. It has had an internal review and fixes, but no
-independent audit, and must not be used with real funds.
+The contracts in this repository run on the zkSYS **testnet** with test assets only and must not be used with real funds.
+The website can also swap on Solana and Avalanche and buy real card packs on Solana. Those parts move real money, are
+switched off until the operator turns them on, and have had an internal review but **no independent audit**.
 
 ## Reporting a problem
 
@@ -13,11 +14,35 @@ than a public issue. Include the commit, steps to reproduce and the impact you e
 - Contracts: Uniswap V2 Factory, Pair and Router02, deployed unchanged from the published npm artifacts, plus a
   minimal wrapped native token (`WrappedTestSYS.sol`). The protocol fee is Uniswap V2's `feeTo` (one sixth of the
   0.30% LP fee). Admin roles and recipients can be read on-chain from the addresses in the README.
-- Website: it acts only on the zkSYS testnet (chain ID 57057). The wallet's network and account are checked before
+- Website on zkSYS: these pages act only on the zkSYS testnet (chain ID 57057). The wallet's network and account are checked before
   every simulation and again immediately before the wallet is asked to send; any other network is refused. Every wallet
   request is recorded in browser storage **before** the wallet opens; trading stays locked until the outcome is certain
   from chain data. Nothing is ever resubmitted automatically. Swaps send the "Minimum received" shown on screen, which
   price refreshes never lower; withdrawals send the minimums shown on screen, computed from figures read at one block.
+
+## Solana and Avalanche
+
+The website holds no key and no coins, and deploys no contract of its own there. Routes come from Jupiter and KyberSwap,
+packs from Collector Crypt. Their answers are treated as untrusted: the page reads every transaction itself before the
+wallet opens (`packages/markets/src`).
+
+- **Solana swaps** (`sol-guard.ts`): only this wallet may sign for its coins, and unknown programs and instructions that hand
+  over control are refused. The network then runs the transaction without sending it. It is refused if more is paid or
+  less arrives than shown, if more than a small amount of SOL goes to fees, if any other coin in the wallet would get
+  less, or if somebody else would gain control over the wallet or one of its accounts.
+- **Avalanche swaps** (`kyber.ts`): only the known router is called. Coins, amount, receiver, least amount and fee have to
+  match the screen, partial fills are refused, and only the exact amount is approved.
+- **Packs** (`rip.ts`): the payment has to be exactly the price and can only reach the shop's own account. Orders are
+  written down before the wallet opens, so a paid pack is never lost by closing the page.
+- **Selling a card:** the shop's signature is checked, and a trial run has to show the offered USDC arriving.
+- **Lost answers:** the network decides whether something went through. The page never guesses and never sends twice.
+- **Launch switch** (`live.ts`): read on every request and again right before a payment. Anything unexpected means closed.
+- **Server** (`till.ts`): passes on a short list of actions only, and never shows the partner key.
+
+What this does not cover: a trial run shows what the network would do at that moment, not a guarantee for a few seconds later;
+a wallet extension or a computer that is already compromised, a fault at Jupiter, KyberSwap or
+Collector Crypt, the price or resale value of coins and cards, and how Collector Crypt draws cards. Real wallets, real
+purchases and real sales have only been tested with stand-ins and with trial runs on the real networks.
 
 ## Issues found and fixed in the internal review (November 2026)
 
@@ -67,6 +92,8 @@ The DEX contracts are immutable; the existing tokens are not.
 
 ## Known limitations
 
+- Demo packs are drawn in the browser, so `/api/rips` reports what a browser said. Do not attach valuable rewards to it.
+- Request limits count per copy of the server. They slow a runaway client and are not a firewall.
 - Real Pali and MetaMask behaviour (error codes, cancel and speed-up, mobile in-app browsers) has been tested only
   with simulated wallets.
 - The page's React wiring has a first-render test only; interaction paths are exercised through the modules it uses.
@@ -74,5 +101,5 @@ The DEX contracts are immutable; the existing tokens are not.
 - Where the browser has no Web Locks API, cross-tab protection falls back to re-reading storage.
 - Expiry is decided from the latest block without a confirmation-depth rule.
 - The public RPC is used for all reads (about 50–70 requests per visible tab per minute).
-- `npm audit` reports no known vulnerabilities (17 November 2026). Tests use Hardhat's in-process EVM with its usage
+- `npm audit` reports no known vulnerabilities (24 December 2026). Tests use Hardhat's in-process EVM with its usage
   analytics switched off, so running them contacts no server.
