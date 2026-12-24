@@ -20,7 +20,7 @@ let database:Promise<Sql>|undefined;
 const open=()=>database??=nodeSqlite(fileURLToPath(new URL('../../data/agent-wallet.sqlite',import.meta.url)));
 // Main networks are switched on here, so that everything can be tried. On the hosted site they stay off until its settings say otherwise.
 // Every payment still needs an approval in the visitor's own wallet.
-const live:LiveSettings={LIVE_SWAPS:process.env.LIVE_SWAPS??'solana,avalanche',LIVE_PACKS:process.env.LIVE_PACKS??'mainnet,devnet',COLLECTOR_CRYPT_KEY:process.env.COLLECTOR_CRYPT_KEY};
+const live:LiveSettings={LIVE_SWAPS:process.env.LIVE_SWAPS??'solana,avalanche',LIVE_PACKS:process.env.LIVE_PACKS??'mainnet,devnet',SOLANA_FEE:process.env.SOLANA_FEE,AVALANCHE_FEE:process.env.AVALANCHE_FEE,COLLECTOR_CRYPT_KEY:process.env.COLLECTOR_CRYPT_KEY};
 const prices=createPrices();
 const wallets=createWallets({packs,prices,store:createStore(open)}),till=createTill({settings:()=>live}),gifts=createGifts({packs,open,bought:till.bought});
 // Local-only UI. The billing proxy points exclusively to the loopback simulation service.
