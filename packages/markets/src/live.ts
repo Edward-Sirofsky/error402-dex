@@ -13,6 +13,8 @@ export type LiveSettings = {
   LIVE_PACKS?: string;
   /** Our own fee, as "receiver:basis points". Off when not set. Solana needs a Jupiter referral account. */
   SOLANA_FEE?: string; AVALANCHE_FEE?: string;
+  /** "avalanche" lets projects pay our fee for the swaps of their coin. Only works together with AVALANCHE_FEE, whose wallet also receives their payments and approves them. */
+  LIVE_SPONSORS?: string;
   /** Country codes in which packs cannot be bought, such as "GB,NL". */
   PACKS_BLOCKED?: string;
   /** Collector Crypt partner key. Only ever used on the server. */
@@ -28,6 +30,7 @@ export const readLive = (set: LiveSettings): Live => ({
   swaps: { solana: has(set.LIVE_SWAPS, 'solana'), avalanche: has(set.LIVE_SWAPS, 'avalanche') }, packs: { mainnet: has(set.LIVE_PACKS, 'mainnet'), devnet: has(set.LIVE_PACKS, 'devnet') },
   fees: { solana: fee(set.SOLANA_FEE, isSolanaAddress), avalanche: fee(set.AVALANCHE_FEE, address => isAddress(address)) },
 });
+export const sponsorsOpen = (set: LiveSettings): boolean => { const live = readLive(set); return has(set.LIVE_SPONSORS, 'avalanche') && live.swaps.avalanche && live.fees.avalanche !== null; };
 /** What the website makes of the answer. Anything unexpected means closed. */
 export function parseLive(raw: unknown): Live {
   const r = raw as Partial<Live> | null, on = (v: unknown) => v === true;

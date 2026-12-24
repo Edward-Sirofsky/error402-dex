@@ -32,3 +32,4 @@ it('answers a gift link and a shared pull with the normal page', async () => {
   for (const path of ['/gift/Abcdefgh1234', '/rip/Abcdefgh1234', '/gift/broken']) { const answer = await ask(path); expect(answer.status).toBe(200); expect(await answer.text()).toBe('page'); expect(answer.headers.get('cache-control')).toBe('no-cache'); }
   const off = await ask('/api/gifts?id=Abcdefgh1234'); expect(off.status).toBe(503); expect((await ask('/api/rips', {}, 'evil.example')).status).toBe(404);
 });
+it('has no sponsors without a database, and only answers at its own address', async () => { const off = await ask('/api/sponsors'); expect(off.status).toBe(200); expect(await off.json()).toEqual({ on: false, bps: 0, receiver: null, sponsors: [] }); expect((await ask('/api/sponsors', {}, 'evil.example')).status).toBe(404); expect((await ask('/api/sponsors', { method: 'POST', body: 'x', headers: { 'content-length': '800000' } })).status).toBe(413); });

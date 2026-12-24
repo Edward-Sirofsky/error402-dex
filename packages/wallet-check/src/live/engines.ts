@@ -21,9 +21,9 @@ export interface Engine {
   chain: ChainId; label: string; start: [Coin, Coin]; first: Coin[]; /** Milliseconds between fresh prices. */ every: number;
   /** Kept back when somebody swaps "Max" of the chain's own coin, so that the network fee can still be paid. */ reserve: bigint;
   router: { name: string; url: string }; tx: (id: string) => string; coin: (id: string) => string; explorer: string;
-  popular: () => Promise<Coin[]>; search: (text: string) => Promise<Coin[]>; balances: (address: string, also: Coin[]) => Promise<Balances>;
+  popular: (also?: Coin[]) => Promise<Coin[]>; search: (text: string) => Promise<Coin[]>; balances: (address: string, also: Coin[]) => Promise<Balances>;
   quote: (ask: Ask) => Promise<Quote>;
-  swap: (ask: { quote: Quote; wallet: Wallet; fee: Fee | null; onStep: (step: Step) => void }) => Promise<Result>;
+  swap: (ask: { quote: Quote; wallet: Wallet; fee: Fee | null; /** The fee a sponsor set aside for this swap. */ hold?: string; onStep: (step: Step) => void }) => Promise<Result>;
   settle: (open: OpenSwap) => Promise<Settled>;
 }
 export const units = (n: bigint, decimals: number, digits = 6): string => { const v = Number(n) / 10 ** decimals; return v.toLocaleString('en-US', v >= 1000 ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: digits }); };
@@ -103,7 +103,7 @@ async function send(c: AvalancheConnection, call: { to: Address; data: Hex; valu
 export const avalancheEngine: Engine = {
   chain: 'avalanche', label: 'Avalanche', start: [AVAX, AVALANCHE_COINS[1]!], first: AVALANCHE_COINS, every: 9000, reserve: 20_000_000_000_000_000n,
   router: { name: 'KyberSwap', url: 'https://kyberswap.com' }, tx: id => `${AVALANCHE.explorer}/tx/${id}`, coin: id => `${AVALANCHE.explorer}/token/${id}`, explorer: 'Snowtrace',
-  popular: () => priced(AVALANCHE_COINS), search: async text => priced(await searchAvalanche(text)),
+  popular: (also = []) => priced([...AVALANCHE_COINS, ...also.filter(c => !AVALANCHE_COINS.some(a => a.id === c.id))]), search: async text => priced(await searchAvalanche(text)),
   async balances(address, also) {
     const list = [...AVALANCHE_COINS, ...also.filter(c => !AVALANCHE_COINS.some(a => a.id === c.id))], owner = address as Address;
     const amounts = await Promise.all(list.map(c => c.native ? chain.getBalance({ address: owner }) : chain.readContract({ address: c.id as Address, abi: erc20Abi, functionName: 'balanceOf', args: [owner] }).catch(() => null)));
@@ -112,7 +112,7 @@ export const avalancheEngine: Engine = {
     return { of: c => held.get(c.id) ?? 0n, coins: coins.sort((a, b) => worth(b.coin, b.amount) - worth(a.coin, a.amount)), hidden: 0 };
   },
   quote: ({ slippageBps, ...ask }) => quoteAvalanche({ ...ask, slippageBps: slippageBps ?? 50 }),
-  async swap({ quote, wallet, fee, onStep }) {
+  async swap({ quote, wallet, fee, hold, onStep }) {
     if (wallet.chain !== 'avalanche') throw new SwapError('Connect an Avalanche wallet first.');
     onStep('checking'); await onAvalanche(wallet.provider, wallet.address); const token = quote.from.id as Address, owner = wallet.address;
     if (!quote.from.native) {
@@ -128,7 +128,7 @@ export const avalancheEngine: Engine = {
     if (Date.now() - quote.at > 8000) agreed = keepMinimum(await quoteAvalanche({ from: quote.from, to: quote.to, input: quote.input, wallet: owner, slippageBps: quote.slippageBps, fee }), quote.minimum);
     const call = await buildAvalanche({ quote: agreed, wallet: owner, fee }), nonce = await chain.getTransactionCount({ address: owner }), key = crypto.randomUUID();
     onStep('signing'); let hash: Hex | undefined;
-    const receipt = await send(wallet, call, () => { if (!swaps.add({ key, chain: 'avalanche', wallet: owner, label: name(quote), at: Date.now(), id: null, nonce })) throw new SwapError(STORE); }, h => { hash = h; swaps.change(key, { id: h }); onStep('sending'); }, () => swaps.drop(key));
+    const receipt = await send(wallet, call, () => { if (!swaps.add({ key, chain: 'avalanche', wallet: owner, label: name(quote), at: Date.now(), id: null, nonce, ...(hold ? { hold } : {}) })) throw new SwapError(STORE); }, h => { hash = h; swaps.change(key, { id: h }); onStep('sending'); }, () => swaps.drop(key));
     swaps.drop(key); if (receipt.status !== 'success') throw new SwapError('The network turned this swap down, most likely because the price moved. You still have your coins. Only the network fee was used.');
     let received: bigint | null = null; const mine = `0x${owner.slice(2).toLowerCase().padStart(64, '0')}`;
     if (!quote.to.native) received = receipt.logs.filter(l => l.address.toLowerCase() === quote.to.id.toLowerCase() && l.topics[0] === TRANSFER && l.topics[2]?.toLowerCase() === mine).reduce((sum, l) => sum + BigInt(l.data), 0n);
@@ -141,4 +141,11 @@ export const avalancheEngine: Engine = {
     if (taken && Date.now() - open.at > 60_000) return 'unclear'; return Date.now() - open.at > 600_000 && !open.id ? 'never' : 'waiting';
   },
 };
+/** One plain payment in USDC or USDT, used by sponsors. `sent` gets the transaction id as soon as the wallet gave it out. */
+export async function payStable(c: AvalancheConnection, token: string, to: string, amount: bigint, sent: (hash: string) => void): Promise<string> {
+  await onAvalanche(c.provider, c.address); const held = await chain.readContract({ address: token as Address, abi: erc20Abi, functionName: 'balanceOf', args: [c.address] });
+  if (held < amount) throw new SwapError(`This wallet holds ${units(held, 6)} of the ${units(amount, 6)} needed. Nothing was sent.`);
+  let hash = ''; const receipt = await send(c, { to: token as Address, data: encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [to as Address, amount] }), value: 0n }, () => {}, h => { hash = h; sent(h); }, () => {});
+  if (receipt.status !== 'success') throw new SwapError('The network turned this payment down. You still have your money.'); return receipt.transactionHash ?? hash;
+}
 export const ENGINES: Record<ChainId, Engine> = { solana, avalanche: avalancheEngine };

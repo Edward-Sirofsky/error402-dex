@@ -13,6 +13,7 @@ an outside party.** Everything on zkSYS uses test assets only.
 | `packages/dex/deployments/zksys-testnet.json` | Addresses and transaction hashes of the live testnet deployment |
 | `packages/wallet-check` | The website (React + viem): swaps with automatic quotes, liquidity, price chart, transaction-status recovery |
 | `packages/markets` | Solana and Avalanche: prices, routes, the checks on every transaction, real packs, the launch switch |
+| `packages/sponsors` | Sponsored swaps on Avalanche: budgets, limits and the checks on payments and swaps |
 | `packages/packs`, `packages/battles` | Card pack data and demo openings; the rules and server of pack battles |
 | `packages/gifts` | Gift links, shared pulls and their link previews |
 | `packages/agent-connector`, `packages/agent-wallet` | The tools for Claude and Codex; the practice wallet and its limits |
@@ -78,11 +79,27 @@ Nothing is on sale until the operator sets these. Without them the hosted websit
 | `LIVE_PACKS` | `devnet`, `mainnet` or both |
 | `PACKS_BLOCKED` | Country codes where packs are not sold, such as `GB,NL` |
 | `SOLANA_FEE`, `AVALANCHE_FEE` | An optional fee as `receiver:hundredths of a percent`, such as `<address>:20` for 0.2% |
+| `LIVE_SPONSORS` | `avalanche` opens sponsored swaps. It needs `LIVE_SWAPS`, `AVALANCHE_FEE` and the database. |
 | `COLLECTOR_CRYPT_KEY` | Optional partner key. It stays on the server. |
 
 They are read on every request, so clearing one stops sales at once, also on pages that are already open. Packs that were
 paid for can still be opened and cards can still be sold back. The dev server switches everything on, **with real money on
 the main networks**. `npx tsx packages/markets/live/check.ts` checks real routes on both networks without signing anything.
+
+## Sponsored swaps
+
+A project can pay the error402 fee for swaps of its own coin on Avalanche. Its name and logo are then on the swap button, and
+people pay only the network fee. A sponsor asks on the Trade page, the wallet in `AVALANCHE_FEE` approves the request by
+signing a message, and the sponsor pays the whole budget to that wallet in USDC or USDT. The server holds no key and no money:
+
+- **Payments** are read from the network. They must come from the wallet that signed the request, cover the whole budget, be
+  newer than the request, and count once.
+- **Swaps** are covered in full or not at all, up to a daily limit for each wallet and only while budget is left. The fee is
+  set aside before the wallet opens, and taken from the budget once the network shows exactly that swap without a fee in it.
+- **Coins** must be marked as checked in KyberSwap's own list. The server takes names, prices and amounts from there, from
+  public price data and from the network, never from the browser.
+
+Without a fee wallet the dev server shows one made-up sponsor called "Example project". It never appears on a hosted website.
 
 ## Gifts and shared pulls
 

@@ -1,0 +1,10 @@
+{
+  "name": "@error402/sponsors",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Sponsored swaps on Avalanche: a project pays error402's fee for everybody who swaps its coin, until its budget is used up",
+  "dependencies": {
+    "viem": "2.58.14"
+  }
+}

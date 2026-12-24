@@ -23,7 +23,7 @@ export default function MainnetApp({ network, onNetwork, start = 'trade' }: { ne
     <header className="g-top"><Brand/><nav className="g-nav" aria-label="Main navigation">{pages.map(p => <button key={p} className={page === p ? 'chosen' : ''} aria-pressed={page === p} onClick={() => setPage(p)}>{p[0].toUpperCase() + p.slice(1)}</button>)}</nav>
       <NetworkSelector network={network} onChange={next => onNetwork(next, page)}/>
       <div className="g-header-actions"><LookPicker look={look} onChange={setLook}/><button className="g-connect" aria-haspopup="dialog" onClick={() => setSheet(true)}>{wallet ? brief(wallet.address) : 'Connect wallet'}</button></div></header>
-    {page === 'trade' && <SwapDesk key={chain} engine={engine} live={live} wallet={wallet} look={look} onConnect={() => setSheet(true)}/>}
+    {page === 'trade' && <SwapDesk key={chain} engine={engine} live={live} wallet={wallet} look={look} away={sheet} onConnect={() => setSheet(true)}/>}
     {page === 'packs' && <Suspense fallback={<p className="g-empty">Loading packs…</p>}><PacksPage look={look} real={chain === 'solana' ? real : undefined} elsewhere={chain === 'avalanche' && live.packs.mainnet ? () => onNetwork('solana-mainnet', 'packs') : undefined}/></Suspense>}
     {page === 'pools' && <PoolsSoon swapsOpen={live.swaps[chain]} onTrade={() => setPage('trade')} onTest={() => onNetwork('zksys-testnet', 'pools')}/>}
     {page === 'agents' && <section className="g-section g-agent-section"><AgentHome/></section>}

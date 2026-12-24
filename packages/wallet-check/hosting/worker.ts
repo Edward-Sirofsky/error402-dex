@@ -1,5 +1,5 @@
 // The hosted half of the website on Cloudflare Pages: the agent endpoint, the pack data, coin prices, private battles, gifts, shared pulls and the
-// practice agent wallets, and the launch switch and card shop of the main networks.
+// practice agent wallets, sponsored swaps, and the launch switch and card shop of the main networks.
 // Everything else is a static file and never reaches this code (see public/_routes.json). It never holds a wallet key:
 // visitors sign swaps and packs in their own wallet. Main networks are off until LIVE_SWAPS or LIVE_PACKS is set (see markets/src/live.ts). Agent wallets, private battles and gifts need a D1 database bound as DB; without one the rest works and the page says they are off.
 import { createAgentEndpoint, ENDPOINT } from '../../agent-connector/src/http.js';
@@ -14,6 +14,8 @@ import { createGifts, type Gifts } from '../../gifts/src/service.js';
 import { CHARTS_API, createCharts } from '../../markets/src/charts.js';
 import { LIVE_API, liveApi, type LiveSettings } from '../../markets/src/live.js';
 import { createTill, TILL_API } from '../../markets/src/till.js';
+import { LOGO_API, NO_OFFER, SPONSOR_API } from '../../sponsors/src/rules.js';
+import { createSponsors, type Sponsors } from '../../sponsors/src/service.js';
 
 type Env = { ASSETS: { fetch: (request: Request) => Promise<Response> }; DB?: Parameters<typeof d1>[0] } & LiveSettings;
 type Context = { waitUntil: (work: Promise<unknown>) => void };
@@ -22,11 +24,11 @@ const HOSTS = ['beta.error402.io', 'error402-testnet.pages.dev'];
 // A Worker may not wait for a network call that belongs to another visitor, so each request makes its own.
 const packs = createPacksService({ share: false }), prices = createPrices({ share: false }), coins = coinsApi(prices);
 let settings: LiveSettings = {}; const till = createTill({ settings: () => settings }), live = liveApi(() => settings), charts = createCharts();
-let parts: { db: Env['DB']; wallets?: Wallets; battles?: ReturnType<typeof createBattles>; gifts?: Gifts; agent: ReturnType<typeof createAgentEndpoint> } | undefined;
+let parts: { db: Env['DB']; wallets?: Wallets; battles?: ReturnType<typeof createBattles>; gifts?: Gifts; sponsors?: Sponsors; agent: ReturnType<typeof createAgentEndpoint> } | undefined;
 function using(db: Env['DB']) {
   if (parts && parts.db === db) return parts;
   const wallets = db && createWallets({ packs, prices, store: createStore(() => d1(db)) });
-  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), gifts: db && createGifts({ packs, open: () => d1(db), bought: till.bought }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent }) };
+  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), gifts: db && createGifts({ packs, open: () => d1(db), bought: till.bought }), sponsors: db && createSponsors({ settings: () => settings, open: () => d1(db) }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent }) };
 }
 
 /** Calls per visitor and minute, counted in this copy of the Worker. It slows a runaway agent; it is not a firewall. */
@@ -67,6 +69,10 @@ export default {
       const [kind, most] = url.pathname === OPENED_API ? ['opened', 120] as const : url.pathname !== RIP_API ? ['gift', 900] as const : request.method === 'POST' ? ['share', 60] as const : url.searchParams.has('wallet') ? ['wallet', 900] as const : ['gift', 900] as const;
       if (tooMany(`${kind} ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`, Date.now(), most)) return Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
       return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await using(env.DB).gifts?.api(request) ?? Response.json({ error: 'Gifts are not switched on at this address yet.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+    }
+    if (url.pathname === SPONSOR_API || url.pathname === LOGO_API) {
+      const write = request.method === 'POST'; if (tooMany(`${write ? 'sponsor' : 'sponsors'} ${visitor}`, Date.now(), write ? 60 : 300)) return slowDown();
+      return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await using(env.DB).sponsors?.api(request) ?? Response.json(NO_OFFER, { headers: { 'cache-control': 'no-store' } });
     }
     const share = readSharePath(url.pathname);
     if (share) {
