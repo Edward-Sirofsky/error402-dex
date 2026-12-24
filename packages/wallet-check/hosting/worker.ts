@@ -1,7 +1,7 @@
 // The hosted half of the website on Cloudflare Pages: the agent endpoint, the pack data, coin prices, private battles, gifts, shared pulls and the
-// practice agent wallets.
-// Everything else is a static file and never reaches this code (see public/_routes.json). It holds no keys to anything
-// real. Agent wallets, private battles and gifts need a D1 database bound as DB; without one the rest works and the page says they are off.
+// practice agent wallets, and the launch switch and card shop of the main networks.
+// Everything else is a static file and never reaches this code (see public/_routes.json). It never holds a wallet key:
+// visitors sign swaps and packs in their own wallet. Main networks are off until LIVE_SWAPS or LIVE_PACKS is set (see markets/src/live.ts). Agent wallets, private battles and gifts need a D1 database bound as DB; without one the rest works and the page says they are off.
 import { createAgentEndpoint, ENDPOINT } from '../../agent-connector/src/http.js';
 import { createPacksService } from '../../packs/src/service.js';
 import { createWallets, WALLET_API, type Wallets } from '../../agent-wallet/src/service.js';
@@ -11,18 +11,22 @@ import { BATTLE_API, createBattles } from '../../battles/src/service.js';
 import { GIFT_API, OPENED_API, readSharePath, RIP_API } from '../../gifts/src/gift.js';
 import { giftPreview, pullPreview, withPreview } from '../../gifts/src/preview.js';
 import { createGifts, type Gifts } from '../../gifts/src/service.js';
+import { CHARTS_API, createCharts } from '../../markets/src/charts.js';
+import { LIVE_API, liveApi, type LiveSettings } from '../../markets/src/live.js';
+import { createTill, TILL_API } from '../../markets/src/till.js';
 
-type Env = { ASSETS: { fetch: (request: Request) => Promise<Response> }; DB?: Parameters<typeof d1>[0] };
+type Env = { ASSETS: { fetch: (request: Request) => Promise<Response> }; DB?: Parameters<typeof d1>[0] } & LiveSettings;
 type Context = { waitUntil: (work: Promise<unknown>) => void };
 const HOSTS = ['beta.error402.io', 'error402-testnet.pages.dev'];
 
 // A Worker may not wait for a network call that belongs to another visitor, so each request makes its own.
 const packs = createPacksService({ share: false }), prices = createPrices({ share: false }), coins = coinsApi(prices);
+let settings: LiveSettings = {}; const till = createTill({ settings: () => settings }), live = liveApi(() => settings), charts = createCharts();
 let parts: { db: Env['DB']; wallets?: Wallets; battles?: ReturnType<typeof createBattles>; gifts?: Gifts; agent: ReturnType<typeof createAgentEndpoint> } | undefined;
 function using(db: Env['DB']) {
   if (parts && parts.db === db) return parts;
   const wallets = db && createWallets({ packs, prices, store: createStore(() => d1(db)) });
-  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), gifts: db && createGifts({ packs, open: () => d1(db) }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent }) };
+  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), gifts: db && createGifts({ packs, open: () => d1(db), bought: till.bought }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent }) };
 }
 
 /** Calls per visitor and minute, counted in this copy of the Worker. It slows a runaway agent; it is not a firewall. */
@@ -35,7 +39,17 @@ export function tooMany(visitor: string, now = Date.now(), limit = LIMIT): boole
 
 export default {
   async fetch(request: Request, env: Env, context: Context): Promise<Response> {
-    const url = new URL(request.url);
+    const url = new URL(request.url), visitor = request.headers.get('cf-connecting-ip') ?? 'unknown', slowDown = () => Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
+    settings = env;
+    // The largest thing anybody sends here is the picture of a shared pull. Anything bigger is refused before it is read.
+    if (Number(request.headers.get('content-length') ?? 0) > 700_000) return Response.json({ error: 'Too large.' }, { status: 413 });
+    if (url.pathname === LIVE_API) return tooMany(`live ${visitor}`, Date.now(), 300) ? slowDown() : (await live(request))!;
+    if (url.pathname.startsWith(`${TILL_API}/`)) {
+      if (!HOSTS.includes(url.host)) return new Response('Not found', { status: 404 });
+      // Orders are counted apart, so that asking about packs that are already paid for never runs into the limit for new ones.
+      const order = url.pathname === `${TILL_API}/order`; if (tooMany(`${order ? 'order' : 'till'} ${visitor}`, Date.now(), order ? 40 : 400)) return slowDown();
+      return (await till.api(request))!;
+    }
     if (url.pathname === ENDPOINT || url.pathname.startsWith(`${ENDPOINT}/`) || url.pathname === WALLET_API) {
       const { agent, wallets } = using(env.DB);
       if (tooMany(request.headers.get('cf-connecting-ip') ?? 'unknown')) return Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
@@ -64,10 +78,11 @@ export default {
       const html = await page.text(); return new Response(about ? withPreview(html, about) : html, { status: page.status, headers });
     }
     if (url.pathname === COIN_API) return tooMany(`coins ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`) ? Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } }) : (await coins(request))!;
-    if (!url.pathname.startsWith('/api/packs/')) return env.ASSETS.fetch(request);
+    if (url.pathname === CHARTS_API && tooMany(`charts ${visitor}`, Date.now(), 120)) return slowDown();
+    if (url.pathname !== CHARTS_API && !url.pathname.startsWith('/api/packs/')) return env.ASSETS.fetch(request);
     const store = request.method === 'GET' ? (globalThis.caches as unknown as { default?: Cache } | undefined)?.default : undefined;
     const kept = await store?.match(request); if (kept) return kept;
-    const answer = await packs(request) ?? new Response('Not found', { status: 404 });
+    const answer = await (url.pathname === CHARTS_API ? charts : packs)(request) ?? new Response('Not found', { status: 404 });
     if (store && answer.status === 200) context.waitUntil(store.put(request, answer.clone()));
     return answer;
   },

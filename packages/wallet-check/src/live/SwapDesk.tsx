@@ -1,0 +1,155 @@
+// The swap page of the main networks: coins on the left, the chart in the middle, the swap on the right.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { loadHistory, PERIODS, type History, type Period } from '../../../markets/src/charts';
+import type { Live } from '../../../markets/src/live';
+import { SwapError, type Coin, type Quote } from '../../../markets/src/types';
+import { CandleChart, priceDigits } from '../MarketChart';
+import { passFields } from '../pass';
+import { amount } from '../wallet';
+import { brief, CoinIcon, CoinPicker, dollars } from './CoinPicker';
+import { units, worth, type Balances, type Engine, type Result, type Step, type Wallet } from './engines';
+import { swaps, type OpenSwap } from './open-swap';
+import { loadLive } from './switch';
+
+const STABLE = new Set(['USDC', 'USDT', 'USDt', 'PYUSD', 'USDS', 'USD1', 'EURC', 'DAI']);
+/** The exact decimal text of an amount, for the input field. */
+export function plain(n: bigint, decimals: number): string { const t = n.toString().padStart(decimals + 1, '0'), whole = t.slice(0, t.length - decimals), rest = decimals ? t.slice(-decimals).replace(/0+$/, '') : ''; return rest ? `${whole}.${rest}` : whole; }
+export const IMPACT = { warn: 0.03, stop: 0.1 };
+/** Loss compared with the market price, or what the router says when a price is missing. */
+export const loss = (q: Quote): number | null => q.inputUsd && q.outputUsd ? Math.max(0, 1 - q.outputUsd / q.inputUsd) : q.impact;
+const percent = (v: number) => v < 0.0001 ? 'Under 0.01%' : `${(v * 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
+const STEPS: Record<Step, string> = { checking: 'Checking this swap…', allowing: 'Allow this amount in your wallet…', signing: 'Confirm in your wallet…', sending: 'Sending…' };
+
+function usePrice(engine: Engine, ask: { from: Coin; to: Coin; input: bigint | null; wallet?: string; slippageBps: number | null; fee: Live['fees']['solana'] }, paused: boolean) {
+  const { from, to, input, wallet, slippageBps, fee } = ask, key = input ? [from.id, to.id, input, wallet ?? '', slippageBps ?? 'auto'].join('|') : '', [state, setState] = useState<{ key: string; quote?: Quote; error?: string }>({ key: '' }), [loading, setLoading] = useState(false), [again, setAgain] = useState(0);
+  const latest = useRef(ask); latest.current = ask; const stopped = useRef(paused); stopped.current = paused;
+  useEffect(() => {
+    if (!key) { setState({ key: '' }); setLoading(false); return; }
+    let alive = true, timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      if (!alive) return;
+      if (!document.hidden && !stopped.current) {
+        setLoading(true);
+        try { const quote = await engine.quote({ ...latest.current, input: latest.current.input! }); if (alive && !stopped.current) setState({ key, quote }); }
+        // An old price is taken off the screen when it cannot be refreshed: nobody should agree to it.
+        catch (error) { if (alive && !stopped.current) setState({ key, error: (error as Error).message }); }
+        finally { if (alive) setLoading(false); }
+      }
+      timer = setTimeout(load, stopped.current || document.hidden ? 1000 : engine.every);
+    };
+    timer = setTimeout(load, 320); return () => { alive = false; clearTimeout(timer); };
+  }, [key, engine, again, fee?.bps]);
+  const mine = state.key === key ? state : { key }; return { quote: mine.quote, error: mine.error, loading: loading || (!!key && !mine.quote && !mine.error), retry: useCallback(() => setAgain(n => n + 1), []) };
+}
+/** Follows swaps whose outcome is not known yet, also after the page was closed and opened again. */
+function useOpen(engine: Engine, wallet: string | undefined, busy: boolean, onSettled: (text: string) => void) {
+  const [list, setList] = useState<OpenSwap[]>([]), [unclear, setUnclear] = useState(false), told = useRef(onSettled); told.current = onSettled;
+  const look = useCallback(() => setList(wallet ? swaps.of(engine.chain, wallet) : []), [engine, wallet]);
+  useEffect(look, [look, busy]);
+  const first = busy ? undefined : list[0];
+  useEffect(() => {
+    if (!first) { setUnclear(false); return; } let alive = true, timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      const state = await engine.settle(first).catch(() => 'waiting' as const); if (!alive) return;
+      if (state === 'unclear') { setUnclear(true); timer = setTimeout(check, 15_000); return; }
+      if (state === 'waiting') { timer = setTimeout(check, 4000); return; }
+      swaps.drop(first.key); look(); told.current(state === 'done' ? `Your swap of ${first.label} went through.` : state === 'failed' ? `Your swap of ${first.label} failed. You still have your coins.` : `Your swap of ${first.label} never reached the network. You still have your coins.`);
+    };
+    timer = setTimeout(check, 600); return () => { alive = false; clearTimeout(timer); };
+  }, [first?.key, first?.id, engine, look]);
+  return { first, unclear, look, forget: () => { if (first) swaps.drop(first.key); setUnclear(false); look(); } };
+}
+
+export function SwapDesk({ engine, live, wallet, look, onConnect }: { engine: Engine; live: Live; wallet: Wallet | null; look: string; onConnect: () => void }) {
+  const [coins, setCoins] = useState<Coin[]>(engine.first), [listError, setListError] = useState(''), [from, setFrom] = useState(engine.start[0]), [to, setTo] = useState(engine.start[1]), [text, setText] = useState('');
+  const [slip, setSlip] = useState<number | null>(null), [custom, setCustom] = useState(''), [settings, setSettings] = useState(false), [picking, setPicking] = useState<'from' | 'to' | null>(null), [pane, setPane] = useState<'swap' | 'chart'>('swap'), [sure, setSure] = useState(false);
+  const [step, setStep] = useState<Step | null>(null), [problem, setProblem] = useState(''), [news, setNews] = useState(''), [done, setDone] = useState<(Result & { from: Coin; to: Coin; about: bigint }) | null>(null);
+  const [held, setHeld] = useState<Balances | null>(null), [heldError, setHeldError] = useState(''), [tick, setTick] = useState(0), busy = step !== null, open = live.swaps[engine.chain], address = wallet?.address;
+  const fee = live.fees[engine.chain], mounted = useRef(true); useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // Fresh prices replace the ones on screen, for the chosen coins as well.
+  useEffect(() => {
+    let alive = true; const load = () => engine.popular().then(list => { if (!alive || !list.length) return; setCoins(list); setListError(''); const fresh = (c: Coin) => list.find(l => l.id === c.id) ?? c; setFrom(fresh); setTo(fresh); }, error => { if (alive) setListError((error as Error).message); });
+    void load(); const timer = setInterval(() => { if (!document.hidden) void load(); }, 60_000); return () => { alive = false; clearInterval(timer); };
+  }, [engine]);
+  const also = useRef<Coin[]>([]); also.current = [...coins, from, to];
+  useEffect(() => {
+    setHeldError(''); if (!address) { setHeld(null); return; } let alive = true;
+    const load = () => engine.balances(address, also.current).then(b => { if (alive) { setHeld(b); setHeldError(''); } }, error => { if (alive) setHeldError((error as Error).message); });
+    void load(); const timer = setInterval(() => { if (!document.hidden) void load(); }, 30_000); return () => { alive = false; clearInterval(timer); };
+  }, [address, engine, tick, from.id, to.id]);
+
+  const entered = useMemo((): { input: bigint | null; error: string } => { if (!text.trim()) return { input: null, error: '' }; try { return { input: amount(text, from.decimals), error: '' }; } catch (error) { return { input: null, error: (error as Error).message }; } }, [text, from.decimals]);
+  const { quote, error: noPrice, loading, retry } = usePrice(engine, { from, to, input: entered.input, wallet: address, slippageBps: slip, fee }, busy || picking !== null);
+  const settled = useCallback((message: string) => { setNews(message); setTick(n => n + 1); }, []), earlier = useOpen(engine, address, busy, settled);
+  const balance = held?.of(from), short = balance !== undefined && entered.input !== null && entered.input > balance, lost = quote ? loss(quote) : null, steep = lost !== null && lost > IMPACT.stop;
+  const native = held && coins.find(c => c.native), noFee = !!held && !!native && !!quote?.networkFee && engine.chain === 'avalanche' && held.of(native) < BigInt(Math.ceil(quote.networkFee * 1e18)) + (from.native ? quote.input : 0n);
+  useEffect(() => { setSure(false); }, [from.id, to.id, entered.input]);
+  const reset = () => { setProblem(''); setNews(''); setDone(null); };
+  const pick = (coin: Coin) => { reset(); if (picking === 'from') { if (coin.id === to.id) setTo(from); setFrom(coin); setText(''); } else { if (coin.id === from.id) setFrom(to); setTo(coin); } setPicking(null); };
+  const turn = (fields: Element | null) => { reset(); setFrom(to); setTo(from); setText(quote ? plain(quote.output, to.decimals) : ''); requestAnimationFrame(() => passFields(fields)); };
+  const part = (share: 2n | 1n) => { if (balance === undefined) return; const most = from.native ? balance > engine.reserve ? balance - engine.reserve : 0n : balance; reset(); setText(plain(share === 2n ? (balance / 2n < most ? balance / 2n : most) : most, from.decimals)); };
+  const chosen = (coin: Coin) => { reset(); setPane('chart'); if (coin.id === to.id || coin.id === from.id) return; if (STABLE.has(coin.symbol) && !STABLE.has(from.symbol)) setTo(coin); else { setTo(coin); if (from.id === coin.id) setFrom(engine.start[0]); } };
+  async function swap() {
+    if (!quote || !wallet || busy) return; reset(); setStep('checking');
+    try {
+      // The switch is asked once more, so that swaps can be stopped at any moment, also for pages that are already open.
+      if (!(await loadLive(true)).swaps[engine.chain]) throw new SwapError('Swaps are switched off at the moment. Nothing was sent.');
+      const result = await engine.swap({ quote, wallet, fee, onStep: s => { if (mounted.current) setStep(s); } }); if (!mounted.current) return;
+      setDone({ ...result, from: quote.from, to: quote.to, about: quote.output }); setText('');
+    } catch (error) { if (mounted.current) setProblem(error instanceof SwapError ? error.message : 'Something went wrong before anything was sent. Try again.'); }
+    finally { if (mounted.current) { setStep(null); setTick(n => n + 1); earlier.look(); retry(); } }
+  }
+  const main = !open ? { text: 'Swaps open soon', off: true } : busy ? { text: STEPS[step!], off: true } : !wallet ? { text: 'Connect wallet', off: false, run: onConnect } : earlier.first ? { text: 'Checking your last swap…', off: true }
+    : !text.trim() ? { text: 'Enter an amount', off: true } : entered.error ? { text: 'Check the amount', off: true } : short ? { text: `Not enough ${from.symbol}`, off: true } : noPrice ? { text: 'No price', off: true } : !quote ? { text: 'Getting the best price…', off: true }
+    : quote.problem ? { text: 'Cannot swap yet', off: true } : noFee ? { text: 'Not enough AVAX for the fee', off: true } : steep && !sure ? { text: 'Confirm the loss first', off: true } : { text: `Swap ${from.symbol} for ${to.symbol}`, off: false, run: swap };
+  const hint = problem || news || entered.error || noPrice || (quote?.problem ?? '') || heldError || (!open ? 'You can look at live prices already. Swapping is not switched on yet.' : '');
+  const shownCoin = STABLE.has(to.symbol) && !STABLE.has(from.symbol) ? from : to;
+  const token = (coin: Coin, side: 'from' | 'to') => <button type="button" className="m-token" disabled={busy} aria-label={`${side === 'from' ? 'Pay with' : 'Receive'} ${coin.symbol}. Change coin`} onClick={() => setPicking(side)}><CoinIcon coin={coin} size={26}/><b>{coin.symbol}</b><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg></button>;
+  return <><div className={`g-layout m-desk mobile-${pane}`}>
+    <aside className="g-markets" aria-label="Coins"><p className="g-label">Coins</p>{coins.filter(c => !(engine.chain === 'avalanche' && c.symbol === 'WAVAX')).map(c => <button className="market" key={c.id} aria-pressed={shownCoin.id === c.id} disabled={busy} onClick={() => chosen(c)}><CoinIcon coin={c} size={32}/><span><strong>{c.symbol}</strong><small>{dollars(c.price) || c.name}</small></span>{c.change !== null && <em className={c.change >= 0 ? 'up' : 'down'}>{c.change >= 0 ? '+' : '−'}{Math.abs(c.change).toFixed(1)}%</em>}</button>)}
+      <button className="market m-more" disabled={busy} onClick={() => setPicking('to')}><span className="m-coin" aria-hidden="true">+</span><span><strong>Any other coin</strong><small>Search by name or address</small></span></button>{listError && <p className="m-note">{listError}</p>}</aside>
+    <div className="g-mobile-switch" aria-label="Trade view"><button aria-pressed={pane === 'swap'} onClick={() => setPane('swap')}>Swap</button><button aria-pressed={pane === 'chart'} onClick={() => setPane('chart')}>Chart &amp; coins</button></div>
+    <main className="g-center"><CoinView engine={engine} coin={shownCoin} look={look}/>
+      <section className="g-trades m-owned" data-full={!!held?.coins.length} aria-label="Your coins"><div className="g-trades-head"><strong>Your coins</strong>{held && <span className="m-total">{dollars(held.coins.reduce((sum, c) => sum + worth(c.coin, c.amount), 0))}</span>}</div>
+        {!wallet ? <p className="m-note">Connect a wallet to see what you hold on {engine.label}.</p> : !held ? <p className="m-note">{heldError || 'Loading your coins…'}</p> : !held.coins.length ? <p className="m-note">Nothing here yet. Send {engine.start[0].symbol} to {brief(wallet.address)} to start.</p>
+          : <ul>{held.coins.slice(0, 40).map(({ coin, amount: n }) => <li key={coin.id}><CoinIcon coin={coin} size={34}/><span><strong>{coin.symbol}</strong><small>{coin.name}</small></span><span className="m-right"><strong>{units(n, coin.decimals)}</strong><small>{dollars(worth(coin, n) || null) || 'No price'}</small></span><button className="g-secondary" disabled={busy} onClick={() => { reset(); if (to.id === coin.id) setTo(coin.id === engine.start[1].id ? engine.start[0] : engine.start[1]); setFrom(coin); setText(''); setPane('swap'); }}>Swap</button></li>)}</ul>}
+        {!!held?.hidden && <p className="m-note">{held.hidden} unknown {held.hidden === 1 ? 'coin is' : 'coins are'} hidden, because strangers send fake coins to many wallets.</p>}</section></main>
+    <aside className="g-ticket" aria-label="Swap"><div className="g-ticketheading"><h3>Swap</h3><button type="button" className="m-gear" aria-expanded={settings} onClick={() => setSettings(!settings)}>Slippage {slip === null ? engine.chain === 'solana' ? 'auto' : '0.5%' : `${slip / 100}%`}</button></div>
+      {settings && <div className="m-settings"><p>How much worse the price may get while your swap is on its way. If it gets worse than that, nothing is swapped.</p><div role="radiogroup" aria-label="Slippage">{([null, ...(engine.chain === 'solana' ? [50, 100] : [10, 100])] as const).map(v => <button key={v ?? 'auto'} role="radio" aria-checked={slip === v && !custom} onClick={() => { setSlip(v); setCustom(''); }}>{v === null ? engine.chain === 'solana' ? 'Auto' : '0.5%' : `${v / 100}%`}</button>)}
+        <label><input inputMode="decimal" placeholder="Other" aria-label="Other slippage in percent" value={custom} onChange={e => { const t = e.target.value.replace(',', '.'); if (!/^\d{0,2}(\.\d{0,2})?$/.test(t)) return; setCustom(t); const n = Math.round(Number(t) * 100); setSlip(n >= 1 && n <= 1000 ? n : null); }}/>%</label></div>{custom && Number(custom) > 10 && <p className="m-error">10% is the most this page allows.</p>}{slip !== null && slip > 200 && <p className="m-warn">With this much room, others can profit from your swap.</p>}</div>}
+      <div className="g-fields"><div className="g-field"><div className="m-line"><label htmlFor="m-amount">You pay</label>{balance !== undefined && <span className="m-parts"><button type="button" disabled={busy || !balance} onClick={() => part(2n)}>Half</button><button type="button" disabled={busy || !balance} onClick={() => part(1n)}>Max</button></span>}</div><div className="g-amountrow"><input id="m-amount" inputMode="decimal" autoComplete="off" placeholder="0" value={text} disabled={busy} onChange={e => { setText(e.target.value); if (problem || news || done) reset(); }}/>{token(from, 'from')}</div><small><span>{quote?.inputUsd ? dollars(quote.inputUsd) : entered.input && from.price ? dollars(worth(from, entered.input)) : ''}</span><span>{balance !== undefined ? `You have ${units(balance, from.decimals)}` : ''}</span></small></div>
+        <button className="g-downarrow" type="button" aria-label="Swap the other way round" disabled={busy} onClick={e => turn(e.currentTarget.parentElement)}>↓</button>
+        <div className="g-field"><div className="m-line"><label>You receive</label></div><div className="g-amountrow"><output data-loading={loading && !quote} title={quote ? plain(quote.output, to.decimals) : undefined}>{quote ? units(quote.output, to.decimals) : text && !entered.error && !noPrice ? '…' : '0'}</output>{token(to, 'to')}</div><small><span>{quote?.outputUsd ? dollars(quote.outputUsd) : ''}{lost !== null && lost > 0.001 && <em className={lost > IMPACT.warn ? 'down' : ''}> −{percent(lost)}</em>}</span><span>{held ? `You have ${units(held.of(to), to.decimals)}` : ''}</span></small></div></div>
+      {quote && <div className="g-details"><div className="g-detail"><span>Rate</span><span>1 {from.symbol} = {(Number(quote.output) / 10 ** to.decimals / (Number(quote.input) / 10 ** from.decimals)).toLocaleString('en-US', { maximumSignificantDigits: 6 })} {to.symbol}</span></div>
+        <div className="g-detail"><span>You get at least</span><span title={plain(quote.minimum, to.decimals)}>{units(quote.minimum, to.decimals)} {to.symbol}</span></div><div className="g-detail"><span>Best price from</span><span>{quote.via}</span></div>
+        <div className="g-detail"><span>Network fee</span><span>{quote.networkFee === null ? wallet ? 'Paid for you' : 'Shown once connected' : `About ${quote.networkFee.toLocaleString('en-US', { maximumSignificantDigits: 2 })} ${engine.start[0].symbol}`}</span></div>
+        {quote.feeBps > 0 && <div className="g-detail"><span>{quote.ourFeeBps ? 'Fees, included' : `${engine.router.name} fee, included`}</span><span>{quote.feeBps / 100}%{quote.ourFeeBps ? `, ${quote.ourFeeBps / 100}% to error402` : ''}</span></div>}</div>}
+      {quote && lost !== null && lost > IMPACT.warn && <label className="m-steep" data-steep={steep}><span><strong>You lose {percent(lost)} on this swap</strong><small>{steep ? 'There is too little of this coin for sale at this size. Try a smaller amount.' : 'A smaller amount usually gets a better price.'}</small></span>{steep && <input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} aria-label="I understand and want to swap anyway"/>}</label>}
+      {quote && !done && [from, to].filter(c => !c.verified).map(c => <p className="m-warn" key={c.id}>{c.symbol} is not on {engine.router.name}’s list of checked coins. Compare its address, {brief(c.id)}, with the project’s own website.</p>)}
+      {quote && !done && lost === null && <p className="m-warn">There is no dollar price to compare this with. Check yourself whether {units(quote.output, to.decimals)} {to.symbol} is fair.</p>}
+      {done && <div className="m-done" role="status"><strong>Swapped {units(done.paid, done.from.decimals)} {done.from.symbol}</strong><span>You got {done.received === null ? `about ${units(done.about, done.to.decimals)}` : units(done.received, done.to.decimals)} {done.to.symbol}</span><a href={engine.tx(done.id)} target="_blank" rel="noopener noreferrer">View on {engine.explorer}</a></div>}
+      <button className="g-action g-swap-submit" disabled={main.off} data-busy={busy} onClick={() => void main.run?.()}>{main.text}</button>
+      {noPrice && !busy && <button className="g-secondary" onClick={retry}>Try again</button>}
+      <p className="g-fine" aria-live="polite" data-bad={!!problem}>{hint || (wallet ? 'Every swap is test-run before your wallet opens. You approve it there.' : `Prices from ${engine.router.name}, which compares the exchanges on ${engine.label}.`)}</p>
+      {earlier.first && !busy && <div className="m-open" role="status"><strong>{earlier.first.label}</strong><span>{earlier.unclear ? 'The network cannot say what became of this swap. Look at the activity in your wallet before you continue.' : 'Waiting for the network. New swaps wait too, so that nothing is sent twice.'}</span>{earlier.first.id && <a href={engine.tx(earlier.first.id)} target="_blank" rel="noopener noreferrer">View on {engine.explorer}</a>}{(earlier.unclear || Date.now() - earlier.first.at > 180_000) && <button className="g-secondary" onClick={earlier.forget}>I checked my wallet, continue</button>}</div>}
+    </aside></div>
+    {picking && <CoinPicker engine={engine} coins={coins} held={held} onPick={pick} onClose={() => setPicking(null)}/>}</>;
+}
+
+const saved = new Map<string, { at: number; value: History }>();
+function CoinView({ engine, coin, look }: { engine: Engine; coin: Coin; look: string }) {
+  const [period, setPeriod] = useState<Period>('1h'), id = coin.native && engine.chain === 'avalanche' ? engine.first.find(c => c.symbol === 'WAVAX')!.id : coin.id, key = `${engine.chain}|${id}|${period}`, [state, setState] = useState<{ key: string; value?: History; error?: string }>({ key: '' }), [again, setAgain] = useState(0);
+  useEffect(() => {
+    let alive = true; const load = () => { const kept = saved.get(key); if (kept && Date.now() - kept.at < 45_000) { setState({ key, value: kept.value }); return; } void loadHistory(engine.chain, id, period).then(value => { saved.set(key, { at: Date.now(), value }); if (alive) setState({ key, value }); }, error => { if (alive) setState(old => old.key === key && old.value ? old : { key, value: kept?.value, error: (error as Error).message }); }); };
+    // Quick clicks through several coins ask only for the last one.
+    const start = setTimeout(load, 180), timer = setInterval(() => { if (!document.hidden) load(); }, 60_000); return () => { alive = false; clearTimeout(start); clearInterval(timer); };
+  }, [key, engine, id, period, again]);
+  const now = state.key === key ? state : undefined, value = now?.value ?? saved.get(key)?.value, close = value?.candles.at(-1)?.close, price = coin.price ?? close ?? null, facts: [string, string][] = [['Traded in 24 hours', short(coin.volume)], ['Ready to trade', short(coin.liquidity)], ['Address', '']];
+  const bars = useMemo(() => value?.candles.map(c => ({ ...c })) ?? [], [value]);
+  return <><div className="g-pair"><div className="m-title"><CoinIcon coin={coin} size={42}/><div><h2>{coin.symbol}</h2><small>{coin.native ? `The coin of ${engine.label}` : `${coin.name} on ${engine.label}`}</small></div></div><div className="g-price"><strong>{dollars(price) || '—'}</strong>{coin.change !== null && <small className={coin.change >= 0 ? 'up' : 'down'}>{coin.change >= 0 ? '+' : '−'}{Math.abs(coin.change).toFixed(2)}% in 24 hours</small>}</div></div>
+    <div className="g-metrics">{facts.map(([label, text]) => <div key={label}><label>{label}</label>{label === 'Address' ? <strong><a href={engine.coin(id)} target="_blank" rel="noopener noreferrer">{coin.native ? 'Network coin' : brief(coin.id)}</a></strong> : <strong>{text}</strong>}</div>)}</div>
+    <div className="g-chart"><div className="g-chart-top"><span>Price in dollars</span><div className="g-periods" aria-label="Candle length">{(Object.keys(PERIODS) as Period[]).map(p => <button key={p} aria-pressed={period === p} onClick={() => setPeriod(p)}>{p}</button>)}</div></div>
+      <div className="m-chart">{bars.length > 0 ? <CandleChart bars={bars} mode={look} digits={priceDigits(close ?? 1)} label={`Price of ${coin.symbol} in dollars. Times are UTC.`}/> : <p className="m-note">{now?.error ? <>{now.error} <button className="m-link" onClick={() => { setState({ key: '' }); setAgain(n => n + 1); }}>Try again</button></> : 'Loading the chart…'}</p>}</div>
+      <div className="g-attribution"><span>{value?.pair}</span><span><a href="https://www.geckoterminal.com/" target="_blank" rel="noopener noreferrer">Data from GeckoTerminal</a>, <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">chart by TradingView</a></span></div></div></>;
+}
+const short = (v: number | null) => v === null ? '—' : v.toLocaleString('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 });

@@ -18,10 +18,18 @@ export function fromLab([L, a, b]: Vec3): Vec3 {
 }
 
 /** Nine evenly spaced colours, cold to hot. The first is close to the page, so the glow has no visible border. */
-export const DARK = ['#070a12', '#0d2850', '#1c5aa6', '#4c95e4', '#b4d6f6', '#fdf0dc', '#ffd896', '#ffbf58', '#ffa92b'].map(toLab);
+export const DARK = ['#070a12', '#0d2850', '#1c5aa6', '#4c95e4', '#b4d6f6', '#fbead0', '#f3cb8e', '#e2a552', '#cd8a2c'].map(toLab);
 // On white the light works like dyed silk: it takes colour away instead of adding brightness, so the middle is a full blue.
-export const LIGHT = ['#d9ecfe', '#9ccdfd', '#3795f5', '#0056d8', '#3d9af8', '#fff0cf', '#ffd071', '#ffae26', '#ff9200'].map(toLab);
-export const PAGE = { dark: '#070709', light: '#f6fafe' };
+export const LIGHT = ['#d9ecfe', '#9ccdfd', '#3795f5', '#0056d8', '#3d9af8', '#fdebc8', '#f3c876', '#e2a03a', '#c97e14'].map(toLab);
+/** The wooden look: dark walnut, embers and amber, and a cream edge where the light is hottest. */
+export const EMBER = ['#0c0705', '#321108', '#6e240b', '#b2470f', '#e07b2b', '#f4ad6c', '#fbd3a6', '#feebd3', '#fff7ec'].map(toLab);
+export const PAGE = { dark: '#070709', light: '#f6fafe', ember: '#0a0605' };
+/** Which look is showing, as numbers that can move smoothly from one to another. ember only counts while dark is 1. */
+export type Shade = { dark: number; ember: number };
+const mixed = (a: Vec3[], b: Vec3[], t: number) => t <= 0 ? a : t >= 1 ? b : a.map((v, n) => v.map((c, k) => c + (b[n][k] - c) * t) as Vec3);
+export const rampOf = ({ dark, ember }: Shade): Vec3[] => mixed(LIGHT, mixed(DARK, EMBER, ember), dark);
+const pages = { dark: [toLab(PAGE.dark)], light: [toLab(PAGE.light)], ember: [toLab(PAGE.ember)] };
+export const pageOf = ({ dark, ember }: Shade): Vec3 => mixed(pages.light, mixed(pages.dark, pages.ember, ember), dark)[0];
 
 export function heatColour(heat: number, ramp: Vec3[] = DARK): string {
   const last = ramp.length - 1, x = Math.min(1, Math.max(0, heat)) * last, i = Math.min(last - 1, Math.floor(x)), f = x - i;
@@ -34,6 +42,12 @@ export const TIER_NAME: Record<Tier, string> = { common: 'Common', uncommon: 'Un
 /** $25 is cold and $5,000 is white-hot, evenly spaced by ratio because prices roughly double from pack to pack. */
 export const priceHeat = (price: number) => Math.min(1, Math.max(0, Math.log(Math.max(1, price) / 25) / Math.log(200)));
 
+/** Glowing steel, from char over ember red and orange to white. Light, not paint: the caller turns it into screen colours. */
+export const FORGE_GLSL = `
+vec3 forge(float t){
+  vec3 c=mix(vec3(.016,.005,.003),vec3(.42,.050,.004),smoothstep(.10,.34,t)); c=mix(c,vec3(1.10,.27,.018),smoothstep(.30,.58,t));
+  c=mix(c,vec3(1.55,.74,.14),smoothstep(.56,.82,t)); return mix(c,vec3(2.1,1.55,.86),smoothstep(.82,1.,t));
+}`;
 export const RAMP_GLSL = `
 uniform vec3 uRamp[9];
 vec3 heatLab(float t){

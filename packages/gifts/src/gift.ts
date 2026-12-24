@@ -25,7 +25,7 @@ export type Gift = {
 };
 export type GiftPull = { card: Pull; at: number };
 /** A pull somebody shared. The server only takes cards it can look up itself, so nobody can invent one. */
-export type Shared = { id: string; made: number; pack: Pack; card: Pull; gift: boolean; note: string };
+export type Shared = { id: string; made: number; pack: Pack; card: Pull; gift: boolean; note: string; /** The pack was paid for, and the shop confirmed that this card came out of it. */ real?: boolean };
 
 export const giftUrl = (id: string, site: string) => `${site}gift/${id}`;
 export const pullUrl = (id: string, site: string) => `${site}rip/${id}`;
@@ -49,10 +49,10 @@ export function shortName(card: Pick<Card, 'name'>, most = 60): string {
   return cut(name, most - end.length) + end;
 }
 const cut = (text: string, most: number) => text.length <= most ? text : `${text.slice(0, most - 1).replace(/\s+\S*$/, '')}…`;
-/** What is already written when somebody presses "Post on X". It says demo for as long as openings are demos. */
-export function postText({ pack, card }: { pack: Pick<Pack, 'price' | 'category'>; card: Pick<Card, 'name' | 'value' | 'tier'> }): string {
+/** What is already written when somebody presses "Post on X". It says demo unless the pack was really bought. */
+export function postText({ pack, card, real }: { pack: Pick<Pack, 'price' | 'category'>; card: Pick<Card, 'name' | 'value' | 'tier'>; real?: boolean }): string {
   const lead = card.tier === 'epic' ? 'EPIC PULL 🔥 ' : card.tier === 'rare' ? 'Rare pull 🔥 ' : '';
-  return `${lead}I just ripped ${an(pack.price)} ${money(pack.price)} ${pack.category} demo pack on ${ACCOUNT} and got ${shortName(card)}, worth ${money(card.value)}`;
+  return `${lead}I just ripped ${an(pack.price)} ${money(pack.price)} ${pack.category}${real ? '' : ' demo'} pack on ${ACCOUNT} and got ${shortName(card)}, worth ${money(card.value)}`;
 }
 export const postUrl = (text: string, link: string) => `https://x.com/intent/post?${new URLSearchParams({ text, url: link })}`;
 

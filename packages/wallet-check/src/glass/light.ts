@@ -9,6 +9,7 @@ export const POSES: Record<string, Pose> = {
 };
 
 export const LIGHT_GLSL = `${RAMP_GLSL}
+uniform float uEmber; // 1 in the wooden look
 vec3 labToLinear(vec3 c){
   float l=c.x+.3963377774*c.y+.2158037573*c.z, m=c.x-.1055613458*c.y-.0638541728*c.z, s=c.x-.0894841775*c.y-1.291485548*c.z;
   l=l*l*l; m=m*m*m; s=s*s*s;
@@ -19,9 +20,11 @@ vec3 toScreen(vec3 c){ c=clamp(c,0.,1.); return mix(c*12.92,1.055*pow(max(c,vec3
 // v: height above the edge, in screen heights. The threads follow the edge, and fan out and close up along it.
 float sheet(float v,float x,float reach,float seed,float time){
   float fan=.5+noise(vec2(x*2.3+seed,time*.035+seed)), s=max(v,0.)/(reach*fan);
-  float thread=noise(vec2(x*2.6+seed*7.-time*.03,s*21.+seed))*.55+noise(vec2(x*4.2-seed*3.,s*57.))*.3+noise(vec2(x*6.+seed,s*133.))*.15;
-  float body=exp(-s*2.5)*(.2+1.35*thread*thread)*smoothstep(-.004,.0015,v);
-  return body+exp(-abs(v)*230.)*.8+exp(-max(-v,0.)*34.)*.13*step(v,0.);
+  // Like the grain of polished wood: broad bands, fine lines inside them, and hairlines that come and go along the way.
+  float thread=noise(vec2(x*2.2+seed*7.-time*.03,s*19.+seed))*.50+noise(vec2(x*3.8-seed*3.+time*.012,s*53.))*.29+noise(vec2(x*5.6+seed,s*131.))*.21;
+  float hair=noise(vec2(x*7.4-seed*5.,s*290.)), fine=1.-smoothstep(.25,.9,fwidth(s*290.));
+  float body=(exp(-s*2.3)*(.17+1.5*thread*thread)+exp(-s*7.)*.16)*(1.+(hair-.5)*.7*fine)*smoothstep(-.004,.0015,v);
+  return body+exp(-abs(v)*230.)*.85+exp(-max(-v,0.)*26.)*.16*step(v,0.);
 }
 /** p and view in pixels, y up. pose: see Pose. heat: how much of the light may turn to gold. Returns strength and temperature. */
 vec2 silk(vec2 p,vec2 view,vec4 pose,float heat,float time){
@@ -42,7 +45,9 @@ vec3 azure(vec3 c){ float k=max(c.b-c.r,0.); return vec3(max(c.r-k*.27*smoothste
 float quiet(float x,vec2 view,float dark){ return mix(mix(.2,1.,smoothstep(150.,330.,x)),1.,max(dark,step(view.x,1050.))); }
 // Dark pages: light is added, and its hottest edge burns to white. Light pages: it tints the paper instead. Linear colours.
 vec3 lit(vec3 page,vec2 s,float dark){
-  vec3 c=labToLinear(heatLab(s.y)), night=page+c*smoothstep(0.,.5,s.x)*(.55*s.x+.18)+vec3(1.,.9,.74)*pow(clamp(s.x-.62,0.,1.5),2.)*.9;
+  vec3 c=labToLinear(heatLab(s.y)), night=page+c*smoothstep(0.,.5,s.x)*(.55*s.x+.18)+mix(vec3(1.,.80,.50),vec3(1.,.84,.64),uEmber)*pow(clamp(s.x-.62,0.,1.5),2.)*.9;
+  // Past full brightness a colour keeps its hue and only then pales, so gold stays gold instead of turning yellow.
+  float top=max(night.r,max(night.g,night.b)); night=mix(night/max(top,1.),mix(vec3(1.,.93,.80),vec3(1.,.95,.87),uEmber),smoothstep(1.35,3.2,top)*.85);
   // Thin threads only tint the paper, thick ones carry the full colour, and the fold along the edge catches a white gleam.
   float dye=smoothstep(0.,.62,s.x)*.6+.4*(1.-exp(-s.x*3.4)); vec3 day=mix(page,c,dye); day*=mix(vec3(1.),vec3(.55,.80,.98),smoothstep(.3,.95,s.x)*(1.-smoothstep(.46,.6,s.y)));
   day=mix(day,vec3(1.),smoothstep(1.15,1.7,s.x)*.8);

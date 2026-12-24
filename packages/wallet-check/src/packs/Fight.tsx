@@ -6,7 +6,7 @@ import { TIERS } from '../../../packs/src/types';
 import { useCount } from '../count';
 import { rects } from './Battle';
 import { trapTab } from './focus';
-import { heatColour, TIER_NAME } from './heat';
+import { TIER_NAME } from './heat';
 import { heat, money, picture } from './Results';
 import type { PackScene } from './scene';
 import type { PackSound } from './sound';

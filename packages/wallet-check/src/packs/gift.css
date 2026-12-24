@@ -12,7 +12,7 @@ html:has(.f-over, .f-share) { overflow: hidden; }
 #glass402 .f-over h1 { margin: 0; font-family: "Anybody Variable", sans-serif; font-weight: 700; font-size: clamp(27px, 7.4vw, 40px); line-height: 1.08; letter-spacing: -.015em; font-variation-settings: "wdth" 112; text-wrap: balance; overflow-wrap: anywhere; }
 #glass402 .f-sheet > p { margin: 10px 0 0; font-size: 15px; line-height: 1.45; color: var(--muted); text-wrap: balance; }
 #glass402 .f-sheet > .f-note { margin: 0 auto 14px; }
-#glass402 .f-note { width: max-content; max-width: 100%; padding: 6px 15px; border: 1px solid color-mix(in srgb, #ffbf58 55%, var(--edge)); border-radius: 20px; background: color-mix(in srgb, #ffbf58 12%, transparent); color: var(--ink); font-size: 14px; font-weight: 600; }
+#glass402 .f-note { width: max-content; max-width: 100%; padding: 6px 15px; border: 1px solid color-mix(in srgb, #e2a552 55%, var(--edge)); border-radius: 20px; background: color-mix(in srgb, #e2a552 12%, transparent); color: var(--ink); font-size: 14px; font-weight: 600; }
 #glass402 .f-sheet > .k-rarity { justify-content: center; margin: 0 0 8px; color: var(--ink); font-variant-numeric: tabular-nums; }
 #glass402 .f-sheet .k-rarity i { display: inline-block; border-radius: 50%; background: var(--heat); margin-right: 8px; }
 #glass402 .f-do { display: grid; gap: 9px; margin-top: 18px; }
@@ -21,7 +21,7 @@ html:has(.f-over, .f-share) { overflow: hidden; }
 #glass402 .f-sheet > .g-action { min-height: 60px; margin-top: 18px; font-size: 18px; font-weight: 600; }
 #glass402 .f-sheet > .f-problem { color: var(--ink); font-weight: 550; }
 #glass402 .f-sheet > .f-wait { margin: 14px 0; }
-#glass402 .f-sheet > .f-fine { margin-top: 13px; font-size: 12px; }
+#glass402 .f-sheet > .f-fine { margin-top: 13px; font-size: 13px; }
 @keyframes f-in { from { opacity: 0; } }
 @keyframes f-card { from { opacity: 0; transform: translateY(40px) rotateY(-38deg) scale(.9); } }
 /* A phone held sideways: the packs keep the left half. */
@@ -30,7 +30,7 @@ html:has(.f-over, .f-share) { overflow: hidden; }
   #glass402 .f-over:not(.f-screen) .f-top { justify-content: flex-start; } #glass402 .f-over:not(.f-screen) .f-stage { margin: 0 0 0 -16px; }
   #glass402 .f-over .f-sheet { grid-area: sheet; align-self: center; max-height: 100%; overflow-y: auto; } #glass402 .f-sheet h1 { font-size: 25px; }
   #glass402 .f-card { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 18px; width: min(780px, 100%); padding: 12px 18px; } #glass402 .f-card header { grid-column: 1 / -1; margin-bottom: 6px; }
-  #glass402 .f-card .f-picture { grid-row: 2 / span 4; align-self: start; } #glass402 .f-card .f-words { margin: 0 0 10px; font-size: 13px; } #glass402 .f-card .f-fine { margin-top: 8px; font-size: 11px; }
+  #glass402 .f-card .f-picture { grid-row: 2 / span 4; align-self: start; } #glass402 .f-card .f-words { margin: 0 0 10px; font-size: 13px; } #glass402 .f-card .f-fine { margin-top: 8px; font-size: 12.5px; }
 }
 @media (max-height: 620px) { #glass402 .f-sheet { padding: 14px 18px 10px; } #glass402 .f-do, #glass402 .f-sheet > .g-action { margin-top: 12px; } }
 
@@ -49,7 +49,7 @@ html:has(.f-over, .f-share) { overflow: hidden; }
 #glass402 .f-more { display: flex; gap: 8px; margin-top: 9px; }
 #glass402 .g-app .f-more > * { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 6px 8px; font-size: 14px; }
 #glass402 .f-more [aria-disabled=true] { opacity: .5; pointer-events: none; }
-#glass402 .f-fine { margin: 13px 2px 0; font-size: 12px; line-height: 1.45; color: var(--muted); text-align: center; }
+#glass402 .f-fine { margin: 13px 2px 0; font-size: 13px; line-height: 1.45; color: var(--muted); text-align: center; }
 #glass402 .g-app .k-rarity .f-tell { width: auto; min-height: 36px; margin: -6px -4px -6px auto; padding: 5px 18px; font-size: 13px; }
 #glass402 .g-app .k-rarity span + .f-tell { margin-left: 8px; }
 #glass402 .k-two { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -61,8 +61,8 @@ html:has(.f-over, .f-share) { overflow: hidden; }
 #glass402 .f-sizes { display: grid; grid-template-columns: repeat(6, 1fr); margin-bottom: 14px; }
 #glass402 .g-app .f-sizes button { width: auto; min-height: 40px; }
 #glass402 .f-field { display: block; margin-bottom: 14px; }
-#glass402 .f-field span { display: block; margin: 0 2px 7px; font-size: 12px; color: var(--muted); }
-#glass402 .f-field small { display: block; margin: 6px 2px 0; font-size: 12px; color: var(--muted); }
+#glass402 .f-field span { display: block; margin: 0 2px 7px; font-size: 13px; color: var(--muted); }
+#glass402 .f-field small { display: block; margin: 6px 2px 0; font-size: 13px; color: var(--muted); }
 #glass402 .g-app .f-field input { width: 100%; min-height: 46px; padding: 8px 14px; border: 1px solid var(--rim); border-radius: 14px; background: var(--deep); color: var(--ink); font-size: 16px; }
 #glass402 .f-field input::placeholder { color: var(--muted); opacity: .8; }
 #glass402 .f-qr { display: block; aspect-ratio: 1; height: auto; border-radius: 18px; background: #fff; color: #0a1626; }
@@ -71,7 +71,7 @@ html:has(.f-over, .f-share) { overflow: hidden; }
 #glass402 .f-invite p { margin: 0; text-wrap: balance; }
 #glass402 .g-app .f-invite input { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--rim); border-radius: 12px; background: var(--deep); color: var(--ink); font-size: 13px; text-align: center; }
 #glass402 .f-progress { margin: 0 2px 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
-#glass402 .f-progress > span { display: block; height: 6px; border-radius: 6px; background: linear-gradient(90deg, #1c5aa6, #4c95e4, #ffd896, #ffbf58) 0 0 / 100% 100%, var(--deep); clip-path: inset(0 calc(100% - var(--part) * 100%) 0 0 round 6px); transition: clip-path .6s cubic-bezier(.2, .8, .25, 1); }
+#glass402 .f-progress > span { display: block; height: 6px; border-radius: 6px; background: linear-gradient(90deg, #1c5aa6, #4c95e4, #f3cb8e, #e2a552) 0 0 / 100% 100%, var(--deep); clip-path: inset(0 calc(100% - var(--part) * 100%) 0 0 round 6px); transition: clip-path .6s cubic-bezier(.2, .8, .25, 1); }
 #glass402 .f-progress { position: relative; }
 #glass402 .f-progress::before { content: ''; position: absolute; inset: 0 0 auto; height: 6px; border-radius: 6px; background: var(--edge); }
 #glass402 .f-progress p { margin: 8px 0 0; color: var(--muted); }
@@ -103,7 +103,7 @@ html:has(.f-over, .f-share) { overflow: hidden; }
 #glass402 .f-wall span { align-self: start; font-size: clamp(13px, 1.9vh, 24px); color: var(--muted); }
 #glass402 .f-wall .f-none { --heat: #4c95e4; display: grid; grid-template: auto / auto; place-items: center; font-size: clamp(16px, 2.3vh, 28px); color: var(--muted); border-style: dashed; }
 #glass402 .f-wall .f-none:only-child { width: 100%; }
-#glass402 .f-wall .f-none[data-live=true] { --heat: #ffbf58; max-width: 13em; color: var(--ink); text-align: center; text-wrap: balance; }
+#glass402 .f-wall .f-none[data-live=true] { --heat: #e2a552; max-width: 13em; color: var(--ink); text-align: center; text-wrap: balance; }
 @media (max-width: 760px) {
   #glass402 .f-screen { grid-template: 'top' auto 'code' auto 'words' auto 'packs' minmax(0, 1fr) 'wall' auto / minmax(0, 1fr); }
   #glass402 .f-screen .f-top .g-wordmark { height: 26px; }

@@ -12,5 +12,10 @@ the license obligations of any distributed derivative work.
 Packs page
 three.js (MIT). Copyright three.js authors.
 Anybody typeface, Copyright The Anybody Project Authors. SIL Open Font License 1.1, see anybody-OFL.txt.
+Pack ornaments (packs/relief) were made for error402 with an image generator.
 Sound recordings impact.mp3 and sparkle.mp3: Pixabay Content License.
 Card names, pictures and prices are supplied by Collector Crypt.
+
+Solana and Avalanche
+Swap prices and routes: Jupiter (Solana) and KyberSwap (Avalanche). Charts: GeckoTerminal. Dollar prices: DefiLlama.
+@noble/curves and @noble/hashes (MIT). Copyright Paul Miller.

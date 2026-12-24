@@ -18,7 +18,7 @@ function ago(at: number, now: number) { const s = Math.max(0, Math.round((now - 
 /** The dark metal card from the packs, warmer the more of today's budget is gone. */
 function Metal({ balance, used, label, children }: { balance: number; used: number; label: string; children?: React.ReactNode }) {
   const warm = 0.22 + used * 0.78; // the inner colours follow the same scale, so blue never mixes straight into gold
-  return <div className="w-metal" style={{ ...heat(warm), '--mid': heatColour(warm * 0.66), '--low': heatColour(warm * 0.36) } as CSSProperties}><div className="w-metal-top"><strong>Agent wallet</strong><span>Practice money, USDC</span></div>
+  return <div className="w-metal" style={{ ...heat(warm), '--mid': heatColour(warm * 0.66), '--low': heatColour(warm * 0.36), '--warm': warm } as CSSProperties}><div className="w-metal-top"><strong>Agent wallet</strong><span>Practice money, USDC</span></div>
     <p className="w-balance"><small>{label}</small>{money(balance)}</p>{children}</div>;
 }
 

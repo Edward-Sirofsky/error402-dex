@@ -2,38 +2,41 @@ import React, { useEffect, useRef, useState } from 'react';
 import { GlassField, setGlass, wantsSolid } from './glass/field';
 import { GlassLayer } from './glass/layer';
 import { POSES, type Pose } from './glass/light';
+import type { Look } from './look';
+import type { Shade } from './packs/heat';
 import './glass/glass.css';
 
 const MARGIN = 160;
 
 /** The light behind the page and every pane of glass in front of it, on one canvas. The Packs page draws its own. */
-export function Glow({ dark }: { dark: boolean }) {
-  const frame = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), theme = useRef(dark), wake = useRef(() => {}), [plain, setPlain] = useState(false);
-  useEffect(() => { theme.current = dark; wake.current(); }, [dark]);
+export function Glow({ look }: { look: Look }) {
+  const frame = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), theme = useRef(look), wake = useRef(() => {}), [plain, setPlain] = useState(false);
+  useEffect(() => { theme.current = look; wake.current(); }, [look]);
   useEffect(() => {
     const el = canvas.current, app = frame.current?.closest<HTMLElement>('.g-app'), solid = wantsSolid(), flat = () => { setGlass(solid ? 'solid' : 'css'); setPlain(true); };
     const gl = el?.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
     if (!el || !app || !gl) { flat(); return; }
     let layer: GlassLayer; try { layer = new GlassLayer(gl); } catch (error) { if (import.meta.env.DEV) console.error(error); flat(); return; }
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, field = new GlassField(app, calm);
-    let handle = 0, last = performance.now(), drawn = 0, slow = 0, quality = 1, shade = theme.current ? 1 : 0, fresh = 3, gone = false, shown = false;
+    let handle = 0, last = performance.now(), drawn = 0, slow = 0, quality = 1, fresh = 3, gone = false, shown = false;
+    const aimed = (): Shade => ({ dark: theme.current === 'light' ? 0 : 1, ember: theme.current === 'ember' ? 1 : 0 }), shade = aimed();
     const pose = [...(POSES[app.dataset.page ?? ''] ?? POSES.trade)] as Pose;
     wake.current = () => { fresh = 3; };
     const tick = (now: number) => {
       if (gone) return; handle = requestAnimationFrame(tick); const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
-      const goal = theme.current ? 1 : 0, aim = POSES[app.dataset.page ?? ''] ?? POSES.trade, moving = shade !== goal || aim.some((v, i) => Math.abs(v - pose[i]) > 0.002);
+      const goal = aimed(), aim = POSES[app.dataset.page ?? ''] ?? POSES.trade, moving = shade.dark !== goal.dark || shade.ember !== goal.ember || aim.some((v, i) => Math.abs(v - pose[i]) > 0.002);
       // The light drifts slowly, so 30 pictures a second are enough until something on the page moves.
       if (!field.busy && !moving && fresh <= 0 && (calm || now - drawn < 30)) { field.panes(now, dt, 0, 0); if (!field.busy) return; }
       fresh--; drawn = now;
       slow = raw > 0.026 && raw < 0.25 ? slow + 1 : Math.max(0, slow - 1); if (slow > 45 && quality > 0.5) { quality *= 0.75; slow = 0; }
-      shade = calm || Math.abs(goal - shade) < 0.01 ? goal : shade + (goal - shade) * (1 - Math.exp(-dt * 9)); pose.forEach((v, i) => { pose[i] = calm ? aim[i] : v + (aim[i] - v) * (1 - Math.exp(-dt * 2.6)); });
+      for (const k of ['dark', 'ember'] as const) shade[k] = calm || Math.abs(goal[k] - shade[k]) < 0.01 ? goal[k] : shade[k] + (goal[k] - shade[k]) * (1 - Math.exp(-dt * 9)); pose.forEach((v, i) => { pose[i] = calm ? aim[i] : v + (aim[i] - v) * (1 - Math.exp(-dt * 2.6)); });
       // The canvas travels with the page and reaches past the window, so glass never slides against its own text while scrolling.
       const w = document.documentElement.clientWidth, h = innerHeight, tall = app.scrollHeight, spare = tall > h + 4 ? MARGIN : 0, high = Math.min(tall, h + spare * 2), box = app.getBoundingClientRect();
       const top = Math.max(0, Math.min(tall - high, -box.top - spare)), dpr = Math.max(0.75, Math.min(2, devicePixelRatio || 1) * quality), wide = Math.round(w * dpr), long = Math.round(high * dpr);
       if (el.width !== wide || el.height !== long) { el.width = wide; el.height = long; el.style.width = `${w}px`; el.style.height = `${high}px`; }
       el.style.transform = `translate3d(${-box.left}px,${top}px,0)`;
       layer.resize(w, high, dpr, Math.min(1.5, Math.max(1, dpr)) * quality); const time = calm ? 40 : now / 1000 % 3600;
-      layer.light(time, pose, shade, 1, { w, h, top: box.top + top }); layer.soften(); layer.backdrop(time, shade); if (!solid) layer.panes(field.panes(now, dt, 0, box.top + top), time, shade); if (!shown) { shown = true; setGlass(solid ? 'solid' : 'live'); }
+      layer.light(time, pose, shade, 1, { w, h, top: box.top + top }); layer.soften(); layer.backdrop(time, shade.dark); if (!solid) layer.panes(field.panes(now, dt, 0, box.top + top), time, shade); if (!shown) { shown = true; setGlass(solid ? 'solid' : 'live'); }
     };
     handle = requestAnimationFrame(tick);
     const lost = (event: Event) => { event.preventDefault(); gone = true; flat(); }; el.addEventListener('webglcontextlost', lost);

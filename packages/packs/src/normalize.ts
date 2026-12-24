@@ -63,7 +63,7 @@ export function packs(machines: unknown, status: unknown): Pack[] {
     }
     if (!complete) continue;
     out.push({ code, category, edition: edition(text(machine.name), category, price), price, odds, ranges, stock,
-      average: amount(machine.ev) || null, buyback, open: running && openCodes.has(code) });
+      average: amount(machine.ev) || null, buyback, open: running && openCodes.has(code), turbo: machine.turboMode === true });
   }
   return out.sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || a.price - b.price || a.code.localeCompare(b.code));
 }
@@ -73,7 +73,7 @@ const imageId = (file: unknown): string | null => {
   const id = url.startsWith(IMAGE_ORIGIN) ? url.slice(IMAGE_ORIGIN.length) : '';
   return IMAGE_ID.test(id) ? id : null;
 };
-function card(nft: unknown, id: string, value: number | null, tier: Tier | undefined): Card | null {
+function card(nft: unknown, id: string, value: number | null, tier: Tier | undefined, bare = false): Card | null {
   if (!isObject(nft) || !isObject(nft.content) || value === null || !tier || !id) return null;
   const files = Array.isArray(nft.content.files) ? nft.content.files : [];
   const front = imageId(files[0]);
@@ -82,8 +82,14 @@ function card(nft: unknown, id: string, value: number | null, tier: Tier | undef
   const attribute = (name: string) => text(attributes.find(a => a.trait_type === name)?.value);
   // `name` is cut to 32 characters by the token standard; the full title is in json_name.
   const name = text(metadata.json_name) || text(metadata.name);
-  if (!front || !name) return null;
-  return { id, name, grade: [attribute('Grading Company'), attribute('The Grade')].filter(Boolean).join(' '), value, tier, front, back: imageId(files[1]) };
+  if ((!front && !bare) || !name) return null;
+  return { id, name, grade: [attribute('Grading Company'), attribute('The Grade')].filter(Boolean).join(' '), value, tier, front: front ?? '', back: imageId(files[1]) };
+}
+/** The card out of a pack that was really bought. It counts even without a picture, because somebody owns it now. */
+export function wonCard(answer: unknown): Card | null {
+  if (!isObject(answer)) return null;
+  const won = isObject(answer.nftWon) ? answer.nftWon : {}, field = (name: string) => answer[name] ?? won[name] ?? (isObject(won.content) ? won.content[name] : undefined);
+  return card(won, text(answer.nft_address), amount(field('insuredValue')) ?? 0, TIERS.find(t => t === text(field('rarity')).toLowerCase()) ?? 'common', true);
 }
 
 const PRIZE_TIER: Record<number, Tier> = { 1: 'epic', 2: 'rare', 3: 'uncommon', 4: 'common' };

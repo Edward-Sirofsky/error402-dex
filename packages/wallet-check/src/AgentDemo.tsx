@@ -62,7 +62,7 @@ export function AgentDemo() {
     <div className="w-stage">
       <div className="w-chat"><p className="w-chat-top"><i aria-hidden="true"><b/><b/><b/><b/></i>Your agent</p>
         <div className="w-lines">{chat.map(l => <p key={l.id} data-me={l.me || undefined} data-no={l.no || undefined}>{l.text || '\u00a0'}</p>)}{thinking && <p className="w-dots" aria-label="Working"><i/><i/><i/></p>}</div></div>
-      <div className="w-live" style={{ '--heat': heatColour(0.25 + used * 0.75) } as CSSProperties}>
+      <div className="w-live" style={{ '--heat': heatColour(0.25 + used * 0.75), '--warm': 0.25 + used * 0.75 } as CSSProperties}>
         <p className="w-live-top">Agent wallet<small>Practice money</small></p>
         <p className="w-live-sum"><Dollars cents={doc.balance}/></p>
         <ul>{coins.map(c => <li key={c.coin} data-zero={!c.units}><span>{c.coin}</span><b><Units coin={c.coin} units={c.units}/></b></li>)}<li data-to="true" data-zero={!doc.saved[0]!.received}><span>Savings, your own wallet</span><b><Dollars cents={doc.saved[0]!.received}/></b></li></ul>

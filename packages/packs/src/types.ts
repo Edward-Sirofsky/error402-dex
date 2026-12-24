@@ -19,6 +19,8 @@ export type Pack = {
   /** Percentage of the insured value paid when a card is sold straight back. */
   buyback: number;
   open: boolean;
+  /** The supplier can sell a common straight back while the pack opens. */
+  turbo?: boolean;
 };
 
 export type Card = {

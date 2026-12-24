@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import type { ShortSnapshot } from '../../ai-billing/src/shortMarkets';
-import type { SolanaNetwork } from './network';
 
 const money = (value: number | undefined) => value === undefined ? '—' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(value);
-export function ShortMarkets({ network }: { network: SolanaNetwork }) {
+/** Public research data about Solana's main network. Its service only runs on a developer's computer. */
+export function ShortMarkets() {
   const [snapshot, setSnapshot] = useState<ShortSnapshot>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -13,7 +13,6 @@ export function ShortMarkets({ network }: { network: SolanaNetwork }) {
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1_000); return () => clearInterval(timer); }, []);
   useEffect(() => {
     setSnapshot(undefined); setError(''); setLoading(false);
-    if (network !== 'solana-mainnet') return;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20_000);
     let disposed = false;
@@ -26,8 +25,7 @@ export function ShortMarkets({ network }: { network: SolanaNetwork }) {
     }).catch(() => { if (!disposed) setError('Public market data is unavailable. No route or price has been assumed. Try refreshing.'); })
       .finally(() => { clearTimeout(timer); if (!disposed) setLoading(false); });
     return () => { disposed = true; clearTimeout(timer); controller.abort(); };
-  }, [network, refresh]);
-  if (network !== 'solana-mainnet') return <section className="g-section"><p className="g-kicker">Short market discovery</p><h2>Explore markets on Solana.</h2><p>Select Solana mainnet in the network selector to inspect public perpetual-market data. Devnet balances and positions remain separate.</p><p>Discovery is read-only. Trading not enabled.</p></section>;
+  }, [refresh]);
   const stale = snapshot ? now >= snapshot.expiresAt : false;
   const market = snapshot?.markets.find(item => item.token === selected);
   const observed = market?.status === 'book-observed' && !stale;

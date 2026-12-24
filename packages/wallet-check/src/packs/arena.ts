@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { Tier } from '../../../packs/src/types';
 import { GLOW_GLSL } from '../glow-shader';
-import { loadDisplayFont, packArt } from './art';
+import type { Pressed } from './relief';
 import { clamp, ease, INSIDE, PACK_H, PACK_W, vec3s, VIEW, type Body, type Face, type Phase, type Rect, type Slab } from './common';
 import { DARK, PAGE, RAMP_GLSL, TIER_HEAT, toLab } from './heat';
 import { GRID_H, GRID_W, HeatField, stroke } from './heat-field';
@@ -16,7 +16,7 @@ export type Hands = {
   calm: boolean; sound: PackSound; scene: THREE.Scene; backScene: THREE.Scene; mood: { heat: number; rise: number; immersive: number; shake: number }; look: { x: number; y: number };
   readonly view: { w: number; h: number; dpr: number }; readonly time: number; fast: boolean;
   toWorld(x: number, y: number): { x: number; y: number }; unit(): number; sweep(): number; phase(phase: Phase): void;
-  body(pack: Face, art: THREE.CanvasTexture): Body; removeBody(body: Body): void;
+  press(pack: Face): Promise<Pressed | null>; body(pack: Face, art: Pressed): Body; removeBody(body: Body): void;
   slab(images: Pictures): Slab; dropSlab(slab: Slab): void; fade(slab: Slab, show: number): void;
   tween(seconds: number, f: (k: number) => void, e?: (t: number) => number): Promise<void>;
   halo(): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
@@ -60,7 +60,7 @@ void main(){
 }`;
 
 export class Arena {
-  private lanes: Lane[] = []; private arts = new Map<string, THREE.CanvasTexture>(); private leaving: { b: Body; v: THREE.Vector3; age: number }[] = [];
+  private lanes: Lane[] = []; private arts = new Map<string, Pressed>(); private pressing = new Map<string, Promise<void>>(); private leaving: { b: Body; v: THREE.Vector3; age: number }[] = [];
   private wall: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; private clash = 0; private sparks = 0; private wish = 0; private gone = false; private fighting = false; private measure: (() => Rect[]) | null = null; private looked = 0; private pace = 1;
   /** The dearest pack in play sets the warmth of the page behind the stage. */
   price = 0;
@@ -81,7 +81,11 @@ export class Arena {
   private free(lane: Lane) { for (const b of [...lane.fan, ...(lane.pack ? [lane.pack] : [])]) this.hands.removeBody(b); if (lane.slab) this.hands.dropSlab(lane.slab); this.hands.scene.remove(lane.halo); lane.halo.material.dispose(); lane.map.dispose(); }
   private count(n: number) { while (this.lanes.length > n) { const lane = this.lanes.pop()!; lane.fan.forEach(b => this.throwOff(b)); lane.fan = []; this.free(lane); } while (this.lanes.length < n) this.lanes.push(this.lane()); }
   private place(areas: Rect[]) { areas.forEach((area, i) => { const l = this.lanes[i], at = this.hands.toWorld(area.left + area.width / 2, area.top + area.height / 2); l.area = area; l.x = at.x; l.y = at.y; }); }
-  private art(pack: Face) { let t = this.arts.get(pack.code); if (!t) { t = new THREE.CanvasTexture(packArt(pack)); t.anisotropy = 8; this.arts.set(pack.code, t); } return t; }
+  private art(pack: Face) { return this.arts.get(pack.code)!; }
+  /** Presses the packs that are needed next. The same pack is only ever made once. */
+  private async ready(packs: Face[]) {
+    await Promise.all(packs.map(pack => { let job = this.pressing.get(pack.code); if (!job) this.pressing.set(pack.code, job = this.hands.press(pack).then(art => { if (!art) return; if (this.gone) art.dispose(); else this.arts.set(pack.code, art); })); return job; }));
+  }
   private throwOff(b: Body) { if (this.hands.calm) { this.hands.removeBody(b); return; } this.leaving.push({ b, v: new THREE.Vector3((Math.random() - 0.5) * 9, 11 + Math.random() * 5, -6), age: 0 }); }
   /** A pack of `scale` 1 fills the lane. */
   private packSize(l: Lane) { const k = this.hands.unit(); return Math.min(l.area.height * k * 0.96 / PACK_H, l.area.width * k * 0.88 / PACK_W); }
@@ -91,7 +95,7 @@ export class Arena {
 
   /** Lays the packs of the first rounds in front of every seat that is taken. */
   async lobby(rounds: Face[], measure: () => Rect[], taken: boolean[]) {
-    const wish = ++this.wish; await loadDisplayFont(); if (this.gone || wish !== this.wish || this.fighting) return;
+    const wish = ++this.wish; await this.ready(rounds.slice(0, FAN)); if (this.gone || wish !== this.wish || this.fighting) return;
     const areas = measure(); if (!areas.length || areas[0].height < 20) return; this.measure = measure;
     this.price = Math.max(0, ...rounds.map(r => r.price)); this.count(areas.length); this.place(areas); let landed = false;
     this.lanes.forEach((l, i) => {
@@ -121,7 +125,8 @@ export class Arena {
 
   /** The page makes way. The packs that lie ready glide to their places in round one. */
   async begin(areas: Rect[], first: Face) {
-    ++this.wish; this.fighting = true; this.hands.fast = false; this.hands.phase('battle'); this.count(areas.length); this.place(areas);
+    ++this.wish; this.fighting = true; if (!this.arts.has(first.code)) { await this.ready([first]); if (this.gone || !this.fighting) return; }
+    this.hands.fast = false; this.hands.phase('battle'); this.count(areas.length); this.place(areas);
     for (const l of this.lanes) { l.heat = COLD; l.weight = 0; l.fan.forEach((b, i) => { if (i) this.throwOff(b); }); l.pack = l.fan[0] ?? null; l.fan = []; l.code = ''; if (!l.pack) { l.pack = this.hands.body(first, this.art(first)); l.pack.p.set(l.x, l.y + VIEW, 0); l.pack.rot.set(-0.7, 1.6, 0.35); l.pack.scale = this.packSize(l); } l.from = { p: l.pack.p.clone(), rot: l.pack.rot.clone(), scale: l.pack.scale }; }
     this.hands.sound.clear(); const from = this.hands.mood.immersive;
     void this.hands.tween(this.hands.calm ? 0.2 : 0.7, k => { this.hands.mood.immersive = from + (1 - from) * k; this.glide(k); }, ease.linear);
@@ -133,7 +138,7 @@ export class Arena {
   async round(pack: Face, images: Pictures[], tiers: Tier[], level: number, pace: number, on: { step: (seat: number, tier: number) => void; reveal: (seat: number) => void }) {
     const h = this.hands, { sound, calm } = h, last = tiers.map(t => TIERS.indexOf(t)), top = Math.max(...last), live = () => !this.gone && this.fighting;
     const time = (s: number) => calm ? s * 0.4 : s / pace; this.pace = calm ? 2.5 : pace;
-    await loadDisplayFont(); if (!live()) return;
+    await this.ready([pack]); if (!live()) return;
     // 1. A pack lands in front of everybody. After the count of three it already lies there.
     const ready = this.lanes.every(l => l.pack && Math.hypot(l.pack.p.x - l.x, l.pack.p.y - l.y) < 0.05);
     this.lanes.forEach((l, i) => {

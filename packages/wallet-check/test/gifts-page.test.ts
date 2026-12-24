@@ -55,4 +55,4 @@ describe('arriving with a link', () => {
 });
 
 it('sends gift and pull addresses to the server, so that links get their own preview', () => { for (const path of ['/gift/*', '/rip/*', '/api/gifts', '/api/rips', '/api/rips/*']) expect(routes.include).toContain(path); });
-it('keeps the page behind a gift out of reach', () => { expect(page).toContain('inert={away || !!sharing}'); });
+it('keeps the page behind a gift out of reach', () => { expect(page).toContain('inert={away || !!sharing || !!checkout}'); });

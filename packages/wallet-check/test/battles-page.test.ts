@@ -29,7 +29,7 @@ describe('my collection', () => {
     expect(text(html)).toContain('$240, 2 cards, demo'); expect(html.indexOf('Card b')).toBeLessThan(html.indexOf('Card a')); expect(html).not.toContain('Card c');
   });
   it('explains itself while it is empty, and offers a price for each card when open', () => {
-    const empty = renderToStaticMarkup(createElement(CollectionBox, { cards: [], onOpen: () => {} })); expect(text(empty)).toContain('Cards you keep or win'); expect(empty).toContain('disabled=""');
+    const empty = renderToStaticMarkup(createElement(CollectionBox, { cards: [], onOpen: () => {} })); expect(text(empty)).toContain('Your cards land here'); expect(empty).not.toContain('Expand');
     const open = text(renderToStaticMarkup(createElement(CollectionBoard, { cards, packs: [], onSell: () => {}, onShare: () => {}, onClose: () => {} }))); expect(open).toContain('My collection 2'); expect(open).toContain('Sold 1'); expect(open).toContain('Worth $240'); expect(open).toContain('$170');
   });
   it('lets every kept card be sold, also the last one and one from before the rate was written down', () => {

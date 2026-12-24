@@ -7,11 +7,13 @@ import { GlassField, setGlass, wantsSolid } from '../glass/field';
 import { GlassLayer } from '../glass/layer';
 import { LIGHT_GLSL, POSES } from '../glass/light';
 import { Arena, type Hands } from './arena';
-import { cardBack, loadDisplayFont, packArt } from './art';
-import { clamp, DEPTH, ease, INSIDE, FOV, PACK_H, PACK_W, vec3s, VIEW, type Body, type Face, type Phase, type Rect, type Slab } from './common';
-import { DARK, LIGHT, PAGE, priceHeat, RAMP_GLSL, TIER_HEAT, toLab } from './heat';
+import { cardBack } from './art';
+import { clamp, DEPTH, ease, INSIDE, FOV, NO_PICTURE, PACK_H, PACK_W, vec3s, VIEW, type Body, type Face, type Phase, type Rect, type Slab } from './common';
+import { DARK, FORGE_GLSL, pageOf, priceHeat, RAMP_GLSL, rampOf, TIER_HEAT } from './heat';
+import type { Look } from '../look';
 import { HeatField, CATCH_AT, GRID_H, GRID_W, stroke } from './heat-field';
-import { CUTS, metalFragment, metalVertex } from './metal';
+import { metalFragment, metalVertex } from './metal';
+import { loadPack, plain, Press, type Pressed } from './relief';
 import type { PackSound } from './sound';
 
 export type { Phase, Rect } from './common';
@@ -28,7 +30,7 @@ function pillow(): THREE.BufferGeometry {
   const g = new THREE.PlaneGeometry(PACK_W, PACK_H, 36, 54), pos = g.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) / (PACK_W / 2), y = pos.getY(i) / (PACK_H / 2), ay = Math.abs(y);
-    const crimp = clamp((0.93 - ay) / 0.1, 0, 1), body = Math.pow(1 - Math.abs(x) ** 3.2, 0.62) * Math.pow(1 - ay ** 5, 0.8);
+    const crimp = clamp((0.868 - ay) / 0.12, 0, 1), body = Math.pow(1 - Math.abs(x) ** 3.2, 0.62) * Math.pow(1 - ay ** 5, 0.8);
     // Soft pleats gather towards the pressed ends, as they do on a real wrapper.
     const pleat = Math.sin(x * 13 + Math.sin(y * 2.3) * 1.5) * 0.012 * clamp((ay - 0.45) * 2.4, 0, 1) * (1 - Math.abs(x) ** 6);
     pos.setZ(i, (body * 0.17 + pleat) * crimp * (2 - crimp) + 0.004);
@@ -55,15 +57,15 @@ void main(){
 const cardVertex = `varying vec2 vUv; varying vec3 vN; varying vec3 vP; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*w; }`;
 const cardFragment = `
 precision highp float; varying vec2 vUv; varying vec3 vN; varying vec3 vP;
-uniform sampler2D uMap; uniform float uHot, uHeat, uRim, uSweep, uAspect, uShow; ${RAMP_GLSL}
+uniform sampler2D uMap; uniform float uHot, uHeat, uRim, uSweep, uAspect, uShow; ${RAMP_GLSL}${FORGE_GLSL}
 void main(){
   vec2 c=(vUv-.5)*vec2(1.,uAspect); float r=.045; vec2 b=abs(c)-vec2(.5,.5*uAspect)+r;
   float d=length(max(b,0.))+min(max(b.x,b.y),0.)-r, a=1.-smoothstep(-fwidth(d),0.,d); if(a<.01) discard;
   vec3 col=texture2D(uMap,vUv).rgb; float luma=dot(col,vec3(.3,.59,.11));
-  // Heat camera: brightness read as temperature. It cools from the edges inwards into the real picture.
+  // The card comes out of the fire glowing: its own light and dark read as heat. It cools from the edges inwards into the real picture.
   float cool=uHot*1.75-(1.-length(c)*1.25)*-.35-fbm(vUv*vec2(7.,11.))*.55;
   float k=smoothstep(.05,.42,cool);
-  vec3 thermal=ramp(clamp(luma*.8+.12+uHot*.35,0.,1.))*(.82+uHot*.22);
+  vec3 thermal=pow(1.-exp(-forge(clamp(luma*luma*.62+luma*.18+uHot*.20,0.,1.))*1.28),vec3(1./2.2));
   col=mix(col,thermal,k); col+=vec3(1.,.86,.6)*smoothstep(.0,.14,cool)*(1.-smoothstep(.14,.34,cool))*.65*step(.001,uHot);
   vec3 V=normalize(cameraPosition-vP), R=reflect(-V,normalize(gl_FrontFacing?vN:-vN));
   float s=(R.x*.84+R.y*.44+(vUv.x-.5)*.5+(vUv.y-.5)*.28-uSweep)/.11; col+=vec3(.9,.95,1.)*exp(-s*s)*.3;
@@ -97,7 +99,6 @@ const SHOW: Record<Card['tier'], { rays: number; rings: number[]; rain: number; 
   epic: { rays: 1.15, rings: [0, 0.5, 1], rain: 6, push: 1.3, beat: 0.76, breath: 0.55 },
 };
 const EMBERS = 1200;
-const PAGES = { dark: toLab(PAGE.dark), light: toLab(PAGE.light) };
 
 export class PackScene {
   private renderer: THREE.WebGLRenderer;
@@ -106,6 +107,7 @@ export class PackScene {
   private backScene = new THREE.Scene();
   private backCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private backdrop: THREE.ShaderMaterial;
+  private press: Press; private owned = new Set<Pressed>();
   private shape = pillow(); private flat = new THREE.PlaneGeometry(4, 5);
   private shadeSkin = new THREE.ShaderMaterial({ blending: THREE.CustomBlending, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: shadeFragment, uniforms: { uPower: { value: 0 } } });
   private bodies: Body[] = [];
@@ -137,7 +139,7 @@ export class PackScene {
   private stage: Rect = { left: 0, top: 0, width: 1, height: 1 };
   private frame = 0; private last = 0; private time = 0; private slow = 0; private disposed = false;
   private look = { x: 0, y: 0, tx: 0, ty: 0 };
-  private mood = { dark: 1, toDark: 1, heat: 0.8, rise: 0.4, glow: 1, immersive: 0, shake: 0 };
+  private mood = { dark: 1, toDark: 1, ember: 0, toEmber: 0, heat: 0.8, rise: 0.4, glow: 1, immersive: 0, shake: 0 };
   private drag: Drag | null = null; private tapped: { x: number; y: number; at: number } | null = null;
   private tweens = new Set<{ t: number; d: number; f: (k: number) => void; e: (t: number) => number; done: () => void }>();
   private fast = false; private run = 0; private released: (() => void) | null = null; private auto = 0;
@@ -150,14 +152,14 @@ export class PackScene {
   /** Glass panes in front of the packs, drawn here so they bend what floats behind them. Only while the page itself does not scroll. */
   private glass: GlassLayer | null = null; private panes: GlassField | null = null; private drawn = false; private covered = 0; private cover = 0; private still = matchMedia('(min-width:1051px) and (min-height:650px)');
 
-  constructor(private canvas: HTMLCanvasElement, private on: { phase: (phase: Phase) => void; tier: (index: number) => void; melted: (share: number) => void; open: () => void; hover?: (over: boolean) => void }, private sound: PackSound, private calm: boolean) {
+  constructor(canvas: HTMLCanvasElement, private on: { phase: (phase: Phase) => void; tier: (index: number) => void; melted: (share: number) => void; open: () => void; hover?: (over: boolean) => void }, private sound: PackSound, private calm: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.autoClear = false;
+    this.renderer.autoClear = false; this.press = new Press(this.renderer);
     this.camera.position.z = DEPTH;
     const map = (bytes: Uint8Array, w: number, h: number) => { const t = new THREE.DataTexture(bytes, w, h); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
     this.fieldMap = map(this.field.bytes, GRID_W, GRID_H); this.coldMap = map(new Uint8Array(4), 1, 1);
     this.backdrop = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: backdropFragment, uniforms: {
-      uRamp: { value: vec3s(DARK) }, uView: { value: new THREE.Vector2() }, uDpr: { value: 1 }, uTime: { value: 0 }, uHeat: { value: 0 }, uRise: { value: 0 }, uGlow: { value: 1 }, uClock: { value: 0 }, uDark: { value: 1 }, uShow: { value: 0 }, uPose: { value: new THREE.Vector4(...POSES.packs) },
+      uRamp: { value: vec3s(DARK) }, uView: { value: new THREE.Vector2() }, uDpr: { value: 1 }, uTime: { value: 0 }, uHeat: { value: 0 }, uRise: { value: 0 }, uGlow: { value: 1 }, uClock: { value: 0 }, uDark: { value: 1 }, uEmber: { value: 0 }, uShow: { value: 0 }, uPose: { value: new THREE.Vector4(...POSES.packs) },
       uStage: { value: new THREE.Vector4() }, uPage: { value: new THREE.Vector3() } } });
     this.backScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.backdrop));
     this.halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: haloFragment, uniforms: { uRamp: { value: vec3s(DARK) }, uHeat: { value: 0.2 }, uPower: { value: 0 } } }));
@@ -218,7 +220,7 @@ export class PackScene {
       calm: this.calm, sound: this.sound, scene: this.scene, backScene: this.backScene, mood: this.mood, look: this.look,
       get view() { return me.view; }, get time() { return me.time; }, get fast() { return me.fast; }, set fast(on) { me.fast = on; },
       toWorld: (x, y) => this.toWorld(x, y), unit: () => this.unit(), sweep: () => this.sweep(), phase: phase => this.setPhase(phase),
-      body: (pack, art) => this.create(pack, art, 0), removeBody: b => this.remove(b), slab: images => this.makeSlab(images), dropSlab: slab => this.drop(slab), fade: (slab, show) => this.fade(slab, show),
+      press: async pack => { const plate = await loadPack(pack); return this.disposed ? null : this.press.press(pack, plate, 768); }, body: (pack, art) => this.create(pack, art, 0), removeBody: b => this.remove(b), slab: images => this.makeSlab(images), dropSlab: slab => this.drop(slab), fade: (slab, show) => this.fade(slab, show),
       tween: (d, f, e) => this.tween(d, f, e), halo: () => { const h = new THREE.Mesh(this.halo.geometry, this.halo.material.clone()); this.scene.add(h); return h; },
       burst: (x, y, count, speed, heat) => { this.slabPose.x = x; this.slabPose.y = y; this.burst(count, speed, heat); }, ember: (...a) => this.ember(...a),
       shine: (x, y, tier, rays, rain) => { Object.assign(this.slabPose, { x, y }); this.show.tier = tier; this.show.toRays = rays; this.show.rain = rain; this.show.flash = Math.max(this.show.flash, rays * 0.6); if (rays) this.ripple(); }, quiet: () => this.quiet(),
@@ -226,15 +228,15 @@ export class PackScene {
   }
   /** Something lies over the page while the packs keep floating, so the page's own glass goes away. */
   setCover(on: boolean) { this.covered = on ? 1 : 0; this.fresh = 60; }
-  setTheme(dark: boolean, now = false) { this.fresh = 120; this.mood.toDark = dark ? 1 : 0; if (now) this.mood.dark = this.mood.toDark; }
+  setTheme(look: Look, now = false) { this.fresh = 120; const m = this.mood; m.toDark = look === 'light' ? 0 : 1; m.toEmber = look === 'ember' ? 1 : 0; if (now) { m.dark = m.toDark; m.ember = m.toEmber; } }
   /** Fills the stage with packs of one kind; `count` of them stand in front, ready to be opened. `present`: even if it is only one. */
   async setPack(pack: Pack, count: number, present = false) {
     this.wanted = { pack, count };
-    await loadDisplayFont();
+    const plate = await loadPack(pack);
     if (this.disposed || this.arena || this.wanted?.pack !== pack || this.wanted.count !== count) return;
     if (this.pack?.code !== pack.code) {
       this.drag = null; this.picked = false; this.orbit = []; this.bodies.forEach(b => this.leave(b));
-      const art = new THREE.CanvasTexture(packArt(pack)); art.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+      const art = this.press.press(pack, plate, this.view.w < 760 ? 896 : 1152); this.owned.add(art);
       this.bodies = Array.from({ length: this.view.w < 760 ? FLOATING.narrow : FLOATING.wide }, (_, i) => this.create(pack, art, i));
       if (this.pack) this.sound.whoosh(0.25);
       this.pack = pack;
@@ -259,11 +261,11 @@ export class PackScene {
     body.loose = 2; body.gone = 0.0001; body.v.set(side * (7 + body.seed % 5), 5 + body.seed % 4, -9); body.spin.set(-3, side * 6, side * 2); this.leaving.push(body);
   }
 
-  private create(pack: Face, art: THREE.CanvasTexture, index: number): Body {
+  private create(pack: Face, art: Pressed, index: number): Body {
     // Closed packs only show their outside; both skins meet at the rim, where drawing the insides too would leave a ragged edge.
-    const make = (mirror: number) => new THREE.ShaderMaterial({ side: THREE.FrontSide, vertexShader: metalVertex, fragmentShader: metalFragment, uniforms: {
-      uRamp: { value: vec3s(DARK) }, uArt: { value: art }, uHeatMap: { value: this.coldMap }, uHeat: { value: priceHeat(pack.price) }, uSweep: { value: 0 }, uAmbient: { value: 0.1 }, uLettering: { value: mirror ? 0 : 1 },
-      uMelt: { value: 0 }, uTime: { value: 0 }, uMirror: { value: mirror }, uInner: { value: 0 }, uCut: { value: Math.max(0, CUTS.indexOf(pack.category)) } } });
+    const make = (mirror: number) => new THREE.ShaderMaterial({ side: THREE.FrontSide, alphaToCoverage: true, vertexShader: metalVertex, fragmentShader: metalFragment, uniforms: {
+      uRamp: { value: vec3s(DARK) }, uSlopes: { value: (mirror ? art.back : art.front).slopes }, uParts: { value: (mirror ? art.back : art.front).parts }, uHeatMap: { value: this.coldMap }, uHeat: { value: priceHeat(pack.price) }, uSweep: { value: 0 }, uAmbient: { value: 0.1 },
+      uMelt: { value: 0 }, uTime: { value: 0 }, uMirror: { value: mirror }, uInner: { value: 0 }, uPlain: { value: mirror || plain(pack) ? 1 : 0 } } });
     const skins = [make(0), make(1)], front = new THREE.Mesh(this.shape, skins[0]), back = new THREE.Mesh(this.shape, skins[1]);
     back.rotation.y = Math.PI;
     front.onBeforeRender = this.whole;
@@ -274,7 +276,8 @@ export class PackScene {
   }
   private remove(body: Body) {
     this.scene.remove(body.group, body.shade); body.skins.forEach(s => s.dispose());
-    if (![...this.bodies, ...this.leaving].some(b => b !== body && b.art === body.art)) body.art.dispose();
+    // In a battle the arena keeps the art, because the same pack comes back in later rounds.
+    if (this.owned.has(body.art) && ![...this.bodies, ...this.leaving].some(b => b !== body && b.art === body.art)) { this.owned.delete(body.art); body.art.dispose(); }
   }
 
   // ---- Layout ------------------------------------------------------------------------------------------------------
@@ -283,7 +286,7 @@ export class PackScene {
   private toWorld(x: number, y: number, z = 0) { const k = this.unit() * (DEPTH - z) / DEPTH; return { x: (x - this.view.w / 2) * k, y: (this.view.h / 2 - y) * k }; }
   private layout() {
     // The last strip of the stage belongs to the hint under the packs.
-    const s = this.stage, k = this.unit(), tall = s.height - 40, centre = this.toWorld(s.left + s.width / 2, s.top + tall * 0.5), hw = s.width * k / 2, hh = tall * k / 2;
+    const s = this.stage, k = this.unit(), tall = s.height - 54, centre = this.toWorld(s.left + s.width / 2, s.top + tall * 0.5), hw = s.width * k / 2, hh = tall * k / 2;
     const front = this.front = this.picked || this.chosen > 1 ? this.bodies.slice(0, this.chosen) : [], wide = hw > hh * 1.1, many = front.length > 1;
     const big = Math.min(hh * 1.86 / PACK_H, hw * (hw > hh * 1.5 ? 0.62 : 0.86) / PACK_W) * (many ? 0.84 : 0.88);
     front.forEach((b, i) => {
@@ -417,7 +420,8 @@ export class PackScene {
   /** For the "open it for me" button and the keyboard: draws the torch across the pack. */
   melt() { if (this.phase === 'sealed') this.auto = 0.0001; }
 
-  async loadCard(card: { front: string; back?: string | null }): Promise<{ front: HTMLImageElement; back: HTMLImageElement | null }> {
+  /** `must`: this card belongs to somebody now, so it is shown even when its picture does not load. */
+  async loadCard(card: { front: string; back?: string | null }, must = false): Promise<{ front: HTMLImageElement; back: HTMLImageElement | null }> {
     // Now and then a single picture takes very long. After two seconds it is asked for once more, and the first answer counts.
     const load = (id: string) => new Promise<HTMLImageElement>((resolve, reject) => {
       let left = 2, twice = false, done = false; const fail = () => reject(new Error('The card picture did not load.'));
@@ -425,7 +429,8 @@ export class PackScene {
       const again = () => { if (twice || done) return; twice = true; ask(`/api/packs/image/${id}?again`); };
       ask(`/api/packs/image/${id}`); setTimeout(again, 2000); setTimeout(fail, 15_000);
     });
-    const [front, back] = await Promise.all([load(card.front), card.back ? load(card.back).catch(() => null) : null]);
+    const empty = () => new Promise<HTMLImageElement>((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('The card picture did not load.')); i.src = NO_PICTURE; });
+    const [front, back] = await Promise.all([!card.front && must ? empty() : must ? load(card.front).catch(empty) : load(card.front), card.back ? load(card.back).catch(() => null) : null]);
     return { front, back };
   }
   private buildSlab(images: { front: HTMLImageElement; back: HTMLImageElement | null }) { this.clearSlab(); this.slab = this.makeSlab(images); }
@@ -628,7 +633,7 @@ export class PackScene {
   private update(dt: number) {
     for (const t of [...this.tweens]) { t.t += dt; const k = Math.min(1, t.t / t.d); t.f(t.e(k)); if (k >= 1) { this.tweens.delete(t); t.done(); } }
     const m = this.mood, near = 1 - Math.exp(-dt * 5);
-    m.dark += (m.toDark - m.dark) * near; m.shake = Math.max(0, m.shake - dt * 1.9);
+    m.dark += (m.toDark - m.dark) * near; m.ember += (m.toEmber - m.ember) * near; m.shake = Math.max(0, m.shake - dt * 1.9);
     this.look.x += (this.look.tx - this.look.x) * near; this.look.y += (this.look.ty - this.look.y) * near;
     if (this.idle) { const price = this.arena ? this.arena.price : this.pack?.price, hot = price ? priceHeat(price) : 0.3; m.heat += (0.4 + hot * 0.4 - m.heat) * near * 0.5; m.rise += (1.16 + hot * 0.2 - m.rise) * near * 0.5; }
     const over = this.phase === 'browse' && this.mouse && !this.away && !this.drag ? this.packAt(this.mouse.x, this.mouse.y) : null; if (over !== this.hover) { this.hover = over; this.on.hover?.(!!over); }
@@ -724,9 +729,10 @@ export class PackScene {
   private sweep() { return this.calm ? -0.12 : Math.sin(this.time * 0.42) * 0.62 + this.look.x * 0.3; }
 
   private draw(dt = 1 / 60) {
-    const u = this.backdrop.uniforms, m = this.mood, { w, h } = this.view, s = this.stage, i = m.immersive, dark = Math.max(m.dark, i), mix = (a: number, b: number) => a + (b - a) * i;
-    (u.uRamp.value as THREE.Vector3[]).forEach((v, n) => v.set(...LIGHT[n]).lerp(new THREE.Vector3(...DARK[n]), dark));
-    u.uPage.value.set(...PAGES.light).lerp(new THREE.Vector3(...PAGES.dark), dark);
+    const u = this.backdrop.uniforms, m = this.mood, { w, h } = this.view, s = this.stage, i = m.immersive, dark = Math.max(m.dark, i), ember = m.ember * (1 - i), mix = (a: number, b: number) => a + (b - a) * i;
+    // During an opening the light tells how rare the card is, so there it runs from blue to gold in every look.
+    const now = rampOf({ dark, ember }); (u.uRamp.value as THREE.Vector3[]).forEach((v, n) => v.set(...now[n]));
+    u.uPage.value.set(...pageOf({ dark, ember })); u.uEmber.value = ember;
     u.uTime.value = this.calm ? 0 : this.time; u.uHeat.value = m.heat; u.uRise.value = m.rise; u.uGlow.value = m.glow; u.uClock.value = this.calm ? 40 : performance.now() / 1000 % 3600; u.uDark.value = dark; u.uShow.value = i;
     u.uStage.value.set(mix(s.left + s.width / 2, w / 2), -h * 0.06, w * 1.24, h * 0.9);
     const ambient = 0.1 + (1 - dark) * 0.34, sweep = this.sweep(), shade = (1 - dark) * 0.5; this.shadeSkin.uniforms.uPower.value = shade;
@@ -741,7 +747,7 @@ export class PackScene {
     const live = !!this.glass && this.still.matches;
     if (live) {
       this.glass!.resize(w, h, this.view.dpr, 1, false); this.glass!.capture(); this.glass!.soften();
-      this.glass!.panes(this.panes!.panes(performance.now(), dt, 0, 0, Math.max(0, 1 - i * 1.6) * (1 - (this.cover += (this.covered - this.cover) * (this.calm ? 1 : 1 - Math.exp(-dt * 12))))), u.uClock.value, dark); this.renderer.resetState();
+      this.glass!.panes(this.panes!.panes(performance.now(), dt, 0, 0, Math.max(0, 1 - i * 1.6) * (1 - (this.cover += (this.covered - this.cover) * (this.calm ? 1 : 1 - Math.exp(-dt * 12))))), u.uClock.value, { dark, ember }); this.renderer.resetState();
     }
     if (live !== this.drawn || !this.told) { this.drawn = live; this.told = true; setGlass(wantsSolid() ? 'solid' : live ? 'live' : 'css'); }
   }
@@ -751,7 +757,7 @@ export class PackScene {
 
   dispose() {
     this.arena?.dispose(); this.arena = null; this.disposed = true; cancelAnimationFrame(this.frame); document.removeEventListener('visibilitychange', this.visibility); ++this.run; this.tweens.clear();
-    this.clearSlab(); const all = [...this.bodies, ...this.leaving]; this.bodies = []; this.leaving = []; all.forEach(b => this.remove(b)); this.shape.dispose(); this.flat.dispose(); this.shadeSkin.dispose(); this.fieldMap.dispose(); this.coldMap.dispose(); this.backdrop.dispose(); this.embers.points.geometry.dispose(); this.embers.points.material.dispose(); this.halo.geometry.dispose(); this.halo.material.dispose(); this.aura.geometry.dispose(); this.aura.material.dispose();
+    this.clearSlab(); const all = [...this.bodies, ...this.leaving]; this.bodies = []; this.leaving = []; all.forEach(b => this.remove(b)); this.press.dispose(); this.shape.dispose(); this.flat.dispose(); this.shadeSkin.dispose(); this.fieldMap.dispose(); this.coldMap.dispose(); this.backdrop.dispose(); this.embers.points.geometry.dispose(); this.embers.points.material.dispose(); this.halo.geometry.dispose(); this.halo.material.dispose(); this.aura.geometry.dispose(); this.aura.material.dispose();
     this.panes?.dispose(); this.glass?.dispose(); this.panes = this.glass = null; setGlass(wantsSolid() ? 'solid' : 'css');
     this.renderer.dispose(); this.renderer.forceContextLoss(); // browsers allow only a few 3D canvases at a time
   }

@@ -1,5 +1,7 @@
 // The Packs page: choose a pack, look at real odds and real prizes, and play demo openings.
-// Nothing here can spend money. A demo replays cards somebody really pulled, chosen at random from recent history.
+// A demo replays cards somebody really pulled, chosen at random from recent history, and cannot spend money.
+// Real packs only appear on Solana while they are switched on. See shop.ts and Checkout.tsx.
+import type { Look } from '../look';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { averageReturn, drawPulls, sellBack } from '../../../packs/src/demo';
 import { MAX_PACKS, type RipIntent } from '../../../packs/src/handoff';
@@ -10,8 +12,11 @@ import { CollectionBoard, CollectionBox, offer, type Saved } from './Collection'
 import { Fight, type Won } from './Fight';
 import { trapTab } from './focus';
 import { GiftBoard, GiftScreen, GiftTicket, Welcome } from './Gift';
+import type { Opened, Waiting } from '../../../markets/src/rip';
+import { Checkout, STEP_TEXT } from './Checkout';
 import { heatColour, priceHeat, TIER_HEAT, TIER_NAME } from './heat';
-import { beside, heat, money, percent, picture, Result, Tally, type Opening, type Rip } from './Results';
+import { useShop, type Real } from './shop';
+import { beside, heat, money, Odds, percent, picture, Result, Tally, type Opening, type Rip, type Selling } from './Results';
 import { openPacks, ripReport } from './rip-report';
 import { PackScene, type Phase } from './scene';
 import { PackSound } from './sound';
@@ -34,7 +39,8 @@ const plural = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? o
 const ago = (at: string, now: number) => { const s = Math.max(0, (now - Date.parse(at)) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`; };
 
 async function read<T>(path: string, signal?: AbortSignal): Promise<Loaded<T>> {
-  const response = await fetch(`/api/packs/${path}`, { signal });
+  // Packs on sale come from the shop itself: `till:mainnet` or `till:devnet`.
+  const response = path.startsWith('till:') ? await fetch('/api/till/list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: path.slice(5) }), signal }) : await fetch(`/api/packs/${path}`, { signal });
   const body = await response.json().catch(() => null) as (Loaded<T> & { error?: string }) | null;
   if (!response.ok || !body || !('data' in body)) throw new Error(body?.error ?? 'Pack data did not load.');
   return body;
@@ -57,9 +63,14 @@ function useLive<T>(path: string | null, every = 0) {
 }
 function savedRips(): Saved[] { try { const list = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]') as unknown; return Array.isArray(list) ? (list as Saved[]).filter(p => p && typeof p.front === 'string' && typeof p.value === 'number' && TIERS.includes(p.tier)).map(p => p.rip ? p : { ...p, rip: crypto.randomUUID() }) : []; } catch { return []; } }
 
-/** `wallet`: the connected address, if there is one. Ripping works the same without it. */
-export default function PacksPage({ mode, wallet, link }: { mode: 'light' | 'dark'; wallet?: string; link?: { intent?: RipIntent; error?: string; battle?: string; gift?: string; pull?: string } }) {
-  const list = useLive<Pack[]>('list', 60_000);
+/** Enough of a pack to open one that was paid for earlier and is not on the list any more. */
+const remembered = (w: Waiting): Pack => { const none = { common: 0, uncommon: 0, rare: 0, epic: 0 }, any = { from: 0, to: 0 }; return { code: w.pack, category: w.category, edition: `$${w.price}`, price: w.price, odds: none, stock: none, ranges: { common: any, uncommon: any, rare: any, epic: any }, average: null, buyback: w.rate, open: false }; };
+
+/** `wallet`: the connected zkSYS address, if there is one. Ripping works the same without it.
+ *  `real`: given on Solana, where packs can be bought. `elsewhere`: leads to the network where they can. */
+export default function PacksPage({ look, wallet, link, real, elsewhere }: { look: Look; wallet?: string; real?: Real; elsewhere?: () => void; link?: { intent?: RipIntent; error?: string; battle?: string; gift?: string; pull?: string } }) {
+  const [demo, setDemo] = useState(false), selling = !!real?.open, buying = selling && !demo, shop = useShop(real), [checkout, setCheckout] = useState<{ pack: Pack; count: number } | null>(null), [payError, setPayError] = useState(''), [saleError, setSaleError] = useState('');
+  const list = useLive<Pack[]>(buying ? `till:${real!.on}` : 'list', 60_000);
   const [picked, setCategory] = useState(link?.intent ? '' : 'Pokémon'), [code, setCode] = useState(link?.intent?.pack ?? '');
   const [count, setCount] = useState(link?.intent?.count ?? 1), [autoSell, setAutoSell] = useState(link?.intent?.autoSell ?? false);
   const [board, setBoard] = useState<Board>('inside'), [tier, setTier] = useState<Tier>('epic'), [tall, setTall] = useState(false), [collection, setCollection] = useState(false);
@@ -113,20 +124,28 @@ export default function PacksPage({ mode, wallet, link }: { mode: 'light' | 'dar
   const box = useCallback((e: HTMLElement | null) => { cover.current = e; place3d.current(); }, []);
   useEffect(() => { if (!battling) scene.current?.leaveArena(); }, [battling]);
   const first = useRef(true);
-  useEffect(() => { scene.current?.setTheme(mode === 'dark', first.current); first.current = false; }, [mode, flat]);
+  useEffect(() => { scene.current?.setTheme(look, first.current); first.current = false; }, [look, flat]);
   const show = visit.here ? visit.pack : onScreen ? g.live!.pack : pack, stand = visit.here || onScreen ? 1 : gifting ? g.live?.size ?? g.size : count;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the scene only cares which pack it is, not every stock change
   useEffect(() => { if (show && !ripping && !battling) void scene.current?.setPack(show, stand, visit.here); }, [show?.code, stand, ripping, battling, visit.here]);
 
-  const store = (change: (old: Saved[]) => Saved[]) => setRips(old => { const next = change(old).slice(0, HISTORY_MAX); try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch {} return next; });
+  // Demo cards make room for new ones. Cards somebody paid for always stay on the list.
+  const store = (change: (old: Saved[]) => Saved[]) => setRips(old => { let room = HISTORY_MAX; const next = change(old).filter(c => c.real || room-- > 0); try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch {} return next; });
   const record = useCallback((done: Rip[], { code, price, category, buyback: rate }: Pack) => store(old => {
     const known = new Map(old.map(r => [r.rip, r]));
-    const fresh = done.filter(r => !known.has(r.key)).map(r => ({ ...r.card, rip: r.key, outcome: r.outcome, paid: r.paid, rate, from: { code, price, category } }));
+    const fresh = done.filter(r => !known.has(r.key)).map(r => ({ ...r.card, rip: r.key, outcome: r.outcome, paid: r.paid, rate, from: { code, price, category }, ...(r.real ? { real: r.real } : {}) }));
     return [...fresh, ...old.map(r => { const d = r.rip ? done.find(x => x.key === r.rip) : undefined; return d ? { ...r, outcome: d.outcome, paid: d.paid } : r; })];
   }), []);
   /** The winner of a battle gets every card on the table. */
   const won = useCallback((cards: Won[]) => store(old => [...cards.map(({ card, sold, paid, rate }): Saved => ({ ...card, back: card.back ?? null, at: new Date().toISOString(), wallet: '', rip: crypto.randomUUID(), outcome: sold ? 'sold' : 'kept', paid, rate })), ...old]), []);
-  const sellOne = (card: Saved) => { sound.current?.wake(); sound.current?.sell(); store(old => old.map(c => c.rip === card.rip ? { ...c, outcome: 'sold', paid: offer(c, packs) } : c)); };
+  const sellOne = async (card: Saved) => {
+    sound.current?.wake(); let paid = offer(card, packs);
+    if (card.real) {
+      const o = shop.offers[card.id]; if (!o?.open || shop.step) return; setSaleError('');
+      try { const [sold] = await shop.sell([{ id: card.id, least: o.amount }]); if (!sold || sold.paid === null) { setSaleError(sold?.note ?? 'The sale did not go through.'); return; } paid = sold.paid; } catch (error) { setSaleError((error as Error).message); return; }
+    }
+    sound.current?.sell(); store(old => old.map(c => c.rip === card.rip ? { ...c, outcome: 'sold', paid } : c));
+  };
 
   const close = useCallback(async (sold = false) => {
     setOpening(null); setReached(-1);
@@ -136,6 +155,7 @@ export default function PacksPage({ mode, wallet, link }: { mode: 'light' | 'dar
   /** Starts a run of packs, or replays one past pull. Says whether it began. `sold`: the card on screen was just sold and goes up in gold first. */
   const start = useCallback(async (one?: One, sold = false) => {
     const from: Pack | undefined = one?.pack ?? pack, replay = !!one && (!one.gift || !!one.again); if (!from || preparing) return false;
+    if (!one && buying) { setProblem(''); setNotice(''); sound.current?.wake(); if (opening) await close(sold); if (!real!.wallet) real!.connect(); else if (pack) { setPayError(''); setCheckout({ pack, count }); } return false; }
     setProblem(''); setNotice(''); sound.current?.wake(); setPreparing(true);
     try {
       const cards = one ? [one.card] : drawPulls(pulls.value?.data ?? [], count);
@@ -149,7 +169,32 @@ export default function PacksPage({ mode, wallet, link }: { mode: 'light' | 'dar
       return true;
     } catch (error) { setProblem((error as Error).message); if (opening) void close(); return false; }
     finally { setPreparing(false); }
-  }, [pack, preparing, pulls.value, count, autoSell, record, close, opening, visit.here]);
+  }, [pack, preparing, pulls.value, count, autoSell, record, close, opening, visit.here, buying, real]);
+  /** Opens packs that were really paid for. The cards are already in the wallet, so they are written down before anything is shown. */
+  const reveal = useCallback(async (from: Pack, won: Opened[], owner: string) => {
+    const at = new Date().toISOString(), made = won.map(({ memo, card, sold, proof }): Rip => ({ key: memo, card: { ...card, at, wallet: '' }, auto: sold !== null, outcome: sold !== null ? 'sold' : 'open', paid: sold ?? 0, real: { on: shop.on, wallet: owner, memo, proof } }));
+    record(made.map(r => r.outcome === 'open' ? { ...r, outcome: 'kept' } : r), from); setPreparing(true);
+    try {
+      pictures.current = await Promise.all(made.map(r => scene.current ? scene.current.loadCard(r.card, true) : null));
+      setReached(-1); setOpening({ pack: from, rips: made, at: 0, replay: false }); if (scene.current) void scene.current.open(made[0].card, pictures.current[0]!, false); else setPhase('shown');
+    } catch { setNotice('Your cards are in your wallet and in My collection. The opening could not be shown.'); } finally { setPreparing(false); }
+  }, [record, shop.on]);
+  const pay = async () => {
+    // What was on the page when it opened. The list may change in the meantime; the shop then asks another price and the payment is refused.
+    if (!checkout || !shop.address || shop.step) return; const { pack: from, count } = checkout, owner = shop.address; setPayError(''); sound.current?.wake();
+    try { const { opened, note } = await shop.buy(from, count, autoSell && !!from.turbo); setCheckout(null); setNotice(note); if (opened.length) await reveal(from, opened, owner); } catch (error) { setPayError((error as Error).message); }
+  };
+  const openWaiting = async (w: Waiting) => {
+    if (shop.step || opening) return; setProblem(''); setNotice(''); sound.current?.wake();
+    try { const { opened, note } = await shop.open(w); setNotice(note); if (opened) await reveal(packs.find(p => p.code === w.pack && p.price === w.price) ?? remembered(w), [opened], w.wallet); } catch (error) { setProblem((error as Error).message); }
+  };
+  // The shop's own offer for every real card on screen. A brand-new card can take a few seconds before it has one.
+  const { offer: askOffer } = shop, wanted = (collection ? rips.filter(c => c.real && c.real.on === shop.on && c.outcome !== 'sold' && now - Date.parse(c.at) < 72.5 * 3600_000).map(c => c.id) : opening?.rips.filter(r => r.real && r.outcome === 'open').map(r => r.card.id) ?? []).slice(0, 30).join(' ');
+  useEffect(() => {
+    if (!wanted) return; let alive = true, timer: ReturnType<typeof setTimeout>;
+    const ask = async (left: string[], tries: number) => { const again: string[] = []; for (const id of left) { if (!alive) return; const o = await askOffer(id); if (!o?.open) again.push(id); } if (alive && again.length && tries > 0) timer = setTimeout(() => void ask(again, tries - 1), 4000); };
+    void ask(wanted.split(' '), collection ? 0 : 6); return () => { alive = false; clearTimeout(timer); };
+  }, [wanted, askOffer, collection]);
   /** Takes the pack out of a gift. The card is settled on the server; what follows is the same opening as always. */
   const unwrap = async () => {
     if (preparing || unwrapping || visit.gift?.state !== 'open' || visit.gift.mine) return; sound.current?.wake(); setUnwrapping(true); setProblem('');
@@ -164,16 +209,34 @@ export default function PacksPage({ mode, wallet, link }: { mode: 'light' | 'dar
     setReached(-1); setOpening({ ...opening, at }); if (scene.current) void scene.current.open(opening.rips[at].card, pictures.current[at]!); else setPhase('shown');
   };
   const layOut = () => { if (!opening) return; if (scene.current) scene.current.tally(Math.max(...opening.rips.map(r => TIER_HEAT[r.card.tier]))); else setPhase('tally'); };
+  /** What just happened, for a few seconds. After that the space goes back to the odds. */
+  const briefly = (text: string) => { setNotice(text); setTimeout(() => setNotice(now => now === text ? '' : now), 7000); };
   /** The visitor has decided. Cards in `sell` are sold back, every other open card is kept. */
   const finish = (sell: string[], again: boolean) => {
-    if (!opening || preparing) return;
+    if (!opening || preparing || shop.step) return;
+    if (opening.rips.some(r => r.real)) { void settle(sell, again); return; }
     const done = opening.rips.map((r): Rip => r.outcome !== 'open' ? r : sell.includes(r.key) ? { ...r, outcome: 'sold', paid: sellBack(r.card.value, opening.pack.buyback) } : { ...r, outcome: 'kept' });
     if (!opening.replay) record(done, opening.pack); // A gift can be watched again from where it was opened; everything else goes on to the packs.
     if (visit.here && !(opening.replay && opening.gift)) leave();
     if (again) { void start(undefined, sell.length > 0); return; }
-    if (!opening.replay) { const sold = done.filter(r => r.outcome === 'sold'), kept = done.length - sold.length; setNotice(`Demo: ${[kept && `${plural(kept, 'card')} kept`, sold.length && `${plural(sold.length, 'card')} sold back for ${money(sold.reduce((sum, r) => sum + r.paid, 0))}`].filter(Boolean).join(', ')}.`); }
+    if (!opening.replay) { const sold = done.filter(r => r.outcome === 'sold'), kept = done.length - sold.length; briefly(`Demo: ${[kept && `${plural(kept, 'card')} kept`, sold.length && `${plural(sold.length, 'card')} sold back for ${money(sold.reduce((sum, r) => sum + r.paid, 0))}`].filter(Boolean).join(', ')}.`); }
     void close(sell.length > 0);
   };
+  /** The same decision about cards that are really owned. Kept cards need nothing: they are already in the wallet. */
+  const settle = async (sell: string[], again: boolean) => {
+    if (!opening) return; const going = opening.rips.filter(r => r.outcome === 'open' && sell.includes(r.key) && shop.offers[r.card.id]?.open); setSaleError('');
+    let done = opening.rips, failed = '';
+    if (going.length) {
+      try { const results = await shop.sell(going.map(r => ({ id: r.card.id, least: shop.offers[r.card.id]!.amount }))); done = done.map(r => { const x = results.find(s => s.card === r.card.id); return x && x.paid !== null ? { ...r, outcome: 'sold', paid: x.paid } : r; }); failed = results.find(r => r.paid === null)?.note ?? ''; }
+      catch (error) { setSaleError((error as Error).message); return; }
+    }
+    if (failed) { record(done.filter(r => r.outcome === 'sold'), opening.pack); setOpening({ ...opening, rips: done }); setSaleError(failed); return; }
+    const all = done.map((r): Rip => r.outcome === 'open' ? { ...r, outcome: 'kept' } : r), sold = all.filter(r => r.outcome === 'sold'), kept = all.length - sold.length; record(all, opening.pack);
+    await close(sold.length > 0); briefly([kept && `${plural(kept, 'card')} kept, in your wallet`, sold.length && `${plural(sold.length, 'card')} sold for ${money(sold.reduce((sum, r) => sum + r.paid, 0))}`].filter(Boolean).join(', ') + '.');
+    if (again && pack) { setPayError(''); setCheckout({ pack, count }); }
+  };
+  const sale: Selling | undefined = real ? { offers: shop.offers, step: shop.step ? shop.step === 'paying' ? 'Selling…' : STEP_TEXT[shop.step] : '', problem: saleError } : undefined;
+  useEffect(() => { setSaleError(''); }, [opening?.at, collection]);
   // Buttons come and go during an opening; keyboard focus always moves to the one that continues it.
   useEffect(() => { if (opening && !preparing && !sharing) (dialog.current?.querySelector<HTMLButtonElement>('[data-next]') ?? dialog.current)?.focus({ preventScroll: true }); }, [opening, phase, preparing, sharing]);
   const fresh = opening?.gift && !opening.replay && phase === 'shown', { seen } = visit;
@@ -185,7 +248,7 @@ export default function PacksPage({ mode, wallet, link }: { mode: 'light' | 'dar
     if (opening && holder.current && ids.length) ripReport.add(holder.current.toLowerCase(), opening.pack.code, ids);
   }, [opening, phase]);
   useEffect(() => { const send = () => void ripReport.send(); send(); addEventListener('online', send); return () => removeEventListener('online', send); }, []);
-  const share = (r: Rip) => { if (opening) setSharing({ pack: opening.pack, card: r.card, gift: opening.gift, note: opening.note }); };
+  const share = (r: Rip) => { if (opening) setSharing({ pack: opening.pack, card: r.card, gift: opening.gift, note: opening.note, ...(r.real ? { memo: r.real.memo } : {}) }); };
 
   // The card takes whatever space its details leave free: beside them on a wide screen, above them on a phone.
   const place = useCallback((r: DOMRect) => { const wide = Math.min(r.left - 20, Math.max(440, Math.min(640, innerWidth * 0.23))), edge = Math.min(40, innerHeight * 0.05); if (scene.current) scene.current.cardArea = beside() ? { left: Math.max(0, r.left - 60 - wide), top: edge, width: wide, height: innerHeight - 2 * edge } : { left: 0, top: 66, width: innerWidth, height: Math.max(120, r.top - 66) }; }, []);
@@ -212,7 +275,7 @@ export default function PacksPage({ mode, wallet, link }: { mode: 'light' | 'dar
 
   return <>
     <canvas ref={canvas} className="k-canvas" data-over={away} aria-hidden="true" hidden={flat}/>{flat && <div className="g-glow" aria-hidden="true"/>}
-    <div className="k-packs" data-away={away} data-tall={collection || (tall && way === 'rip')} data-battle={battling} inert={away || !!sharing}>
+    <div className="k-packs" data-away={away} data-tall={collection || (tall && way === 'rip')} data-battle={battling} inert={away || !!sharing || !!checkout}>
       <aside className="g-markets" aria-label="Pack categories"><p className="g-label">Card packs</p>
         {categories.map(name => { const from = packs.filter(p => p.category === name), low = Math.min(...from.map(p => p.price)); return <button className="market" key={name} aria-pressed={name === category} onClick={() => { setCategory(name); setCode(''); setNotice(''); }}>
           <span className="coin" aria-hidden="true">{name[0]}</span><span><strong>{name}</strong><small>From {money(low)}</small></span></button>; })}
@@ -226,7 +289,7 @@ export default function PacksPage({ mode, wallet, link }: { mode: 'light' | 'dar
         {pack && !flat && way === 'rip' && <span className="k-hint">{touch ? 'Double-tap' : 'Double-click'} any {money(pack.price)} pack to open it. Grab one to throw it.</span>}
       </section>
 
-      {collection ? <CollectionBoard cards={rips} packs={packs} onSell={sellOne} onShare={setSharing} onClose={() => setCollection(false)}/> : battling ? <BattleBoard b={b}/> : gifting ? <GiftBoard g={g} now={now}/> : <section className="g-center k-board" aria-label="Prizes and pulls">
+      {collection ? <CollectionBoard cards={rips} packs={packs} offers={shop.offers} wallet={shop.address} on={real?.on} step={sale?.step ?? ''} problem={saleError} onSell={card => void sellOne(card)} onShare={setSharing} onClose={() => setCollection(false)}/> : battling ? <BattleBoard b={b}/> : gifting ? <GiftBoard g={g} now={now}/> : <section className="g-center k-board" aria-label="Prizes and pulls">
         <div className="k-tabs"><div role="tablist" aria-label="Prizes and pulls">{([['inside', "What's inside"], ['pulls', 'Latest pulls']] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={board === id} onClick={() => setBoard(id)}>{label}</button>)}</div>
           {board === 'inside' && <span className="k-tiers" role="group" aria-label="Rarity">{[...TIERS].reverse().map(t => <button key={t} aria-pressed={tier === t} style={heat(t)} onClick={() => setTier(t)}><i/>{TIER_NAME[t]}{pack && <small>{percent(pack.odds[t])}</small>}</button>)}</span>}
           <button className="k-expand" aria-expanded={tall} onClick={() => setTall(!tall)}>{tall ? 'Show less' : 'See all'}</button>
@@ -238,19 +301,20 @@ export default function PacksPage({ mode, wallet, link }: { mode: 'light' | 'dar
       </section>}
 
       <div className="k-side">{battling ? <BattleTicket b={b} shown={shown}/> : gifting ? <GiftTicket g={g} shown={shown} pack={pack} onPack={setCode}/> : <aside className="g-ticket k-ticket" aria-label="Rip packs">
-        <div className="g-ticketheading"><h3>Rip</h3><span>Demo, replays real pulls</span></div>
+        <div className="g-ticketheading"><h3>Rip</h3>{selling ? <span className="k-money" role="group" aria-label="Real or demo packs"><button aria-pressed={!demo} onClick={() => { setDemo(false); setNotice(''); setProblem(''); }}>{real!.on === 'devnet' ? 'Test money' : 'Real'}</button><button aria-pressed={demo} onClick={() => { setDemo(true); setNotice(''); setProblem(''); }}>Demo</button></span> : <span>Demo, replays real pulls</span>}</div>
+        {shop.waiting.length > 0 && <div className="k-waiting" role="status"><strong>Waiting to open</strong><ul>{shop.waiting.map(w => <li key={w.memo}><span>{money(w.price)} {w.category}</span><button className="g-secondary" disabled={!!shop.step || !!opening} onClick={() => void openWaiting(w)}>{shop.step === 'opening' ? 'Opening…' : 'Open'}</button></li>)}</ul></div>}
         {pack ? <><div className="k-scroll">
           <div className="k-editions" role="radiogroup" aria-label="Pack">{shown.map(p => <button key={p.code} role="radio" aria-checked={p === pack} style={{ '--heat': heatColour(0.24 + 0.76 * priceHeat(p.price)) } as CSSProperties} title={`${p.edition.startsWith('$') ? p.category : p.edition}, ${money(p.price)}`} onClick={() => { setCode(p.code); setNotice(''); }}><i/>{money(p.price)}{shown.filter(o => o.price === p.price).length > 1 && <small>{p.edition}</small>}</button>)}</div>
           <div className="g-fields"><div className="g-field"><label>You pay</label><div className="g-amountrow"><output>{(pack.price * count).toLocaleString('en-US')}</output><span className="k-token">USDC</span>
               <span className="k-count" role="group" aria-label="How many packs"><button aria-label="One pack fewer" disabled={count <= 1} onClick={() => setCount(count - 1)}>−</button><b aria-live="polite">{count}</b><button aria-label="One pack more" disabled={count >= MAX_PACKS} onClick={() => setCount(count + 1)}>+</button></span></div>
               <small>{count} × {money(pack.price)} {pack.edition.startsWith('$') ? pack.category : pack.edition} pack</small></div>
             <span className="g-downarrow" aria-hidden="true">↓</span>
-            <div className="g-field"><label>You receive</label><div className="g-amountrow"><output>{pack.category === 'Watches' ? plural(count, 'watch or card', 'watches or cards') : plural(count, 'graded card')}</output></div><small>{count > 1 ? 'Each worth' : 'Worth'} {money(pack.ranges.common.from)} or more, from {stock.toLocaleString('en-US')} in stock</small></div></div>
-          <label className="k-switch"><span><strong>Auto-sell commons</strong><small>{autoSell ? `Commons turn into USDC at ${pack.buyback}% of their value. You decide about the rest.` : 'Off. You decide about every card.'}</small></span><input type="checkbox" role="switch" checked={autoSell} onChange={e => setAutoSell(e.target.checked)}/></label>
-          <ul className="k-odds" aria-label="Chances">{[...TIERS].reverse().map(t => <li key={t} style={heat(t)}><span>{TIER_NAME[t]}</span><span>{money(pack.ranges[t].from)}{t === 'epic' ? '+' : ` to ${money(pack.ranges[t].to)}`}</span><strong>{percent(pack.odds[t])}</strong><b style={{ width: `${Math.max(1.5, pack.odds[t] * 100)}%` }}/></li>)}</ul>
-          <div className="g-details"><div className="g-detail"><span>Sell it straight back for</span><span>{pack.buyback}% of its value</span></div>
-            {back !== null && <div className="g-detail" title="Average card value × buyback, as a share of the pack price"><span>Average return if sold back</span><span>{back.toFixed(1)}%</span></div>}</div>
-          </div><div className="k-buy"><p className="k-note" aria-live="polite">{problem || notice}{(list.value?.stale || pulls.value?.stale) && ' The supplier is not answering, so these figures may be a few minutes old.'}</p><button className="g-action" ref={ripButton} disabled={preparing || !pulls.value?.data.length} onClick={() => void start()}>{preparing ? `Getting your ${count > 1 ? 'cards' : 'card'}…` : pulls.value ? count > 1 ? `Rip ${count} demo packs` : 'Rip a demo pack' : pulls.error ? 'Pulls did not load' : 'Loading…'}</button></div>
+            <div className="g-field"><label>You receive</label><div className="g-amountrow"><output>{pack.category === 'Watches' ? plural(count, 'watch or card', 'watches or cards') : plural(count, 'graded card')}</output></div><small>{count > 1 ? 'Each worth' : 'Worth'} {money(pack.ranges.common.from)} or more</small></div></div>
+          {(!buying || pack.turbo) && <label className="k-switch"><span><strong>Auto-sell commons</strong><small>{autoSell ? `Commons turn into USDC at ${pack.buyback}% of their value. You decide about the rest.` : 'Off. You decide about every card.'}</small></span><input type="checkbox" role="switch" checked={autoSell} onChange={e => setAutoSell(e.target.checked)}/></label>}
+          <Odds pack={pack}/>
+          <div className="g-details"><div className="g-detail"><span>Cards in stock</span><span>{stock.toLocaleString('en-US')}</span></div><div className="g-detail"><span>Sell it straight back for</span><span>{pack.buyback}% of its value</span></div>
+            {back !== null && !(buying && real!.on === 'devnet') && <div className="g-detail" title="Average card value × buyback, as a share of the pack price"><span>Average return if sold back</span><span>{back.toFixed(1)}%</span></div>}</div>
+          </div><div className="k-buy"><p className="k-note" aria-live="polite">{problem || notice}{(list.value?.stale || pulls.value?.stale) && ' The supplier is not answering, so these figures may be a few minutes old.'}</p>{elsewhere && <button className="m-link" onClick={elsewhere}>Real packs are on Solana</button>}{buying ? <button className="g-action" ref={ripButton} disabled={preparing || !!shop.step} onClick={() => void start()}>{preparing ? 'Getting your cards…' : !real!.wallet ? 'Connect wallet to buy' : count > 1 ? `Buy ${count} packs` : 'Buy this pack'}</button> : <button className="g-action" ref={ripButton} disabled={preparing || !pulls.value?.data.length} onClick={() => void start()}>{preparing ? `Getting your ${count > 1 ? 'cards' : 'card'}…` : pulls.value ? count > 1 ? `Rip ${count} demo packs` : 'Rip a demo pack' : pulls.error ? 'Pulls did not load' : 'Loading…'}</button>}</div>
         </> : <p className="k-note">{list.value ? 'No packs are open in this category right now.' : 'Loading…'}</p>}
       </aside>}
         <CollectionBox cards={rips} onOpen={() => setCollection(true)}/>
@@ -269,9 +333,10 @@ export default function PacksPage({ mode, wallet, link }: { mode: 'light' | 'dar
       {phase === 'sealed' && <div className="k-prompt"><strong>Burn it open</strong><span>Press and drag across the metal</span><span className="k-done" ref={melted}/><button className="g-connect" data-next onClick={() => scene.current?.melt()}>Open it for me</button></div>}
       {(phase === 'climbing' || phase === 'facedown' || phase === 'turning') && <ol className="k-scale" aria-hidden="true">{TIERS.map((t, i) => <li key={t} style={heat(t)} data-lit={i <= reached} data-now={i === reached}>{TIER_NAME[t]}</li>)}</ol>}
       {phase === 'facedown' && <div className="k-prompt k-prompt-low"><button className="g-connect" data-next onClick={() => scene.current?.release()}>Turn it over</button></div>}
-      {phase === 'shown' && <Result key={current.key} opening={opening} flat={flat} busy={preparing} ago={ago(current.card.at, now)} onPlace={place} onNext={next} onRest={layOut} onShare={() => share(current)} onFinish={finish}/>}
-      {phase === 'tally' && <Tally opening={opening} busy={preparing} onTurn={t => sound.current?.card(t)} onShare={share} onFinish={finish}/>}
+      {phase === 'shown' && <Result key={current.key} opening={opening} flat={flat} busy={preparing || !!shop.step} selling={sale} ago={ago(current.card.at, now)} onPlace={place} onNext={next} onRest={layOut} onShare={() => share(current)} onFinish={finish}/>}
+      {phase === 'tally' && <Tally opening={opening} busy={preparing || !!shop.step} selling={sale} onTurn={t => sound.current?.card(t)} onShare={share} onFinish={finish}/>}
     </div>}
+    {checkout && real?.wallet && (buying || shop.step) && <Checkout pack={checkout.pack} count={checkout.count} turbo={autoSell && !!checkout.pack.turbo} test={real.on === 'devnet'} balance={shop.balance} step={shop.step} problem={payError} onPay={() => void pay()} onTrade={real.trade} onClose={() => setCheckout(null)}/>}
     {sharing && <ShareSheet {...sharing} wallet={wallet} onClose={() => setSharing(null)}/>}
   </>;
 }

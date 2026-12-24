@@ -3,7 +3,7 @@
 // No accounts, no names and no money: a visitor is a random key that only their browser holds.
 import type { Sql } from '../../agent-wallet/src/store.js';
 import { PACK_CODE } from '../../packs/src/normalize.js';
-import type { Pack, Pull } from '../../packs/src/types.js';
+import type { Card, Pack, Pull } from '../../packs/src/types.js';
 import { cleanNote, GIFT_API, MAX_GIFT, OPENED_API, PICTURE, RIP_API, SHARE_ID, type Gift, type Shared } from './gift.js';
 import { createWalletRips, HttpError, readWallet, WALLET_TABLES } from './wallet-rips.js';
 
@@ -43,7 +43,8 @@ export function readPicture(value: unknown): string {
   throw wrong;
 }
 
-export function createGifts({ open, packs, now = Date.now }: { open: () => Sql | Promise<Sql>; packs: (request: Request) => Promise<Response | null>; now?: () => number }) {
+/** `bought` looks up a pack that was really paid for, by its order number. */
+export function createGifts({ open, packs, now = Date.now, bought }: { open: () => Sql | Promise<Sql>; packs: (request: Request) => Promise<Response | null>; now?: () => number; bought?: (memo: unknown) => Promise<{ pack: string; card: Card } | null> }) {
   let ready: Sql | undefined;
   const sql = async () => { if (ready) return ready; const db = await open(); for (const table of TABLES) await db.run(table, []); return ready = db; };
   const wallets = createWalletRips({ sql, now });
@@ -108,15 +109,17 @@ export function createGifts({ open, packs, now = Date.now }: { open: () => Sql |
   }
 
   async function shareRip(body: Record<string, unknown>, key: string): Promise<Shared> {
-    const picture = readPicture(body.picture), wallet = body.wallet === undefined ? '' : readWallet(body.wallet); let pack: Pack | undefined, card: Pull | undefined, note = '';
+    const picture = readPicture(body.picture), wallet = body.wallet === undefined ? '' : readWallet(body.wallet); let pack: Pack | undefined, card: Pull | undefined, note = '', real = false;
     if (body.gift !== undefined) {
       const row = await load(body.gift), slot = await slotOf(row.id, await guest(row.id, key)); if (slot === null) throw new HttpError(403, 'You have not opened this gift.');
       ({ pack, note } = row.doc); card = row.doc.deck[slot];
+    } else if (body.memo !== undefined) {
+      const found = await bought?.(body.memo); if (found) { pack = await findPack(found.pack); card = { ...found.card, at: new Date(now()).toISOString(), wallet: '' }; real = true; }
     } else {
       pack = await findPack(body.pack); card = pack && (await read<Pull[]>(`pulls?pack=${pack.code}`)).find(p => p.id === body.card);
     }
     if (!pack || !card) throw new HttpError(409, 'This pull is too old for its own page.');
-    const db = await sql(), shared: Shared = { id: token(9), made: now(), pack, card, gift: body.gift !== undefined, note };
+    const db = await sql(), shared: Shared = { id: token(9), made: now(), pack, card, gift: body.gift !== undefined, note, ...(real ? { real } : {}) };
     await db.run('DELETE FROM shared_rips WHERE made < ? OR id IN (SELECT id FROM shared_rips ORDER BY made DESC LIMIT -1 OFFSET ?)', [now() - RIP_MS, MAX_RIPS - 1]);
     await db.run('INSERT INTO shared_rips (id, doc, picture, made) VALUES (?, ?, ?, ?)', [shared.id, JSON.stringify(shared), picture, shared.made]);
     if (wallet) await wallets.shared(shared.id, wallet); // Never in `shared`, which everybody with the link can read.

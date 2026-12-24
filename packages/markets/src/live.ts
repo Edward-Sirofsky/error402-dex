@@ -1,0 +1,40 @@
+// The launch switch. What can be done with real money is decided by settings on the server, so nothing opens by accident
+// with an ordinary release, and it can be opened or closed again without building the website anew.
+import { isAddress } from 'viem';
+import { isSolanaAddress } from './base58.js';
+import { MAX_FEE_BPS, type ChainId, type Fee } from './types.js';
+export const LIVE_API = '/api/live';
+export type PackNetwork = 'mainnet' | 'devnet';
+export type Live = { swaps: Record<ChainId, boolean>; packs: Record<PackNetwork, boolean>; fees: Record<ChainId, Fee | null> };
+export type LiveSettings = {
+  /** Which chains can be swapped on: "solana,avalanche". */
+  LIVE_SWAPS?: string;
+  /** Where real packs can be bought: "mainnet" costs real money, "devnet" uses test money. */
+  LIVE_PACKS?: string;
+  /** Our own fee, as "receiver:basis points". Off when not set. Solana needs a Jupiter referral account. */
+  SOLANA_FEE?: string; AVALANCHE_FEE?: string;
+  /** Country codes in which packs cannot be bought, such as "GB,NL". */
+  PACKS_BLOCKED?: string;
+  /** Collector Crypt partner key. Only ever used on the server. */
+  COLLECTOR_CRYPT_KEY?: string;
+};
+export const CLOSED: Live = { swaps: { solana: false, avalanche: false }, packs: { mainnet: false, devnet: false }, fees: { solana: null, avalanche: null } };
+const has = (list: string | undefined, word: string) => (list ?? '').toLowerCase().split(/[\s,]+/).includes(word);
+function fee(text: string | undefined, valid: (address: string) => boolean): Fee | null {
+  const [receiver = '', bps = ''] = (text ?? '').split(':').map(part => part.trim());
+  return valid(receiver) && /^\d{1,3}$/.test(bps) && Number(bps) > 0 && Number(bps) <= MAX_FEE_BPS ? { receiver, bps: Number(bps) } : null;
+}
+export const readLive = (set: LiveSettings): Live => ({
+  swaps: { solana: has(set.LIVE_SWAPS, 'solana'), avalanche: has(set.LIVE_SWAPS, 'avalanche') }, packs: { mainnet: has(set.LIVE_PACKS, 'mainnet'), devnet: has(set.LIVE_PACKS, 'devnet') },
+  fees: { solana: fee(set.SOLANA_FEE, isSolanaAddress), avalanche: fee(set.AVALANCHE_FEE, address => isAddress(address)) },
+});
+/** What the website makes of the answer. Anything unexpected means closed. */
+export function parseLive(raw: unknown): Live {
+  const r = raw as Partial<Live> | null, on = (v: unknown) => v === true;
+  const one = (f: Fee | null | undefined, valid: (address: string) => boolean): Fee | null => f && valid(String(f.receiver)) && Number.isInteger(f.bps) && f.bps > 0 && f.bps <= MAX_FEE_BPS ? { receiver: f.receiver, bps: f.bps } : null;
+  return { swaps: { solana: on(r?.swaps?.solana), avalanche: on(r?.swaps?.avalanche) }, packs: { mainnet: on(r?.packs?.mainnet), devnet: on(r?.packs?.devnet) },
+    fees: { solana: one(r?.fees?.solana, isSolanaAddress), avalanche: one(r?.fees?.avalanche, address => isAddress(address)) } };
+}
+export const liveApi = (settings: () => LiveSettings) => async (request: Request): Promise<Response | null> => new URL(request.url).pathname !== LIVE_API ? null
+  : Response.json(readLive(settings()), { headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+export const blockedIn = (settings: LiveSettings, country: string | null): boolean => !!country && has(settings.PACKS_BLOCKED, country.toLowerCase());

@@ -1,7 +1,9 @@
-# error402 DEX — zkSYS testnet
+# error402 DEX
 
 A spot DEX on the zkSYS testnet (chain ID 57057): unmodified Uniswap V2 contracts, a wrapped native test token, and
-the trading website served at the public beta. **Testnet only. Test assets only. Not audited for mainnet use.**
+the trading website served at the public beta. The website can also swap on Solana and Avalanche and open real card packs
+on Solana. **Those parts use real money, are switched off until the operator turns them on, and have not been audited by
+an outside party.** Everything on zkSYS uses test assets only.
 
 ## What is in this repository
 
@@ -10,6 +12,7 @@ the trading website served at the public beta. **Testnet only. Test assets only.
 | `packages/dex` | Contract artifacts and compilation (`src/contracts.ts`), protocol-fee configuration (`src/fees.ts`), shared chain/ABI constants (`src/shared.ts`), `WrappedTestSYS.sol`, the local test token `TestUSD.sol`, the testnet deployment record, and tests that deploy everything on a local in-process EVM (Hardhat's EDR) |
 | `packages/dex/deployments/zksys-testnet.json` | Addresses and transaction hashes of the live testnet deployment |
 | `packages/wallet-check` | The website (React + viem): swaps with automatic quotes, liquidity, price chart, transaction-status recovery |
+| `packages/markets` | Solana and Avalanche: prices, routes, the checks on every transaction, real packs, the launch switch |
 | `packages/packs`, `packages/battles` | Card pack data and demo openings; the rules and server of pack battles |
 | `packages/gifts` | Gift links, shared pulls and their link previews |
 | `packages/agent-connector`, `packages/agent-wallet` | The tools for Claude and Codex; the practice wallet and its limits |
@@ -52,6 +55,34 @@ Claude and Codex can connect to error402 at `/mcp` and prepare trades and pack o
 An agent can also get its own **agent wallet**: it swaps coins, buys packs, sells cards and sends money to wallets the owner saved by name, inside limits the owner set. It holds practice money only. Its rules are in `packages/agent-wallet`.
 
 The steps are on the **Agents** page. See [the agent integration guide](docs/AGENT_INTEGRATION.md) for the tools, for hosting `/mcp`, and for running the connector as a local program instead.
+
+## Solana and Avalanche
+
+Swaps use other people's liquidity: Jupiter finds the route on Solana and KyberSwap on Avalanche, so no pool of our own is
+needed. Real card packs on Solana are sold, drawn and paid out by Collector Crypt. The website never holds a key or a coin.
+Visitors sign in their own wallet, and before it opens the page checks the transaction itself:
+
+- **Swaps:** the coins, the amount, the least that has to arrive and who receives it are exactly what is on screen. On
+  Solana the network runs the transaction first, and it is refused if anything else in the wallet would get less or
+  somebody else would gain control over it. On Avalanche only the known router is called and only the exact amount is
+  approved.
+- **Packs:** the payment is exactly the price and can only reach the card shop. A paid pack that did not open, for example
+  after a lost connection, stays on the page until it is opened or refunded.
+- **Sales:** the same trial run has to show the offered USDC arriving before the card may leave the wallet.
+
+Nothing is on sale until the operator sets these. Without them the hosted website shows prices and demo packs only:
+
+| Setting | Meaning |
+|---|---|
+| `LIVE_SWAPS` | `solana`, `avalanche` or `solana,avalanche` |
+| `LIVE_PACKS` | `devnet`, `mainnet` or both |
+| `PACKS_BLOCKED` | Country codes where packs are not sold, such as `GB,NL` |
+| `SOLANA_FEE`, `AVALANCHE_FEE` | An optional fee as `receiver:hundredths of a percent`, such as `<address>:20` for 0.2% |
+| `COLLECTOR_CRYPT_KEY` | Optional partner key. It stays on the server. |
+
+They are read on every request, so clearing one stops sales at once, also on pages that are already open. Packs that were
+paid for can still be opened and cards can still be sold back. The dev server switches everything on, **with real money on
+the main networks**. `npx tsx packages/markets/live/check.ts` checks real routes on both networks without signing anything.
 
 ## Gifts and shared pulls
 

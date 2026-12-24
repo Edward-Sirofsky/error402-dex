@@ -1,0 +1,12 @@
+{
+  "name": "@error402/markets",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Swaps on Solana (Jupiter) and Avalanche (KyberSwap) and real card packs (Collector Crypt), with every transaction checked before a wallet is asked to sign it",
+  "dependencies": {
+    "@noble/curves": "1.9.1",
+    "@noble/hashes": "1.8.0",
+    "viem": "2.58.14"
+  }
+}

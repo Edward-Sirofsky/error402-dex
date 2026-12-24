@@ -13,7 +13,7 @@ export const RULES: [string, Kind][] = [
 ];
 const ALL = RULES.map(([s]) => s).join(',');
 // Menus open above other content, so they carry CSS glass; so does the bar that stays put on a phone while the page scrolls.
-const NOT_IN = '.n-menu, .g-wallet-picker, .f-share, [hidden]';
+const NOT_IN = '.n-menu, .g-wallet-picker, .f-share, .m-veil, .g-looks, [hidden]';
 const TOUCHED = 'button, label, .g-nav, .g-theme-toggle';
 // These only exist while they are chosen or under the pointer; at rest there is nothing to see.
 const BARE = '.market, .g-pool-row, .g-periods button, .k-tabs button, .g-sides button, .g-mobile-switch button, .g-nav button, .k-count button';

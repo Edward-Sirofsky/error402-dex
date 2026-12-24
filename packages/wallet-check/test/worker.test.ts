@@ -15,6 +15,7 @@ it('refuses other host names, other websites and anything but reading pack data'
   expect((await ask('/mcp/status', { headers: { origin: 'https://evil.example' } })).status).toBe(403);
   expect((await ask('/api/packs/list', { method: 'POST' })).status).toBe(405);
 });
+it('refuses anything larger than a shared picture before reading it', async () => { for (const path of ['/api/rips', '/api/battles', '/api/till/order']) expect((await ask(path, { method: 'POST', body: 'x', headers: { 'content-length': '800000' } })).status).toBe(413); });
 it('slows one busy visitor down without touching the others', () => {
   const now = 1_000_000; for (let i = 0; i < 90; i++) expect(tooMany('a', now)).toBe(false);
   expect(tooMany('a', now)).toBe(true); expect(tooMany('b', now)).toBe(false); expect(tooMany('a', now + 61_000)).toBe(false);

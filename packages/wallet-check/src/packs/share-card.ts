@@ -32,7 +32,7 @@ function lines(ctx: CanvasRenderingContext2D, text: string, width: number): stri
   for (const word of text.split(' ')) { const longer = line ? `${line} ${word}` : word; if (line && ctx.measureText(longer).width > width) { out.push(line); line = word; } else line = longer; }
   out.push(line); if (out.length > 2) { out.length = 2; out[1] += '…'; } return out;
 }
-export async function drawShare(pack: Pick<Pack, 'price' | 'category'>, card: Pull, note = ''): Promise<string> {
+export async function drawShare(pack: Pick<Pack, 'price' | 'category'>, card: Pull, note = '', real = false): Promise<string> {
   const front = new Image(); front.src = `/api/packs/image/${card.front}`;
   await Promise.all([loadDisplayFont(), front.decode()]);
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
@@ -55,11 +55,11 @@ export async function drawShare(pack: Pick<Pack, 'price' | 'category'>, card: Pu
   ctx.fillStyle = warm; ctx.beginPath(); ctx.arc(TEXT + 11, y - 12, 11, 0, Math.PI * 2); ctx.fill(); ctx.font = body(36, 600); ctx.fillText(`${TIER_NAME[card.tier]} pull`, TEXT + 38, y);
   y += 146; ctx.fillStyle = '#fff'; fit(ctx, money(card.value), RIGHT - TEXT, 150, 700); ctx.fillText(money(card.value), TEXT - 6, y);
   y += 72; ctx.font = body(42, 600); ctx.fillStyle = '#eef3f9'; name.forEach((line, i) => ctx.fillText(line, TEXT, y + i * 52)); y += (name.length - 1) * 52;
-  y += 50; ctx.font = body(29); ctx.fillStyle = '#c3cedb'; ctx.fillText(`from a ${money(pack.price)} ${pack.category} demo pack`, TEXT, y); if (note) ctx.fillText(note, TEXT, y + 40);
+  y += 50; ctx.font = body(29); ctx.fillStyle = '#c3cedb'; ctx.fillText(`from a ${money(pack.price)} ${pack.category}${real ? '' : ' demo'} pack`, TEXT, y); if (note) ctx.fillText(note, TEXT, y + 40);
 
   // The name of the site, as large as anything people have to remember.
   const scale = 252 / WORDMARK.width; ctx.save(); ctx.translate(TEXT, 558 - 21.6 * scale); ctx.scale(scale, scale);
-  for (const [path, colour] of [[WORDMARK.letters, '#fff'], [WORDMARK.cold, '#5da4ee'], [WORDMARK.hot, '#ffbf58']] as const) { ctx.fillStyle = colour; ctx.fill(new Path2D(path)); }
+  for (const [path, colour] of [[WORDMARK.letters, '#fff'], [WORDMARK.cold, '#5da4ee'], [WORDMARK.hot, '#e2a552']] as const) { ctx.fillStyle = colour; ctx.fill(new Path2D(path)); }
   ctx.restore(); displayFont(ctx, 27, 600); ctx.textAlign = 'right'; ctx.fillStyle = '#eef3f9'; ctx.fillText('error402.io', RIGHT, 557);
   for (const quality of [0.9, 0.8, 0.65]) { const made = canvas.toDataURL('image/jpeg', quality); if (made.length < 540_000) return made; }
   throw new Error('The picture could not be made.');

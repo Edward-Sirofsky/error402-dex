@@ -1,6 +1,6 @@
 // Draws glass. Each pane bends, softens and dims whatever light is behind it, its rim lights up only where that light
 // passes, and buttons are heated from below by the pointer. The page's own text and controls stay ordinary HTML on top.
-import { DARK, LIGHT, PAGE, toLab } from '../packs/heat';
+import { pageOf, rampOf, type Shade } from '../packs/heat';
 import { LIGHT_GLSL, type Pose } from './light';
 
 export type Kind = 'panel' | 'bar' | 'well' | 'button' | 'primary' | 'tile' | 'lit';
@@ -76,12 +76,12 @@ void main(){
   float up=p.y/b.y*.5+.5, low=(p.y+b.y);
   // Dark glass keeps what is behind it under a ceiling, so text on it is always readable.
   float ceiling=uB.z*(1.+2.6*pow(e,7.)); vec3 thru=back*uA.y; float l=lum(thru); thru*=ceiling*(1.-exp(-l/ceiling))/max(l,1e-4);
-  vec3 night=thru+vec3(.0052,.0058,.0078)*uB.w*(.7+.6*up)+beside*exp(d/5.)*.2*uB.x;
+  vec3 night=thru+mix(vec3(.0052,.0058,.0078),vec3(.0100,.0056,.0040),uEmber)*uB.w*(.7+.6*up)+beside*exp(d/5.)*.2*uB.x;
   // White glass is clearer towards its edge, where it gathers the colours around it, and a little cooler where it is thickest.
   vec3 day=mix(azure(back),vec3(1.),uC.x*(1.-.62*e*e*e*step(.05,uA.z)*(1.-sunk)))*mix(vec3(.955,.98,1.),vec3(1.),smoothstep(0.,.8,up));
   day=mix(day,min(day,vivid(beside,1.25)),e*e*.5*(1.-sunk)*clamp(uB.x*1.4-.4,.2,1.)); day*=1.-sunk*(vec3(.085,.045,.012)+vec3(.14,.085,.035)*exp(-(b.y-p.y)/5.));
   vec3 c=mix(day,night,uDark);
-  if(primary>.5) c=mix(mix(toLinear(vec3(.02,.33,.74)),toLinear(vec3(.05,.44,.87)),up),mix(toLinear(vec3(.055,.20,.41)),toLinear(vec3(.12,.375,.68)),.15+.5*(1.-up)),uDark)*(1.-.18*press)+thru*.5*uDark;
+  if(primary>.5) c=mix(mix(toLinear(vec3(.02,.33,.74)),toLinear(vec3(.05,.44,.87)),up),mix(mix(toLinear(vec3(.055,.20,.41)),toLinear(vec3(.12,.375,.68)),.15+.5*(1.-up)),mix(toLinear(vec3(.36,.105,.03)),toLinear(vec3(.70,.255,.06)),.12+.5*(1.-up)),uEmber),uDark)*(1.-.18*press)+thru*.5*uDark;
   // Heat from below, centred on the pointer, with a fainter answer in the opposite top corner.
   float cx=mix(0.,uCursor.x,hover), span=mix(b.x*.62+8.,min(b.x*.9,70.)+14.,hover*.8);
   float side=exp(-pow((p.x-cx)/span,2.)), rise=exp(-low/(small*.3+3.+hover*3.)), t=heat*(.16+.84*side)*rise;
@@ -93,7 +93,7 @@ void main(){
   if(uDark>.5||primary>.5) c+=burn(.2+.26*s)*.22*dotted*s*(1.-.35*primary); else c=mix(c,ink(.5),dotted*s*.42);
   // The rim: a hairline that is faint by itself and bright wherever the light runs past behind it.
   float line=clamp(1.-abs(d+.75)/.95,0.,1.), top=max(n.y,0.), corner=pow(max(dot(n,normalize(vec2(-.55,.84))),0.),5.);
-  vec3 lineNight=vec3(.026,.030,.040)*(.5+1.5*top)+beside*2.1+corner*.13+burn(clamp(heat*(.25+.95*side)*exp(-low/(small*.5+4.)),0.,1.))*1.1;
+  vec3 lineNight=mix(vec3(.026,.030,.040),vec3(.060,.031,.016),uEmber)*(.5+1.5*top)+beside*2.1+corner*mix(vec3(.13),vec3(.17,.105,.06),uEmber)+burn(clamp(heat*(.25+.95*side)*exp(-low/(small*.5+4.)),0.,1.))*1.1;
   if(uDark>.5){ c=mix(c,c+lineNight,line*clamp(uB.x,0.,1.)); c+=lineNight*line*max(uB.x-1.,0.); }
   else {
     // On white: a fine cool outline, a bright bevel just inside it, brightest at the top, and full colour where the button is hot.
@@ -162,10 +162,10 @@ export class GlassLayer {
   private draw() { this.gl.drawArrays(this.gl.TRIANGLES, 0, 3); }
 
   /** The page's own light. top: where this canvas starts, measured from the top of the window. */
-  light(time: number, pose: Pose, dark: number, heat: number, view: { w: number; h: number; top: number }) {
+  light(time: number, pose: Pose, shade: Shade, heat: number, view: { w: number; h: number; top: number }) {
     const { gl } = this, p = this.programs.light; this.gamma = 0; this.use(p, this.sharp);
-    gl.uniform3fv(p.at('uRamp'), blend(dark)); gl.uniform3fv(p.at('uPage'), toLab(dark > 0.5 ? PAGE.dark : PAGE.light)); gl.uniform2f(p.at('uView'), view.w, view.h); gl.uniform2f(p.at('uOrigin'), 0, view.h - view.top - this.h);
-    gl.uniform1f(p.at('uScale'), this.detail); gl.uniform1f(p.at('uTime'), time); gl.uniform1f(p.at('uDark'), dark); gl.uniform1f(p.at('uHeat'), heat); gl.uniform4f(p.at('uPose'), ...pose); this.draw();
+    gl.uniform3fv(p.at('uRamp'), rampOf(shade).flat()); gl.uniform3fv(p.at('uPage'), pageOf(shade)); gl.uniform1f(p.at('uEmber'), shade.ember); gl.uniform2f(p.at('uView'), view.w, view.h); gl.uniform2f(p.at('uOrigin'), 0, view.h - view.top - this.h);
+    gl.uniform1f(p.at('uScale'), this.detail); gl.uniform1f(p.at('uTime'), time); gl.uniform1f(p.at('uDark'), shade.dark); gl.uniform1f(p.at('uHeat'), heat); gl.uniform4f(p.at('uPose'), ...pose); this.draw();
   }
   /** Uses what is already on the canvas (the floating packs) as the picture behind the glass. */
   capture() { const { gl } = this; gl.bindFramebuffer(gl.FRAMEBUFFER, null); this.bind(0, this.captured); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); this.gamma = 1; }
@@ -183,11 +183,11 @@ export class GlassLayer {
     gl.uniform1i(p.at('uSharp'), 0); gl.uniform1i(p.at('uSoft'), 1); gl.uniform2f(p.at('uSize'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform1f(p.at('uTime'), time); gl.uniform1f(p.at('uDark'), dark); this.draw();
   }
   /** Panes in page order, so a button is drawn on top of the panel it sits in. Positions in canvas pixels, y down. */
-  panes(list: Pane[], time: number, dark: number) {
+  panes(list: Pane[], time: number, { dark, ember }: Shade) {
     if (!list.length) return;
     const { gl, dpr } = this, p = this.programs.glass, H = this.h; this.use(p, null); this.bind(0, this.gamma ? this.captured : this.sharp!.map); this.bind(1, this.soft!.map);
     gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.SCISSOR_TEST);
-    gl.uniform3fv(p.at('uRamp'), DARK.flat()); gl.uniform1i(p.at('uSharp'), 0); gl.uniform1i(p.at('uSoft'), 1); gl.uniform2f(p.at('uSize'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform1f(p.at('uDpr'), dpr); gl.uniform1f(p.at('uTime'), time); gl.uniform1f(p.at('uDark'), dark); gl.uniform1f(p.at('uGamma'), this.gamma);
+    gl.uniform3fv(p.at('uRamp'), rampOf({ dark: 1, ember: ember * dark }).flat()); gl.uniform1f(p.at('uEmber'), ember); gl.uniform1i(p.at('uSharp'), 0); gl.uniform1i(p.at('uSoft'), 1); gl.uniform2f(p.at('uSize'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform1f(p.at('uDpr'), dpr); gl.uniform1f(p.at('uTime'), time); gl.uniform1f(p.at('uDark'), dark); gl.uniform1f(p.at('uGamma'), this.gamma);
     for (const g of list) {
       const k = LOOK[g.kind], out = k.shade || g.hover > 0.01 || g.kind === 'primary' ? 64 : 2;
       const x0 = Math.max(g.x - out, g.clip[0], 0), y0 = Math.max(g.y - out, g.clip[1], 0), x1 = Math.min(g.x + g.w + out, g.clip[2], this.w), y1 = Math.min(g.y + g.h + out, g.clip[3], H);
@@ -203,5 +203,3 @@ export class GlassLayer {
     for (const p of Object.values(this.programs)) gl.deleteProgram(p.it); gl.deleteBuffer(this.corners); gl.deleteVertexArray(this.shape); this.sharp = this.soft = this.spare = null; this.captured = null; this.w = 0;
   }
 }
-const day = LIGHT.flat(), night = DARK.flat();
-const blend = (dark: number) => dark >= 1 ? night : dark <= 0 ? day : day.map((v, i) => v + (night[i] - v) * dark);

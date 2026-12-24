@@ -4,10 +4,10 @@ import icon from '../public/favicon.svg?raw';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CATCH_AT, HeatField } from '../src/packs/heat-field';
-import { DARK, heatColour, LIGHT, priceHeat, TIER_HEAT } from '../src/packs/heat';
+import { DARK, EMBER, heatColour, LIGHT, priceHeat, TIER_HEAT } from '../src/packs/heat';
 import { MARK, SHORT, WORDMARK } from '../src/mark';
 import page from '../src/packs/PacksPage.tsx?raw';
-import { CUTS } from '../src/packs/metal';
+import { PLATES, plateFor, SPORT_PLATES } from '../src/packs/relief';
 import { CATEGORY_ORDER } from '../../packs/src/normalize';
 import { TIERS } from '../../packs/src/types';
 import type { NetworkId } from '../src/network';
@@ -47,17 +47,23 @@ describe('the heat scale', () => {
     expect(priceHeat(25)).toBe(0); expect(priceHeat(5000)).toBeCloseTo(1); expect(priceHeat(100)).toBeLessThan(priceHeat(250)); expect(priceHeat(1e9)).toBe(1); expect(priceHeat(0)).toBe(0);
   });
   const channels = (heat: number, ramp = DARK) => heatColour(heat, ramp).match(/\d+/g)!.map(Number);
-  it.each([['dark', DARK], ['light', LIGHT]])('never passes through purple on the way from blue to gold (%s)', (_, ramp) => {
+  it.each([['dark', DARK], ['light', LIGHT], ['ember', EMBER]])('never passes through purple on the way from blue to gold (%s)', (_, ramp) => {
     for (let i = 0; i <= 200; i++) { const [r, g, b] = channels(i / 200, ramp); expect(g, `at ${i / 200}`).toBeGreaterThanOrEqual(Math.min(r, b)); }
   });
-  it.each([['dark', DARK], ['light', LIGHT]])('has no hard edge: neighbouring steps stay close all the way (%s)', (_, ramp) => {
+  it.each([['dark', DARK], ['light', LIGHT], ['ember', EMBER]])('has no hard edge: neighbouring steps stay close all the way (%s)', (_, ramp) => {
     for (let i = 1; i <= 200; i++) { const a = channels((i - 1) / 200, ramp), b = channels(i / 200, ramp); expect(Math.max(...a.map((v, k) => Math.abs(v - b[k]))), `at ${i / 200}`).toBeLessThanOrEqual(6); }
   });
   it('starts blue and ends gold', () => { const [r0, , b0] = channels(0.3), [r1, , b1] = channels(1); expect(b0).toBeGreaterThan(r0 * 2); expect(r1).toBeGreaterThan(b1 * 2); });
 });
 
 describe('wiring', () => {
-  it('has a ridge pattern for every category the supplier service sorts', () => { expect([...CUTS].sort()).toEqual([...CATEGORY_ORDER].sort()); });
+  it('has an engraving for every kind of pack the supplier sells', () => { expect(Object.keys(PLATES).sort()).toEqual([...CATEGORY_ORDER].sort()); });
+  it('puts the right ball on a sports pack, and a star on mixed ones', () => {
+    const all = [...Object.values(PLATES), ...Object.values(SPORT_PLATES)]; expect(new Set(all).size).toBe(all.length);
+    for (const [edition, plate] of Object.entries(SPORT_PLATES)) expect(plateFor({ category: 'Sports', edition })).toBe(plate);
+    expect(plateFor({ category: 'Sports', edition: 'All-Star' })).toBe(PLATES.Sports);
+    expect(plateFor({ category: 'Pokémon', edition: 'Soccer' })).toBe(PLATES['Pokémon']); expect(plateFor({ category: 'Something new', edition: '$50' })).toBeUndefined();
+  });
   it('offers Packs on both networks and shows the name to screen readers', () => {
     for (const initialNetwork of ['zksys-testnet', 'solana-devnet'] satisfies NetworkId[]) { const html = renderToStaticMarkup(createElement(App as (props: { initialNetwork: NetworkId }) => ReturnType<typeof App>, { initialNetwork })); expect(html).toMatch(/>Packs<\/button>/); expect(html).toMatch(/role="img" aria-label="error402"/); expect(html).toContain(WORDMARK.hot); }
   });

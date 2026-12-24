@@ -6,7 +6,7 @@ export const giftPreview = (gift: Gift, site: string): Preview => ({
   title: `You got a ${money(gift.pack.price)} ${gift.pack.category} pack`, about: `${gift.note ? `${gift.note}. ` : ''}Tap to rip it open on error402. No wallet and no sign-up. Demo pack.`,
   url: giftUrl(gift.id, site), image: `${site}gift-preview.jpg`, alt: 'Metal card packs floating in blue and gold light' });
 export const pullPreview = (shared: Shared, site: string): Preview => ({
-  title: `${shortName(shared.card)}, worth ${money(shared.card.value)}`, about: `Ripped from a ${money(shared.pack.price)} ${shared.pack.category} demo pack on error402. Rip your own.`,
+  title: `${shortName(shared.card)}, worth ${money(shared.card.value)}`, about: `Ripped from a ${money(shared.pack.price)} ${shared.pack.category}${shared.real ? '' : ' demo'} pack on error402. Rip your own.`,
   url: pullUrl(shared.id, site), image: `${site}${RIP_API.slice(1)}/${shared.id}.jpg`, alt: postText(shared) });
 
 const escape = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);

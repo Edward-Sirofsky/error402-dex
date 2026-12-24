@@ -1,4 +1,4 @@
-import React,{Suspense,lazy,useEffect,useRef,useState} from 'react';
+import React,{Suspense,lazy,useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MarketChart} from './MarketChart';
 import {marketHistory,readHistoryCache,saveHistoryCache,type Trade,type MarketHistory} from './market';
@@ -8,6 +8,10 @@ import './approved-glass.css';
 import './network.css';
 import {NetworkSelector} from './NetworkSelector';
 import {passFields} from './pass';
+import {lookClass,LookPicker,useLook} from './look';
+import './live/live.css';
+import {isMain,isNetwork} from './network';
+import {loadLive} from './live/switch';
 import {canChangeNetwork,type NetworkId} from './network';
 import {SolanaApp} from './SolanaApp';
 import './agent.css';
@@ -58,7 +62,7 @@ const readPacksLink=(hash:string):ReturnType<typeof readRipLink>&{battle?:string
 
 export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
  const [agentHandoff,setAgentHandoff]=useState(()=>readAgentHandoff(linkInAddress())),[rip,setRip]=useState(()=>({...readPacksLink(linkInAddress()),id:0}));
- const [mode,setMode]=useState<'light'|'dark'>(()=>remembered('error402-look')==='light'?'light':'dark');
+ const [look,setLook]=useLook();
  const [page,setPage]=useState<'trade'|'packs'|'pools'|'agents'>(rip.open?'packs':agentHandoff.open?'agents':'trade'),[market,setMarket]=useState<1|2>(1),[period,setPeriod]=useState(900);
  useEffect(()=>{
   // Links from an agent only fill something in. The link is taken out of the address bar once it has been read.
@@ -123,7 +127,6 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
  useEffect(()=>{if(refresh)historyPoller.current?.trigger()},[refresh]);
  useEffect(()=>{if(fullRefresh){liveHistory.current=undefined;historyPoller.current?.trigger()}},[fullRefresh]);
 
- useEffect(()=>{remember('error402-look',mode)},[mode]);
  useEffect(()=>{
   const excluded=new Set<Provider>();
   const add=(name:string,provider:Provider)=>setWallets(old=>old.some(w=>w.name===name)?old:[...old.filter(w=>w.provider!==provider),{name,provider}]);
@@ -384,24 +387,24 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
  const stalled=networkNotice(headTime,clock,pending?.phase==='submitted'&&!busy&&headIsCurrent?pending.createdAt:undefined);
  const external=(url:string,text:React.ReactNode,title?:string)=><a href={url} target="_blank" rel="noopener noreferrer" title={title}>{text}</a>;
  const connect=(w:Wallet)=>void run(async()=>{const accounts=await w.provider.request({method:'eth_requestAccounts'});if(!accounts[0])throw new Error('No account selected');setConnection({provider:w.provider,name:w.name,address:getAddress(accounts[0])});clearQuote();setChooser(false);setStatus('Wallet connected. Checking network and balances.');});
- return <div id="glass402"><div className={`g-app sapphire${mode==='light'?' daylight':''}`} data-page={page}>
-  {page!=='packs'&&<Glow dark={mode==='dark'}/>}
+ return <div id="glass402"><div className={`g-app sapphire${lookClass(look)}`} data-page={page}>
+  {page!=='packs'&&<Glow look={look}/>}
   <header className="g-top"><Brand/>
    <nav className="g-nav" aria-label="Main navigation">{(['trade','packs','pools','agents'] as const).map(p=><button key={p} className={page===p?'chosen':''} aria-pressed={page===p} onClick={()=>setPage(p)}>{p[0].toUpperCase()+p.slice(1)}</button>)}</nav>
-   {page!=='packs'&&<NetworkSelector network="zksys-testnet" disabled={!canChangeNetwork(busy,locks.length,storageOk)} onChange={next=>{if(canChangeNetwork(busy,locks.length,storageOk))onNetwork(next)}}/>}<div className="g-header-actions"><label className="g-theme-toggle"><span>{mode==='light'?'Light mode':'Dark mode'}</span><input type="checkbox" role="switch" aria-label="Dark mode" checked={mode==='dark'} onChange={e=>setMode(e.target.checked?'dark':'light')}/></label>
+   <NetworkSelector network="zksys-testnet" disabled={!canChangeNetwork(busy,locks.length,storageOk)} onChange={next=>{if(canChangeNetwork(busy,locks.length,storageOk))onNetwork(next)}}/><div className="g-header-actions"><LookPicker look={look} onChange={setLook}/>
    <div className="g-wallet-control" ref={walletMenu}><button className="g-connect" disabled={busy} onClick={()=>setChooser(!chooser)} aria-expanded={chooser} aria-haspopup="dialog" aria-controls="wallet-chooser">{connection?short(connection.address):'Connect wallet'}</button>
     {chooser&&<section id="wallet-chooser" className="g-wallet-picker" role="dialog" aria-label="Connect wallet"><div className="g-wallet-heading"><strong>Connect your wallet</strong><button className="g-wallet-close" aria-label="Close wallet chooser" onClick={()=>setChooser(false)}>×</button></div><p className="g-wallet-subtitle">Choose Pali or MetaMask</p><div className="g-wallet-options">{(['Pali','MetaMask'] as const).map(name=>{const w=wallets.find(w=>w.name===name);return <button className="g-wallet-choice" key={name} disabled={busy||!w} onClick={()=>w&&connect(w)}><span className="g-wallet-icon" aria-hidden="true">{name==='Pali'?'P':'M'}</span><span><strong>{name}</strong><small>{w?'Connect with '+name:'Not detected in this browser'}</small></span><span aria-hidden="true">↗</span></button>})}</div>{!wallets.length&&<p className="g-fine">Use a browser with Pali or MetaMask installed. On mobile, open this site in your wallet’s built-in browser.</p>}{connection&&<div className="g-wallet-manage"><small>{connection.name} · {short(connection.address)}</small><button className="g-secondary" disabled={busy} onClick={()=>void run(()=>switchNetwork(connection.provider))}>Switch to zkSYS testnet</button><button className="g-secondary" disabled={busy} onClick={()=>{setConnection(undefined);clearQuote();setBalances([]);setChooser(false)}}>Disconnect</button></div>}</section>}
    </div></div>
   </header>
   <div className="g-eyebrow"><span>{page==='packs'?'Demo openings · Live supplier data · Buying is not switched on':'Testnet beta · Test assets only · Experimental contracts'}</span></div>
-  {page==='packs'&&<Suspense fallback={<p className="g-empty">Loading packs…</p>}><PacksPage key={rip.id} mode={mode} wallet={connection?.address} link={rip}/></Suspense>}
+  {page==='packs'&&<Suspense fallback={<p className="g-empty">Loading packs…</p>}><PacksPage key={rip.id} look={look} wallet={connection?.address} link={rip}/></Suspense>}
   {page==='trade'&&<div className={`g-layout mobile-${mobilePane}`}>
    <aside className="g-markets" aria-label="Markets"><p className="g-label">Markets</p>{([1,2] as const).map(i=><button className="market" key={i} aria-pressed={market===i} disabled={busy} onClick={()=>selectMarket(i)}><span className="coin">{i===1?'Z':'$'}</span><span><strong>{assets[i].symbol}</strong><small>Pair with TSYS</small></span></button>)}<div className="g-marketfoot">Your wallet.<br/>Your next move.<p>{external('https://faucet-zk.tanenbaum.io/','Get test gas ↗')}</p></div></aside>
    <div className="g-mobile-switch" aria-label="Trade view"><button aria-pressed={mobilePane==='swap'} onClick={()=>setMobilePane('swap')}>Swap</button><button aria-pressed={mobilePane==='chart'} onClick={()=>setMobilePane('chart')}>Chart &amp; trades</button></div>
    <main className="g-center"><div className="g-pair"><div><h2>{selected.symbol} <span className="muted">/ TSYS</span></h2><small>Spot · {freshnessText('On-chain pool',poolState,poolAt)}</small></div><div className="g-price"><strong>{price?.toPrecision(6)??'—'}</strong><small>TSYS per {selected.symbol}</small></div></div>
     <div className="g-metrics"><div><label>Pool reserve / TSYS</label><strong>{pool?fmt(pool.native):'—'}</strong></div><div><label>Indexed volume / TSYS</label><strong>{history?windowVolume.toPrecision(5):'—'}</strong></div><div><label>Buys / sells · indexed</label><strong>{history?`${trades.filter(t=>t.side==='Buy').length} / ${trades.filter(t=>t.side==='Sell').length}`:'—'}</strong></div></div>
     <div className="g-chart"><div className="g-chart-top"><span>Price / TSYS · UTC</span><div className="g-periods" aria-label="Candle interval">{[[900,'15m'],[3600,'1h'],[14400,'4h']].map(([v,label])=><button key={v} aria-pressed={period===v} onClick={()=>setPeriod(Number(v))}>{label}</button>)}</div></div>
-     <MarketChart trades={trades} period={period} mode={mode}/>
+     <MarketChart trades={trades} period={period} mode={look}/>
      <p className="g-data-note">{freshnessText('Chart and trades',historyState,history?.updatedAt)}{history&&!trades.length&&historyState!=='saved'?' · no swaps in this window yet':''}</p>
      {history&&<p className="g-data-note">{history.truncated?'Latest 200 swaps only':`${trades.length} swap${trades.length===1?'':'s'}`} · blocks {String(history.fromBlock)}–{String(history.toBlock)} · times in UTC. Empty intervals are omitted; these are not 24-hour totals.</p>}
 
@@ -423,7 +426,7 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
     <p className="g-fine" aria-live="polite">{noPrice?'You can swap as soon as there is a price.':reason||(!connection?'Connect Pali or MetaMask to trade.':quotes.needsAcceptance?'Nothing is sent until you accept the new price.':needsApproval?(approvalMode==='unlimited'?`Approve unlimited ${assets[from].symbol} spending once, then swap. You can edit the limit above.`:'Confirm your chosen spending limit, then swap.'):'Review and confirm the swap in your wallet. The minimum received shown above is the amount sent with it.')}{stalled&&!busy&&!reason?' Note: the network is not producing blocks right now — see Transaction status.':''}</p><details className="g-fee-explanation"><summary>Fee breakdown &amp; network gas</summary><p className="g-fine">Fees included: approx. 0.25% to LPs + 0.05% to error402 per pool. Two-pool routes pay both fees. Gas is separate.</p></details>
    </aside>
   </div>}
-  {page==='pools'&&<section className="g-section"><div className="g-section-head"><div><p className="g-kicker">Liquidity</p><h2>Your liquidity, working for the pool.</h2><p>Supply both assets. Earn LP fees in proportion to your share.</p></div><span className="g-status">Testnet pools</span></div><div className="g-pools-layout"><div className="g-pool-panel"><div className="g-pool-columns"><span>Pool</span><span>Fee</span><span>Network</span></div>{([1,2] as const).map(i=><button className="g-pool-row" key={i} aria-pressed={market===i} disabled={busy} onClick={()=>selectMarket(i)}><span className="g-pool-pair"><span className="g-token-stack"><b>T</b><b>{i===1?'Z':'$'}</b></span><span><strong>TSYS / {assets[i].symbol}</strong><small>{i===1?'Native TSYS + existing ZKSYS':'Native TSYS + test dollar'}</small></span></span><span className="g-pool-value">0.30%</span><span className="g-pool-state">Testnet ↗</span></button>)}
+  {page==='pools'&&<section className="g-section"><div className="g-section-head"><div><h2>Your liquidity, working for the pool.</h2><p>Supply both assets. Earn LP fees in proportion to your share.</p></div><span className="g-status">Testnet pools</span></div><div className="g-pools-layout"><div className="g-pool-panel"><div className="g-pool-columns"><span>Pool</span><span>Fee</span><span>Network</span></div>{([1,2] as const).map(i=><button className="g-pool-row" key={i} aria-pressed={market===i} disabled={busy} onClick={()=>selectMarket(i)}><span className="g-pool-pair"><span className="g-token-stack"><b>T</b><b>{i===1?'Z':'$'}</b></span><span><strong>TSYS / {assets[i].symbol}</strong><small>{i===1?'Native TSYS + existing ZKSYS':'Native TSYS + test dollar'}</small></span></span><span className="g-pool-value">0.30%</span><span className="g-pool-state">Testnet ↗</span></button>)}
     <div className="g-position"><p className="g-kicker">Your position · TSYS / {selected.symbol}</p><h3>{!connection?'Connect to see your position':position?`${fmt(position.lp)} LP tokens`:'Loading your position…'}</h3>{exit&&<p>Withdrawing now returns about {fmt(exit.native)} TSYS + {fmt(exit.token,selected.decimals)} {selected.symbol}. Minimum sent with it: {fmt(exit.minNative)} TSYS + {fmt(exit.minToken,selected.decimals)} {selected.symbol}.</p>}<p>Pool: {pool?`${fmt(pool.native)} TSYS + ${fmt(pool.token,selected.decimals)} ${selected.symbol}`:'Loading…'}</p>{pool&&<p>Biggest swap right now: {poolLimit(pool)}.</p>}<p className="g-fine">{freshnessText('Pool figures',poolState,poolAt)}</p><p>Creating a pool gives no extra fee entitlement. Protocol fees mint LP shares to the treasury. Withdrawals return your share of the current reserves, which may differ from your deposit.</p>{external(`${EXPLORER}/address/${pair}`,'View pool contract ↗')}</div></div>
     <aside className="g-pool-detail"><h3>TSYS / {selected.symbol}</h3><p className="g-pool-description">Add both assets at the current ratio.</p><div className="g-field"><label htmlFor="deposit-native">TSYS to deposit</label><div className="g-amountrow"><input id="deposit-native" inputMode="decimal" autoComplete="off" disabled={busy} value={nativeDeposit} onChange={e=>setDeposit(e.target.value)}/></div></div><div className="g-field"><label htmlFor="deposit-token">{selected.symbol} to deposit</label><div className="g-amountrow"><input id="deposit-token" inputMode="decimal" autoComplete="off" disabled={busy} value={tokenDeposit} onChange={e=>setTokenDeposit(e.target.value)}/></div></div>{raised&&<p className="g-pool-raise" aria-live="polite">After this deposit, the biggest swap is about {raised}.</p>}<p className="g-fine">Changing TSYS fills the matching token amount. Minimum amounts allow 0.5% variation.{connection&&balances.length>Math.max(0,market)?` Your wallet: ${Number(balances[0]).toLocaleString('en-US',{maximumSignificantDigits:6})} TSYS · ${Number(balances[market]).toLocaleString('en-US',{maximumSignificantDigits:6})} ${selected.symbol}.`:''}</p><button className="g-action" disabled={busy||!connection||!pool||!!pending||!storageOk} onClick={()=>void run(addLiquidity)}>Approve token / add liquidity</button><button className="g-secondary" disabled={busy||!connection||!position?.lp||!!pending||!storageOk} onClick={()=>void run(removeLiquidity)}>Approve LP / remove my position</button><p className="g-fine">If approval is requested, confirm it first, then click again to deposit or withdraw. Removal returns your entire position; the minimum shown is sent with it.</p></aside>
    </div></section>}
@@ -438,13 +441,25 @@ export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
 }
 // A different network mounts a different runtime. EVM listeners/pollers are cleaned up,
 // and wallet connections, quotes and balances are never carried between chains.
+const MainnetApp=lazy(()=>import('./live/MainnetApp'));
+const TITLES:Record<NetworkId,string>={'solana-mainnet':'error402 | Solana','avalanche-mainnet':'error402 | Avalanche','zksys-testnet':'error402 | zkSYS Testnet DEX','solana-devnet':'error402 | Solana Devnet'};
+const NETWORK_KEY='error402-network';
+/** Links from agents, gifts, battles and shared pulls belong to the zkSYS view, whatever was open before. */
+const linked=()=>readAgentHandoff(linkInAddress()).open||readPacksLink(linkInAddress()).open;
 export function App({initialNetwork='zksys-testnet'}:{initialNetwork?:NetworkId}={}){
- const [network,setNetwork]=useState<NetworkId>(initialNetwork);
- useEffect(()=>{document.title=network==='zksys-testnet'?'error402 | zkSYS Testnet DEX':network==='solana-devnet'?'error402 | Solana Devnet Preview':'error402 | Solana Mainnet Preview'},[network]);
- // Agent links belong to the zkSYS view, so one that arrives on a Solana page opens it there.
- useEffect(()=>{if(network==='zksys-testnet')return;const arrive=()=>{if(readAgentHandoff(linkInAddress()).open||readPacksLink(linkInAddress()).open)setNetwork('zksys-testnet')};window.addEventListener('hashchange',arrive);return()=>window.removeEventListener('hashchange',arrive)},[network]);
- return network==='zksys-testnet'?<ZkSysApp key={network} onNetwork={setNetwork}/>:<SolanaApp key={network} network={network} onNetwork={setNetwork}/>;
+ const [at,setAt]=useState<{network:NetworkId;page?:'trade'|'packs'|'agents'}>({network:initialNetwork}),{network,page}=at;
+ const go=useCallback((next:NetworkId,open?:'trade'|'packs'|'agents')=>{remember(NETWORK_KEY,next);setAt({network:next,page:open})},[]);
+ useEffect(()=>{document.title=TITLES[network]},[network]);
+ useEffect(()=>{if(network==='zksys-testnet')return;const arrive=()=>{if(linked())setAt({network:'zksys-testnet'})};window.addEventListener('hashchange',arrive);return()=>window.removeEventListener('hashchange',arrive)},[network]);
+ return network==='zksys-testnet'?<ZkSysApp key={network} onNetwork={go}/>:isMain(network)?<Suspense fallback={null}><MainnetApp key={network} network={network} onNetwork={go} start={page}/></Suspense>:<SolanaApp key={network} onNetwork={go}/>;
+}
+/** Where a visit starts: a link decides, then the network used last. New visitors see real trading first, once it is switched on. */
+async function firstNetwork():Promise<NetworkId>{
+ if(linked())return 'zksys-testnet';
+ const last=remembered(NETWORK_KEY);if(last&&isNetwork(last))return last;
+ const live=await Promise.race([loadLive(),new Promise<null>(done=>setTimeout(done,900,null))]);
+ return live?.swaps.solana?'solana-mainnet':live?.swaps.avalanche?'avalanche-mainnet':'zksys-testnet';
 }
 // Mounted only when the page has its root element, so tests can import and render <App/> on their own.
 const root=typeof document==='undefined'?null:document.getElementById('root');
-if(root)createRoot(root).render(<App/>);
+if(root)void firstNetwork().then(network=>createRoot(root).render(<App initialNetwork={network}/>));

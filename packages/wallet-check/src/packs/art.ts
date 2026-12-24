@@ -1,6 +1,5 @@
 // What is engraved on each pack. Drawn by us on a canvas: no artwork, characters or logos from the card makers.
-// Red channel: polished lettering. Green channel: the same lettering, softened, from which the metal shader works out
-// the bevelled edges. Blue channel: a wide halo where the ridges are pressed flat. Everything else about the pack (ridges, colour, light) is computed in the shader.
+// It is only the outline of the lettering; relief.ts presses it into the metal together with the plate behind it.
 import type { Face } from './common';
 import { SHORT, WORDMARK } from '../mark';
 
@@ -22,44 +21,31 @@ export function fit(ctx: CanvasRenderingContext2D, text: string, width: number, 
   return size;
 }
 
-/** Where the 402 stands on the pack, in art pixels. The metal shader needs it to colour the two halves of the zero. */
+/** Where the 402 stands on the pack, in art pixels. */
 export const STAMP = { left: 64, base: 1026, scale: 6.6 };
 const split = (name: string) => { const w = name.split(' '), half = Math.ceil(w.length / 2); return w.length > 1 && name.length > 8 ? [w.slice(0, half).join(' '), w.slice(half).join(' ')] : [name]; };
 
-export function packArt(pack: Face): HTMLCanvasElement {
-  const canvas = document.createElement('canvas'); canvas.width = ART_W; canvas.height = ART_H;
-  const ctx = canvas.getContext('2d')!;
-  const left = 64, right = ART_W - 64;
-  const draw = () => {
-    ctx.fillStyle = '#f00'; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-    // What is inside, first and largest: it has to be readable on the small packs at the back too.
-    const lines = split(pack.category), size = Math.min(...lines.map(line => fit(ctx, line, right - left, 196, 800, 'tall')));
-    displayFont(ctx, size, 800, 'tall');
-    let y = 132 + ctx.measureText(lines[0]).actualBoundingBoxAscent;
-    lines.forEach((line, i) => { if (i) y += size * 0.92; ctx.fillText(line, left - size * 0.05, y); });
-    // Edition and price share the line under it.
-    const price = `$${pack.price.toLocaleString('en-US')}`;
-    y += 84; displayFont(ctx, 58, 700); ctx.textAlign = 'right'; ctx.fillText(price, right, y);
-    if (!pack.edition.startsWith('$')) { const room = right - left - ctx.measureText(price).width - 36; ctx.textAlign = 'left'; fit(ctx, pack.edition, room, 56, 600); ctx.fillText(pack.edition, left, y); }
-    // 402, stamped at the bottom
-    ctx.save(); ctx.translate(STAMP.left - SHORT.left * STAMP.scale, STAMP.base - SHORT.base * STAMP.scale); ctx.scale(STAMP.scale, STAMP.scale);
-    for (const path of [SHORT.letters, WORDMARK.cold, WORDMARK.hot]) ctx.fill(new Path2D(path));
+/** Red: all lettering. The cold half of the zero also has green, the hot half blue. `behind`: the reverse of the pack, with the 402 alone. */
+export function packArt(pack: Face, width = ART_W, behind = false): HTMLCanvasElement {
+  const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = width * 1.5;
+  const ctx = canvas.getContext('2d')!; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.scale(width / ART_W, width / ART_W);
+  const left = 64, right = ART_W - 64, stamp = (x: number, base: number, scale: number) => {
+    ctx.save(); ctx.translate(x - SHORT.left * scale, base - SHORT.base * scale); ctx.scale(scale, scale);
+    for (const [path, ink] of [[SHORT.letters, '#f00'], [WORDMARK.cold, '#ff0'], [WORDMARK.hot, '#f0f']] as const) { ctx.fillStyle = ink; ctx.fill(new Path2D(path)); }
     ctx.restore();
   };
-  // Green: softened copy for the bevel. Red on top, added rather than painted over.
-  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, ART_W, ART_H);
-  const sharp = document.createElement('canvas'); sharp.width = ART_W; sharp.height = ART_H;
-  draw();
-  sharp.getContext('2d')!.drawImage(canvas, 0, 0);
-  const soft = document.createElement('canvas'); soft.width = ART_W; soft.height = ART_H;
-  const s = soft.getContext('2d')!;
-  s.filter = 'blur(3px)'; s.drawImage(sharp, 0, 0); s.filter = 'none';
-  const a = sharp.getContext('2d')!.getImageData(0, 0, ART_W, ART_H), b = s.getImageData(0, 0, ART_W, ART_H);
-  // Blue: a wide halo where the ridges are pressed flat, so the lettering sits on smooth metal.
-  s.fillStyle = '#000'; s.fillRect(0, 0, ART_W, ART_H); s.filter = 'blur(15px)'; s.drawImage(sharp, 0, 0); s.filter = 'none';
-  const c = s.getImageData(0, 0, ART_W, ART_H);
-  for (let i = 0; i < a.data.length; i += 4) { a.data[i + 1] = b.data[i]; a.data[i + 2] = Math.min(255, c.data[i] * 3.4); }
-  ctx.putImageData(a, 0, 0);
+  if (behind) { const scale = 8.4; stamp((ART_W - (SHORT.right - SHORT.left) * scale) / 2, ART_H / 2 + (SHORT.base - SHORT.top) * scale / 2, scale); return canvas; }
+  ctx.fillStyle = '#f00'; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  // What is inside, first and largest: it has to be readable on the small packs at the back too.
+  const lines = split(pack.category), size = Math.min(...lines.map(line => fit(ctx, line, right - left, lines.length > 1 ? 158 : 190, 800, 'tall')));
+  displayFont(ctx, size, 800, 'tall');
+  let y = 126 + ctx.measureText(lines[0]).actualBoundingBoxAscent;
+  lines.forEach((line, i) => { if (i) y += size * 0.9; ctx.fillText(line, left - size * 0.05, y); });
+  // Edition and price share the line under it.
+  const price = `$${pack.price.toLocaleString('en-US')}`;
+  y += 80; displayFont(ctx, 62, 800); ctx.textAlign = 'right'; ctx.fillText(price, right, y);
+  if (!pack.edition.startsWith('$')) { const room = right - left - ctx.measureText(price).width - 36; ctx.textAlign = 'left'; fit(ctx, pack.edition, room, 60, 800); ctx.fillText(pack.edition, left, y); }
+  stamp(STAMP.left, STAMP.base, STAMP.scale);
   return canvas;
 }
 
