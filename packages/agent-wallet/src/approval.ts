@@ -3,12 +3,14 @@
 import { usd, WAIT_MS, type Change, type Limits } from './types.js';
 
 export const APPROVAL_MS = 5 * 60_000;
+const stops = (l: Limits) => `${usd(l.perPack * 100)} per pack, ${usd(l.perTrade * 100)} per trade and ${usd(l.perDay * 100)} per day for packs`;
 const line = (change: Change): string => {
   switch (change.do) {
     case 'open': return 'Open my agent wallet on this device';
     case 'save-wallet': return `Save the wallet "${change.name}"\nAddress: ${change.address}\nMy agents can send to it after ${WAIT_MS / 60_000} minute`;
     case 'connect': return `Let ${change.name} use my agent wallet, inside my limits`;
-    case 'limits': return `Set my limits to ${usd(change.perPack * 100)} per pack, ${usd(change.perTrade * 100)} per trade and ${usd(change.perDay * 100)} per day for packs`;
+    case 'limits': return `Set my limits to ${stops(change)}`;
+    case 'approve': return `Allow this once: ${change.text}${change.limits ? `\nAnd set my limits to ${stops(change.limits)}` : ''}`;
     case 'resume': return 'Let my agents spend again';
     default: return change.do;
   }
@@ -19,5 +21,5 @@ export const approvalText = (site: string, owner: string, change: Change, at: nu
 /** Anything that gives an agent more room needs the owner's signature. Anything that takes room away works at once. */
 export function needsApproval(change: Change, now: Limits | null): boolean {
   if (change.do === 'limits') return !now || change.perPack > now.perPack || change.perTrade > now.perTrade || change.perDay > now.perDay;
-  return change.do === 'open' || change.do === 'save-wallet' || change.do === 'connect' || change.do === 'resume';
+  return change.do === 'open' || change.do === 'save-wallet' || change.do === 'connect' || change.do === 'resume' || change.do === 'approve';
 }

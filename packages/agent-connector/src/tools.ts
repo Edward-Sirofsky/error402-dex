@@ -4,6 +4,7 @@ import { reviewSite, tradeReviewUrl } from '../../dex/src/agent-handoff.js';
 import { currentHead, explorerHead, HeadError } from '../../dex/src/chain-head.js';
 import { largestSwap, shortAmount, withinLimit, type Hop } from '../../dex/src/swap-limit.js';
 import zksysTestnet from '../../dex/deployments/zksys-testnet.json' with { type: 'json' };
+import { CLOSED, type Live } from '../../markets/src/live.js';
 import { chain, RPC, CHAIN_ID, route, minimumOutput, routerAbi, factoryAbi, pairAbi, erc20, type Deployment } from '../../dex/src/shared.js';
 
 export const deployment = zksysTestnet as Deployment;
@@ -11,11 +12,12 @@ export const rpc = createPublicClient({ chain, transport: http(RPC, { timeout: 8
 export class AgentReadError extends Error {}
 /** Where links point when the tools run as a local program. The web version points at the site it is served from. */
 export const reviewBase = () => reviewSite((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.ERROR402_REVIEW_URL);
-export function capabilities(site = reviewBase()) {
-  return { network: 'zksys-testnet', chainId: CHAIN_ID, testAssetsOnly: true, mode: 'wallet-reviewed-spot',
-    signingEnabled: false, autonomousExecution: false, supportedAssets: AGENT_ASSETS,
-    available: ['list configured spot markets', 'read fresh swap quote', 'prepare unsigned trade intent', 'list card packs with odds', 'show the best cards in a pack', 'prepare a link to a demo pack opening'],
-    unavailable: ['send transactions', 'sign', 'hold keys', 'Solana execution', 'shorting', 'automatic approvals', 'buying or opening packs'],
+export function capabilities(site = reviewBase(), live: Live = CLOSED) {
+  return { mode: 'you prepare, the person approves in their own wallet', signingEnabled: false, autonomousExecution: false,
+    avalanche: { realCoins: true, swapsOpen: live.swaps.avalanche, error402Fee: live.fees.avalanche ? `${live.fees.avalanche.bps / 100}%` : 'none', tools: ['find_coin', 'quote_swap', 'prepare_swap'] },
+    zksysTestnet: { chainId: CHAIN_ID, testAssetsOnly: true, supportedAssets: AGENT_ASSETS, tools: ['list_spot_markets', 'quote_spot_swap', 'prepare_spot_swap'] },
+    available: ['live prices for any coin on Avalanche', 'a link with a swap filled in', 'test swaps on the zkSYS testnet', 'list card packs with odds', 'show the best cards in a pack', 'prepare a link to a demo pack opening'],
+    unavailable: ['send transactions', 'sign', 'hold keys', 'swaps on Solana', 'shorting', 'automatic approvals', 'buying or opening packs'],
     reviewSite: site, warning: 'A saved connection is not an always-running agent or wallet permission. Network and host-client availability still apply.' };
 }
 export function markets() {

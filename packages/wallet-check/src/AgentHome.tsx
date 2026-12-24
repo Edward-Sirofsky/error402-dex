@@ -1,13 +1,13 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { AgentConnect } from './AgentConnect';
 import { AgentWallet } from './AgentWallet';
 import type { Connection } from './wallet';
 
-/** The agent wallet is what this page is about. Getting links to approve by hand is the quieter second way. */
+/** The two ways side by side, each with the one thing people need to know about it: whose money it is and who presses the button. */
+const WAYS = [{ id: 'wallet', name: 'It does it by itself', about: 'Practice money, inside limits you set' }, { id: 'links', name: 'You approve every time', about: 'Real coins, from your own wallet' }] as const;
 export function AgentHome({ connection, start = 'wallet' }: { connection?: Connection; start?: 'wallet' | 'links' }) {
-  const [links, setLinks] = useState(start === 'links');
-  return <><div className="g-agent-heading">{links ? <><h2>Tell your agent. You approve.</h2><p>Ask for prices, trades and packs in your own words. It prepares everything and hands you a link; only you can approve.</p></>
-      : <><h2>Tell your agent. It does it.</h2><p>Swap coins, open packs or move money to your savings, just by saying so. It never goes past your limits.</p></>}</div>
-    {links ? <AgentConnect/> : <AgentWallet connection={connection}/>}
-    <p className="w-other">{links ? 'Want it to act by itself, inside limits you set?' : 'Would you rather approve every step yourself?'}<button type="button" className="w-text" onClick={() => { setLinks(!links); }}>{links ? 'Use an agent wallet' : 'Get links instead'}</button></p></>;
+  const [way, setWay] = useState(start), group = useId();
+  return <><div className="g-agent-heading"><h2>Tell your agent what to do.</h2><p>Connect Claude or Codex once. Then type or say it: “Swap 10 AVAX to USDT.”</p></div>
+    <div className="a-agents a-ways" role="radiogroup" aria-label="How your agent works">{WAYS.map(w => <label key={w.id}><input type="radio" name={`${group}-way`} value={w.id} checked={way === w.id} onChange={() => setWay(w.id)}/><span><strong>{w.name}</strong><small>{w.about}</small></span></label>)}</div>
+    {way === 'links' ? <AgentConnect/> : <AgentWallet connection={connection}/>}</>;
 }

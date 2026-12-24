@@ -12,7 +12,7 @@ import { GIFT_API, OPENED_API, readSharePath, RIP_API } from '../../gifts/src/gi
 import { giftPreview, pullPreview, withPreview } from '../../gifts/src/preview.js';
 import { createGifts, type Gifts } from '../../gifts/src/service.js';
 import { CHARTS_API, createCharts } from '../../markets/src/charts.js';
-import { LIVE_API, liveApi, type LiveSettings } from '../../markets/src/live.js';
+import { LIVE_API, liveApi, readLive, type LiveSettings } from '../../markets/src/live.js';
 import { createTill, TILL_API } from '../../markets/src/till.js';
 import { LOGO_API, NO_OFFER, SPONSOR_API } from '../../sponsors/src/rules.js';
 import { createSponsors, type Sponsors } from '../../sponsors/src/service.js';
@@ -28,7 +28,7 @@ let parts: { db: Env['DB']; wallets?: Wallets; battles?: ReturnType<typeof creat
 function using(db: Env['DB']) {
   if (parts && parts.db === db) return parts;
   const wallets = db && createWallets({ packs, prices, store: createStore(() => d1(db)) });
-  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), gifts: db && createGifts({ packs, open: () => d1(db), bought: till.bought }), sponsors: db && createSponsors({ settings: () => settings, open: () => d1(db) }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent }) };
+  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), gifts: db && createGifts({ packs, open: () => d1(db), bought: till.bought }), sponsors: db && createSponsors({ settings: () => settings, open: () => d1(db) }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent, live: () => readLive(settings) }) };
 }
 
 /** Calls per visitor and minute, counted in this copy of the Worker. It slows a runaway agent; it is not a firewall. */

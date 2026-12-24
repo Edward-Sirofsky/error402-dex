@@ -1,12 +1,13 @@
 import React, { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_REVIEW_SITE } from '../../dex/src/agent-handoff';
+import { useLive } from './live/switch';
 
 type Agent = 'claude' | 'codex';
 const AGENTS = [{ id: 'claude', name: 'Claude', mark: '✳', about: 'Phone, web and computer' }, { id: 'codex', name: 'Codex', mark: '>_', about: 'Computer' }, { id: 'personal', name: 'Personal agent', mark: '{ }', about: 'Coming soon' }] as const;
 const ASKS = [
-  { say: 'What would I get for 0.0001 TSYS in tUSD on error402? Set the swap up for me.', gives: 'A fresh price and a link that fills in the swap' },
+  { say: 'Swap 1 AVAX to USDC on error402', gives: 'The live price and a link with the swap filled in' },
+  { say: 'What is 50 dollars of AVAX in BTC right now on error402?', gives: 'Just the price, with our fee included' },
   { say: 'Which Pokémon packs on error402 cost $100 or less? Show me the odds.', gives: 'Prices, exact odds and the sell-back rate' },
-  { say: 'Set up three $50 Pokémon packs on error402 and sell the commons.', gives: 'A link that fills in the Packs page' },
 ];
 export const isLocal = (host: string) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 
@@ -24,7 +25,7 @@ const Step = ({ title, children }: { title: string; children?: ReactNode }) => <
 
 /** How to connect an agent. The same on every network, because the connection itself is. */
 export function AgentConnect() {
-  const [agent, setAgent] = useState<Agent>('claude'), [place, setPlace] = useState<'computer' | 'phone'>('computer'), [online, setOnline] = useState<boolean>(), group = useId();
+  const [agent, setAgent] = useState<Agent>('claude'), [place, setPlace] = useState<'computer' | 'phone'>('computer'), [online, setOnline] = useState<boolean>(), group = useId(), swapsOpen = useLive().swaps.avalanche;
   const site = typeof window === 'undefined' ? new URL(DEFAULT_REVIEW_SITE) : window.location, local = isLocal(site.hostname);
   const here = `${site.origin}/mcp`, everywhere = local ? `${DEFAULT_REVIEW_SITE}mcp` : here;
   useEffect(() => {
@@ -62,7 +63,7 @@ export function AgentConnect() {
       </div>
       <div className="a-asks"><h3>Then just ask</h3>
         <ul>{ASKS.map((a, i) => <li key={a.say}><q>{a.say}</q><small>{a.gives}</small><Copy text={a.say} label={`example ${i + 1}`}/></li>)}</ul>
-        <dl><div><dt>It can</dt><dd>read prices, packs and odds, and fill in a trade or a pack for you</dd></div><div><dt>It cannot</dt><dd>see your wallet, spend anything or press the button</dd></div><div><dt>For now</dt><dd>trades use zkSYS test tokens, and packs are demo openings</dd></div></dl></div>
+        <dl><div><dt>It can</dt><dd>read prices, packs and odds, and fill in a swap or a pack for you</dd></div><div><dt>It cannot</dt><dd>see your wallet, spend anything or press the button</dd></div><div><dt>For now</dt><dd>{swapsOpen ? 'swaps on Avalanche use real coins' : 'swaps on Avalanche are not switched on yet, so you only see the price'}. Packs are demo openings</dd></div></dl></div>
     </div>
   </>;
 }

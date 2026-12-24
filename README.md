@@ -53,7 +53,7 @@ npm run build
 
 Claude and Codex can connect to error402 at `/mcp` and prepare trades and pack openings. They return a link; the person opens it, checks it and approves in their own wallet. The connector needs no key and cannot sign or spend.
 
-An agent can also get its own **agent wallet**: it swaps coins, buys packs, sells cards and sends money to wallets the owner saved by name, inside limits the owner set. It holds practice money only. Its rules are in `packages/agent-wallet`.
+An agent can also get its own **agent wallet**: it swaps coins, buys packs, sells cards and sends money to wallets the owner saved by name, inside limits the owner set. Above a limit it asks: the owner allows it once, raises the limit or declines, on the Agents page. It holds practice money only. Its rules are in `packages/agent-wallet`.
 
 The steps are on the **Agents** page. See [the agent integration guide](docs/AGENT_INTEGRATION.md) for the tools, for hosting `/mcp`, and for running the connector as a local program instead.
 
@@ -90,7 +90,8 @@ the main networks**. `npx tsx packages/markets/live/check.ts` checks real routes
 
 A project can pay the error402 fee for swaps of its own coin on Avalanche. Its name and logo are then on the swap button, and
 people pay only the network fee. A sponsor asks on the Trade page, the wallet in `AVALANCHE_FEE` approves the request by
-signing a message, and the sponsor pays the whole budget to that wallet in USDC or USDT. The server holds no key and no money:
+signing a message, and the sponsor pays the whole budget to that wallet in USDC or USDT. A paid budget stays until it is
+spent and is not refunded. The server holds no key and no money:
 
 - **Payments** are read from the network. They must come from the wallet that signed the request, cover the whole budget, be
   newer than the request, and count once.

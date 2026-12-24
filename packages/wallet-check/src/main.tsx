@@ -13,6 +13,7 @@ import './live/live.css';
 import './live/sponsors.css';
 import {isMain,isNetwork} from './network';
 import {loadLive} from './live/switch';
+import {readSwapLink} from '../../markets/src/swap-link';
 import {sponsorLink} from './live/sponsor-link';
 import {canChangeNetwork,type NetworkId} from './network';
 import {SolanaApp} from './SolanaApp';
@@ -446,19 +447,21 @@ export function ZkSysApp({onNetwork,start='trade'}:{onNetwork:(network:NetworkId
 const MainnetApp=lazy(()=>import('./live/MainnetApp'));
 const TITLES:Record<NetworkId,string>={'solana-mainnet':'error402 | Solana','avalanche-mainnet':'error402 | Avalanche','zksys-testnet':'error402 | zkSYS Testnet DEX','solana-devnet':'error402 | Solana Devnet'};
 const NETWORK_KEY='error402-network';
-/** Links from agents, gifts, battles and shared pulls belong to the zkSYS view, whatever was open before. */
-const linked=()=>readAgentHandoff(linkInAddress()).open||readPacksLink(linkInAddress()).open;
+/** Test trades from agents, gifts, battles and shared pulls belong to the zkSYS view, whatever was open before. The Agents page is on every network. */
+const linked=()=>linkInAddress()!=='#agents'&&readAgentHandoff(linkInAddress()).open||readPacksLink(linkInAddress()).open;
+/** A sponsor's own link, or a swap that an agent filled in. */
+const avalancheLink=()=>!!sponsorLink()||!!readSwapLink(linkInAddress());
 export function App({initialNetwork='zksys-testnet'}:{initialNetwork?:NetworkId}={}){
  const [at,setAt]=useState<{network:NetworkId;page?:'trade'|'packs'|'pools'|'agents'}>({network:initialNetwork}),{network,page}=at;
  const go=useCallback((next:NetworkId,open?:'trade'|'packs'|'pools'|'agents')=>{remember(NETWORK_KEY,next);setAt({network:next,page:open})},[]);
  useEffect(()=>{document.title=TITLES[network]},[network]);
- useEffect(()=>{const arrive=()=>{if(sponsorLink()&&network!=='avalanche-mainnet')setAt({network:'avalanche-mainnet'});else if(network!=='zksys-testnet'&&linked())setAt({network:'zksys-testnet'})};window.addEventListener('hashchange',arrive);return()=>window.removeEventListener('hashchange',arrive)},[network]);
+ useEffect(()=>{const arrive=()=>{if(avalancheLink()&&network!=='avalanche-mainnet')setAt({network:'avalanche-mainnet'});else if(network!=='zksys-testnet'&&linked())setAt({network:'zksys-testnet'})};window.addEventListener('hashchange',arrive);return()=>window.removeEventListener('hashchange',arrive)},[network]);
  return network==='zksys-testnet'?<ZkSysApp key={network} onNetwork={go} start={page==='pools'?'pools':'trade'}/>:isMain(network)?<Suspense fallback={null}><MainnetApp key={network} network={network} onNetwork={go} start={page}/></Suspense>:<SolanaApp key={network} onNetwork={go}/>;
 }
 /** Where a visit starts: a link decides, then the network used last. New visitors see real trading first, once it is switched on. */
 async function firstNetwork():Promise<NetworkId>{
  if(linked())return 'zksys-testnet';
- if(sponsorLink())return 'avalanche-mainnet';
+ if(avalancheLink())return 'avalanche-mainnet';
  const last=remembered(NETWORK_KEY);if(last&&isNetwork(last))return last;
  const live=await Promise.race([loadLive(),new Promise<null>(done=>setTimeout(done,900,null))]);
  return live?.swaps.solana?'solana-mainnet':live?.swaps.avalanche?'avalanche-mainnet':'zksys-testnet';

@@ -3,11 +3,12 @@
 #glass402 .g-agent-heading{max-width:640px;}#glass402 .g-app .g-agent-section{padding-top:12px;padding-bottom:30px;}
 @media(min-width:701px){#glass402 .g-app .g-agent-section{-webkit-mask-image:linear-gradient(#000 calc(100% - 26px),transparent);mask-image:linear-gradient(#000 calc(100% - 26px),transparent);}}
 #glass402 .a-agents{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:1080px;margin:24px auto 12px;}
+#glass402 .a-agents.a-ways{grid-template-columns:repeat(2,minmax(0,1fr));max-width:720px;margin-bottom:0;}#glass402 .a-ways label{min-height:72px;padding-left:24px;}#glass402 .a-ways+.a-agents{margin-top:14px;}
 #glass402 .a-agents label{position:relative;display:flex;align-items:center;gap:14px;min-height:80px;padding:12px 18px;border:1px solid var(--edge);border-radius:26px;background:var(--pane-solid);box-shadow:inset 0 1px 0 var(--shine);cursor:pointer;transition:border-color .16s ease,background-color .16s ease;}
 #glass402 .a-agents label:hover:not([data-soon]){border-color:color-mix(in srgb,var(--accent) 55%,transparent);}
 #glass402 .a-agents label:has(:checked){border-color:var(--accent);background:color-mix(in oklab,var(--fire-2) 15%,var(--pane-solid));}
 #glass402 .a-agents label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:3px;}
-#glass402 .a-agents label[data-soon]{cursor:default;box-shadow:none;background:color-mix(in srgb,var(--pane-solid) 60%,transparent);}#glass402 .a-agents label[data-soon]>span{opacity:.72;}
+#glass402 .a-agents label[data-soon]{cursor:default;box-shadow:none;background:color-mix(in srgb,var(--pane-solid) 60%,transparent);}#glass402 .a-agents label[data-soon]>span{opacity:.86;}
 #glass402 .a-agents input{position:absolute;inset:0;opacity:0;margin:0;cursor:inherit;}
 #glass402 .a-mark{flex:none;display:grid;place-items:center;width:50px;height:50px;border:1px solid var(--edge);border-radius:18px;background:linear-gradient(145deg,var(--glass),transparent);color:var(--link);font:500 21px/1 ui-monospace,monospace;letter-spacing:-2px;}
 #glass402 .a-agents strong{display:block;font-size:16px;font-weight:600;}#glass402 .a-agents small{display:block;margin-top:3px;font-size:13px;color:var(--muted);}

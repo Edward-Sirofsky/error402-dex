@@ -18,6 +18,9 @@ describe('agents page', () => {
     expect(html).toMatch(/<input[^>]*disabled=""[^>]*value="personal"/); expect(html).toContain('claude mcp add --transport http --scope user error402 https://beta.error402.io/mcp');
   });
   it('does not claim a connection before it has checked', () => { expect(text(steps())).toContain('Checking the connector…'); expect(steps()).not.toContain('data-on="true"'); });
+  it('shows both ways side by side, with whose money each one uses', () => {
+    const html = page(); expect(text(html)).toMatch(/It does it by itself Practice money, inside limits you set/); expect(text(html)).toMatch(/You approve every time Real coins, from your own wallet/); expect(html).toMatch(/<input[^>]*checked=""[^>]*value="wallet"/); expect(text(steps())).toContain('Swap 1 AVAX to USDC on error402');
+  });
   it('starts with the agent wallet and says that its money is not real', () => {
     const html = page(); expect(text(html)).toContain('Practice money'); expect(text(html)).toContain('Not real. Nothing here can cost you anything.'); expect(text(html)).toContain('No wallet needed.'); expect(html).not.toContain('Use 0x');
     const own = text(page({ connection: { address: '0x233440C6155E0aD350Ebcf33013BC9b52aD37793', name: 'MetaMask', provider: {} } })); expect(own).toContain('Use 0x2334…7793 to approve'); expect(own).toContain('only signs a message');

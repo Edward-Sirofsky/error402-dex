@@ -57,6 +57,6 @@ export function wrongWish(w: Wish): string | null {
 const signed = (site: string, wallet: string, at: number) => `This signature cannot move anything from your wallet.\n\nSite: ${site}\nWallet: ${wallet.toLowerCase()}\nTime: ${new Date(at).toISOString()}`;
 /** The exact text the sponsor signs. The payment has to come from this same wallet, so nobody can claim someone else's. */
 export const wishText = (site: string, wallet: string, w: Wish, symbol: string, at: number): string =>
-  `error402 sponsored swaps\n\nPay the swap fee for everybody who swaps ${symbol}\nName: ${label(w.name, 24)}\nWebsite: ${cleanLink(w.link)}\nBudget: $${w.budget.toLocaleString('en-US')} in ${w.stable}, paid after approval\nEach wallet: up to $${w.daily.toLocaleString('en-US')} of swaps a day\n\n${signed(site, wallet, at)}`;
+  `error402 sponsored swaps\n\nPay the swap fee for everybody who swaps ${symbol}\nName: ${label(w.name, 24)}\nWebsite: ${cleanLink(w.link)}\nBudget: $${w.budget.toLocaleString('en-US')} in ${w.stable}, paid after approval, no refunds\nEach wallet: up to $${w.daily.toLocaleString('en-US')} of swaps a day\n\n${signed(site, wallet, at)}`;
 export const reviewText = (site: string, wallet: string, at: number): string =>
   `error402 sponsored swaps\n\nShow me the sponsor requests and let me approve, refuse or pause them for ${REVIEW_MS / 60_000} minutes.\n\n${signed(site, wallet, at)}`;

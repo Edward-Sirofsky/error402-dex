@@ -2,7 +2,7 @@
 // tapped. The wallet only exists in this page, but it follows the same rules as the real one, at today's prices.
 import React, { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { coinAmount, type Coin, type Prices } from '../../agent-wallet/src/coins';
-import { buy, emptyWallet, Refusal, sell, send, swap, view } from '../../agent-wallet/src/rules';
+import { buy, emptyWallet, OverLimit, Refusal, sell, send, swap, view } from '../../agent-wallet/src/rules';
 import { usd, type WalletDoc } from '../../agent-wallet/src/types';
 import type { Pull } from '../../packs/src/types';
 import { useCount } from './count';
@@ -17,7 +17,7 @@ export const SCENES: { say: string; after?: number; run: (doc: WalletDoc, data: 
   { say: 'Swap 10 AVAX to USDT', run: (doc, d) => `Done. 10 AVAX became ${swap(doc, 'Claude', 'AVAX', 'USDT', { amount: 10 }, d.prices, Date.now()).received}.` },
   { say: 'Buy me a $50 Pokémon pack', run: (doc, d) => { buy(doc, 'Claude', PACK, 1, d.pulls, Date.now()); const card = doc.cards[0]!; return `You pulled ${/^[aeiou]/i.test(TIER_NAME[card.tier]) ? 'an' : 'a'} ${TIER_NAME[card.tier].toLowerCase()} card worth ${usd(card.value)}. Keep it or sell it?`; } },
   { say: 'Sell it and send 80% to Savings', after: 1, run: doc => { const sold = sell(doc, 'Claude', undefined, Date.now()), sent = send(doc, 'Claude', 'Savings', { percent: 80, of: 'last_sale' }, Date.now()); return `Sold for ${sold.received}. ${sent.sent} is in Savings.`; } },
-  { say: 'Now buy a $5,000 pack', run: (doc, d) => { buy(doc, 'Claude', { ...PACK, price: 5000, title: 'That pack' }, 1, d.pulls, Date.now()); return ''; } },
+  { say: 'Now buy a $5,000 pack', run: (doc, d) => { buy(doc, 'Claude', { ...PACK, price: 5000, title: 'that pack' }, 1, d.pulls.map(p => ({ ...p, id: `big ${p.id}` })), Date.now()); return ''; } },
 ];
 export const fresh = (): WalletDoc => ({ ...emptyWallet('demo', 0), limits: { perPack: 100, perTrade: 500, perDay: 500 }, saved: [{ id: 'w1', name: 'Savings', address: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', network: 'solana', readyAt: 0, received: 0 }] });
 const wait = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
@@ -37,7 +37,7 @@ export function AgentDemo() {
     if (!still) for (let i = 1; i <= say.length; i++) { await wait(26); if (!on()) return false; setChat(old => old.map(l => l.id === mine ? { ...l, text: say.slice(0, i) } : l)); }
     await wait(350); if (!on()) return false; setThinking(true); await wait(still ? 100 : 850); if (!on()) return false; setThinking(false);
     const next = structuredClone(now.current);
-    try { line(work(next, d), false); now.current = next; setDoc(next); } catch (error) { if (!(error instanceof Refusal)) throw error; line(`I can't. ${error.message}`, false, true); }
+    try { line(work(next, d), false); now.current = next; setDoc(next); } catch (error) { if (!(error instanceof Refusal)) throw error; line(error instanceof OverLimit ? `That is ${error.message[0]!.toLowerCase()}${error.message.slice(1)} I asked you first: allow it once, or not?` : `I can't. ${error.message}`, false, true); }
     await wait(2600); return on();
   }, [line]);
   const all = useCallback(async (d: Data) => { const turn = ++run.current; setPlaying(true); setThinking(false); for (;;) { reset(); for (let i = 0; i < SCENES.length; i++) if (!await play(i, turn, d)) return; await wait(3500); if (run.current !== turn) return; } }, [play, reset]);

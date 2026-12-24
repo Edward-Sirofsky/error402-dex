@@ -5,6 +5,7 @@
 #glass402 .m-note{margin:0;padding:10px 0;color:var(--muted);font-size:13px;line-height:1.5;}
 #glass402 .m-error{margin:0;padding:10px 0;color:var(--down);font-size:13px;font-weight:600;line-height:1.45;}
 #glass402 .m-warn{margin:0;padding:8px 0;color:var(--mark-hot);font-size:13px;line-height:1.45;}
+#glass402 .m-linked{margin:0 0 12px;padding:10px 14px;border:1px solid var(--accent);border-radius:16px;background:var(--pane-solid);color:var(--ink);font-size:13px;line-height:1.45;}
 #glass402 .daylight .m-warn{color:#8a4b00;}
 #glass402 .m-link{padding:0;border:0;background:none;box-shadow:none;color:var(--link);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer;}
 #glass402 .m-warn .m-link{margin-left:6px;}

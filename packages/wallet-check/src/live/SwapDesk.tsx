@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadHistory, PERIODS, type History, type Period } from '../../../markets/src/charts';
 import type { Live } from '../../../markets/src/live';
+import { readSwapLink } from '../../../markets/src/swap-link';
 import { SwapError, type Coin, type Quote } from '../../../markets/src/types';
 import { DOLLAR, most, measured, sponsorFor, type Sponsor } from '../../../sponsors/src/rules';
 import { CandleChart, priceDigits } from '../MarketChart';
@@ -72,7 +73,7 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
   const [slip, setSlip] = useState<number | null>(null), [custom, setCustom] = useState(''), [settings, setSettings] = useState(false), [picking, setPicking] = useState<'from' | 'to' | null>(null), [pane, setPane] = useState<'swap' | 'chart'>('swap'), [sure, setSure] = useState(false);
   const [step, setStep] = useState<Step | null>(null), [problem, setProblem] = useState(''), [news, setNews] = useState(''), [done, setDone] = useState<(Result & { from: Coin; to: Coin; about: bigint; sponsor: Sponsor | null; saved: number | null }) | null>(null);
   const [held, setHeld] = useState<Balances | null>(null), [heldError, setHeldError] = useState(''), [tick, setTick] = useState(0), busy = step !== null, open = live.swaps[engine.chain], address = wallet?.address;
-  const [sponsoring, setSponsoring] = useState(false), mounted = useRef(true); useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const [linked, setLinked] = useState(''), [sponsoring, setSponsoring] = useState(false), mounted = useRef(true); useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const { offer, load: loadOffer } = useOffer(engine.chain === 'avalanche', address), extra = useRef<Coin[]>([]); extra.current = offer.sponsors.map(s => s.coin); const sponsored = extra.current.map(c => c.id).join();
   // Fresh prices replace the ones on screen, for the chosen coins as well.
   useEffect(() => {
@@ -98,7 +99,20 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
   useEffect(() => { setSure(false); }, [from.id, to.id, entered.input]);
   // A private link opens its own request. The key leaves the address at once, so it is not shared by accident.
   useEffect(() => { const arrive = () => { const key = engine.chain === 'avalanche' ? sponsorLink() : null; if (!key) return; keepRequest({ key }); history.replaceState(null, '', location.pathname); setSponsoring(true); }; arrive(); window.addEventListener('hashchange', arrive); return () => window.removeEventListener('hashchange', arrive); }, [engine]);
-  const reset = () => { setProblem(''); setNews(''); setDone(null); };
+  const reset = () => { setProblem(''); setNews(''); setDone(null); setLinked(''); };
+  // A swap that an agent put into a link: two coins and an amount. It only fills in the form, and never while a swap is running.
+  useEffect(() => {
+    if (engine.chain !== 'avalanche' || busy) return; let turn = 0;
+    const find = async (id: string) => { const same = (c: Coin) => c.id.toLowerCase() === id.toLowerCase(); return also.current.find(same) ?? (await engine.search(id)).find(same); };
+    const arrive = async () => {
+      const link = readSwapLink(location.hash); if (!link) return; history.replaceState(null, '', location.pathname); const mine = ++turn; reset(); setPicking(null); setPane('swap');
+      if (!link.ask) { setProblem('This swap link is broken, so nothing was filled in.'); return; }
+      setLinked('Filling in the swap from your link…'); const [a, b] = await Promise.all([find(link.ask.from), find(link.ask.to)]).catch(() => []); if (mine !== turn) return;
+      if (!a || !b) { setLinked(''); setProblem('The coins in this link did not load, so nothing was filled in. Open the link again.'); return; }
+      setFrom(a); setTo(b); setText(link.ask.amount); setLinked('Filled in from a link. Check the coins and the amount before you approve.');
+    };
+    const run = () => void arrive(); run(); window.addEventListener('hashchange', run); return () => { turn = -1; window.removeEventListener('hashchange', run); };
+  }, [engine, busy]);
   const pick = (coin: Coin) => { reset(); if (picking === 'from') { if (coin.id === to.id) setTo(from); setFrom(coin); setText(''); } else { if (coin.id === from.id) setFrom(to); setTo(coin); } setPicking(null); };
   const turn = (fields: Element | null) => { reset(); setFrom(to); setTo(from); setText(quote ? plain(quote.output, to.decimals) : ''); requestAnimationFrame(() => passFields(fields)); };
   const part = (share: 2n | 1n) => { if (balance === undefined) return; const most = from.native ? balance > engine.reserve ? balance - engine.reserve : 0n : balance; reset(); setText(plain(share === 2n ? (balance / 2n < most ? balance / 2n : most) : most, from.decimals)); };
@@ -135,7 +149,8 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
     <aside className="g-ticket" aria-label="Swap"><div className="g-ticketheading"><h3>Swap</h3><button type="button" className="m-gear" aria-expanded={settings} onClick={() => setSettings(!settings)}>Slippage {slip === null ? engine.chain === 'solana' ? 'auto' : '0.5%' : `${slip / 100}%`}</button></div>
       {settings && <div className="m-settings"><p>How much worse the price may get while your swap is on its way. If it gets worse than that, nothing is swapped.</p><div role="radiogroup" aria-label="Slippage">{([null, ...(engine.chain === 'solana' ? [50, 100] : [10, 100])] as const).map(v => <button key={v ?? 'auto'} role="radio" aria-checked={slip === v && !custom} onClick={() => { setSlip(v); setCustom(''); }}>{v === null ? engine.chain === 'solana' ? 'Auto' : '0.5%' : `${v / 100}%`}</button>)}
         <label><input inputMode="decimal" placeholder="Other" aria-label="Other slippage in percent" value={custom} onChange={e => { const t = e.target.value.replace(',', '.'); if (!/^\d{0,2}(\.\d{0,2})?$/.test(t)) return; setCustom(t); const n = Math.round(Number(t) * 100); setSlip(n >= 1 && n <= 1000 ? n : null); }}/>%</label></div>{custom && Number(custom) > 10 && <p className="m-error">10% is the most this page allows.</p>}{slip !== null && slip > 200 && <p className="m-warn">With this much room, others can profit from your swap.</p>}</div>}
-      <div className="g-fields"><div className="g-field"><div className="m-line"><label htmlFor="m-amount">You pay</label>{balance !== undefined && <span className="m-parts"><button type="button" disabled={busy || !balance} onClick={() => part(2n)}>Half</button><button type="button" disabled={busy || !balance} onClick={() => part(1n)}>Max</button></span>}</div><div className="g-amountrow"><input id="m-amount" inputMode="decimal" autoComplete="off" placeholder="0" value={text} disabled={busy} onChange={e => { setText(e.target.value); if (problem || news || done) reset(); }}/>{token(from, 'from')}</div><small><span>{quote?.inputUsd ? dollars(quote.inputUsd) : entered.input && from.price ? dollars(worth(from, entered.input)) : ''}</span><span>{balance !== undefined ? `You have ${units(balance, from.decimals)}` : ''}</span></small></div>
+      {linked && <p className="m-linked" role="status">{linked}</p>}
+      <div className="g-fields"><div className="g-field"><div className="m-line"><label htmlFor="m-amount">You pay</label>{balance !== undefined && <span className="m-parts"><button type="button" disabled={busy || !balance} onClick={() => part(2n)}>Half</button><button type="button" disabled={busy || !balance} onClick={() => part(1n)}>Max</button></span>}</div><div className="g-amountrow"><input id="m-amount" inputMode="decimal" autoComplete="off" placeholder="0" value={text} disabled={busy} onChange={e => { setText(e.target.value); if (problem || news || done || linked) reset(); }}/>{token(from, 'from')}</div><small><span>{quote?.inputUsd ? dollars(quote.inputUsd) : entered.input && from.price ? dollars(worth(from, entered.input)) : ''}</span><span>{balance !== undefined ? `You have ${units(balance, from.decimals)}` : ''}</span></small></div>
         <button className="g-downarrow" type="button" aria-label="Swap the other way round" disabled={busy} onClick={e => turn(e.currentTarget.parentElement)}>↓</button>
         <div className="g-field"><div className="m-line"><label>You receive</label></div><div className="g-amountrow"><output data-loading={loading && !quote} title={quote ? plain(quote.output, to.decimals) : undefined}>{quote ? units(quote.output, to.decimals) : text && !entered.error && !noPrice ? '…' : '0'}</output>{token(to, 'to')}</div><small><span>{quote?.outputUsd ? dollars(quote.outputUsd) : ''}{lost !== null && lost > 0.001 && <em className={lost > IMPACT.warn ? 'down' : ''}> −{percent(lost)}</em>}</span><span>{held ? `You have ${units(held.of(to), to.decimals)}` : ''}</span></small></div></div>
       {quote && <div className="g-details"><div className="g-detail"><span>Rate</span><span>1 {from.symbol} = {(Number(quote.output) / 10 ** to.decimals / (Number(quote.input) / 10 ** from.decimals)).toLocaleString('en-US', { maximumSignificantDigits: 6 })} {to.symbol}</span></div>

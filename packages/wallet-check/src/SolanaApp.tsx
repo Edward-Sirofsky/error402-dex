@@ -1,6 +1,7 @@
 // Solana's test network: real packs paid with test money, and on a developer's computer the billing example and market research.
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AgentHome } from './AgentHome';
+import { useAgentsLink } from './agents-link';
 import { Brand } from './Brand';
 import { Glow } from './Glow';
 import { NetworkSelector } from './NetworkSelector';
@@ -22,6 +23,7 @@ const network = 'solana-devnet';
 export function SolanaApp({ onNetwork, start = 'packs' }: { onNetwork: (network: NetworkId) => void; start?: Page }) {
   const [look, setLook] = useLook(), live = useLive(), wallets = useWallets('solana'), { wallet } = wallets, [sheet, setSheet] = useState(false);
   const [page, setPage] = useState<Page>(start);
+  useAgentsLink(() => setPage('agents'));
   const [amount, setAmount] = useState('100');
   const [result, setResult] = useState<PreviewResult>();
   const [busy, setBusy] = useState(false);

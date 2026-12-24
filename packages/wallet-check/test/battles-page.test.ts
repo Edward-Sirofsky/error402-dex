@@ -42,7 +42,7 @@ describe('my collection', () => {
 describe('the example conversation', () => {
   it('follows the real rules from the first sentence to the refusal', () => {
     const doc = fresh(), say = SCENES.map(s => { try { return s.run(doc, SPARE); } catch (error) { if (error instanceof Refusal) return error.message; throw error; } });
-    expect(say[0]).toMatch(/^Done\. 10 AVAX became 55\.\d+ USDT\.$/); expect(say[1]).toBe('You pulled an uncommon card worth $62. Keep it or sell it?'); expect(say[2]).toBe('Sold for $52.70. $42.16 is in Savings.'); expect(say[3]).toMatch(/costs \$5,000, and the limit is \$100 per pack/);
+    expect(say[0]).toMatch(/^Done\. 10 AVAX became 55\.\d+ USDT\.$/); expect(say[1]).toBe('You pulled an uncommon card worth $62. Keep it or sell it?'); expect(say[2]).toBe('Sold for $52.70. $42.16 is in Savings.'); expect(say[3]).toBe('Over the $100 limit per pack.'); expect(doc.asks).toEqual([]);
     expect(doc.saved[0]!.received).toBe(4216); expect(doc.cards).toHaveLength(0); expect(view(doc, Date.now(), SPARE.prices).coins.find(c => c.coin === 'AVAX')?.units).toBe(30 * 1e8);
   });
   it('starts from the same wallet everybody gets', () => { const real = emptyWallet('x', 0), example = fresh(); expect(example.balance).toBe(real.balance); expect(example.coins).toEqual(real.coins); expect(example.limits).toEqual(real.limits); });
