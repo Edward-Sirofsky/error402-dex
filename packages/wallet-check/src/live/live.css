@@ -118,8 +118,11 @@
  #glass402 .g-app[data-page=trade] .m-owned[data-full=true]{max-height:min(270px,34vh);}
  #glass402 .g-app[data-page=trade] .m-desk .g-markets{overflow-y:auto;scrollbar-width:none;}
 }
+#glass402 .m-soon{max-width:720px;padding:26px 28px 28px;}#glass402 .g-section .m-soon p{margin:12px 0 0;max-width:62ch;font-size:15px;color:var(--ink);}
+#glass402 .m-soon-do{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px;}#glass402 .g-app .m-soon-do :is(.g-action,.g-secondary){flex:0 1 220px;width:auto;min-height:48px;margin:0;padding:0 20px;font-size:14px;}
 @media(max-width:1050px){#glass402 .m-desk .g-markets{overflow-x:auto;scrollbar-width:none;}#glass402 .m-desk .market{flex:none;}#glass402 .m-desk .market em{margin-left:8px;}}
 @media(max-width:610px){
+ #glass402 .m-soon{padding:20px 18px;}#glass402 .g-app .m-soon-do :is(.g-action,.g-secondary){flex:1 1 100%;}
  #glass402 .m-veil{place-items:end center;padding-left:8px;padding-right:8px;}
  #glass402 .m-sheet{max-height:86dvh;}
  #glass402 .m-desk .market em{display:none;}

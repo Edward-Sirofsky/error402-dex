@@ -60,10 +60,10 @@ const linkInAddress=()=>{if(typeof window==='undefined')return '';const share=re
 /** Everything that opens the Packs page: an agent's filled-in rip, a private battle, a gift or a shared pull. */
 const readPacksLink=(hash:string):ReturnType<typeof readRipLink>&{battle?:string;gift?:string;pull?:string}=>{if(hash==='#gift=')return {open:true,error:'That link is not complete. Ask for it again.'};if(hash.startsWith('#gift='))return {open:true,gift:hash.slice(6)};if(hash.startsWith('#pull='))return {open:true,pull:hash.slice(6)};if(!hash.startsWith('#battle='))return readRipLink(hash);const battle=readBattleLink(hash);return battle?{open:true,battle}:{open:true,error:'That battle link is not complete. Ask your friend to send it again.'}};
 
-export function ZkSysApp({onNetwork}:{onNetwork:(network:NetworkId)=>void}){
+export function ZkSysApp({onNetwork,start='trade'}:{onNetwork:(network:NetworkId)=>void;start?:'trade'|'pools'}){
  const [agentHandoff,setAgentHandoff]=useState(()=>readAgentHandoff(linkInAddress())),[rip,setRip]=useState(()=>({...readPacksLink(linkInAddress()),id:0}));
  const [look,setLook]=useLook();
- const [page,setPage]=useState<'trade'|'packs'|'pools'|'agents'>(rip.open?'packs':agentHandoff.open?'agents':'trade'),[market,setMarket]=useState<1|2>(1),[period,setPeriod]=useState(900);
+ const [page,setPage]=useState<'trade'|'packs'|'pools'|'agents'>(rip.open?'packs':agentHandoff.open?'agents':start),[market,setMarket]=useState<1|2>(1),[period,setPeriod]=useState(900);
  useEffect(()=>{
   // Links from an agent only fill something in. The link is taken out of the address bar once it has been read.
   const read=(arrived:boolean)=>{const draft=readAgentHandoff(window.location.hash),packs=readPacksLink(window.location.hash);if(!draft.open&&!packs.open)return;if(arrived&&draft.open){setAgentHandoff(draft);setPage('agents')}if(arrived&&packs.open){setRip(last=>({...packs,id:last.id+1}));setPage('packs')}window.history.replaceState(null,'',(readSharePath(window.location.pathname)?'/':window.location.pathname)+window.location.search)};
@@ -447,11 +447,11 @@ const NETWORK_KEY='error402-network';
 /** Links from agents, gifts, battles and shared pulls belong to the zkSYS view, whatever was open before. */
 const linked=()=>readAgentHandoff(linkInAddress()).open||readPacksLink(linkInAddress()).open;
 export function App({initialNetwork='zksys-testnet'}:{initialNetwork?:NetworkId}={}){
- const [at,setAt]=useState<{network:NetworkId;page?:'trade'|'packs'|'agents'}>({network:initialNetwork}),{network,page}=at;
- const go=useCallback((next:NetworkId,open?:'trade'|'packs'|'agents')=>{remember(NETWORK_KEY,next);setAt({network:next,page:open})},[]);
+ const [at,setAt]=useState<{network:NetworkId;page?:'trade'|'packs'|'pools'|'agents'}>({network:initialNetwork}),{network,page}=at;
+ const go=useCallback((next:NetworkId,open?:'trade'|'packs'|'pools'|'agents')=>{remember(NETWORK_KEY,next);setAt({network:next,page:open})},[]);
  useEffect(()=>{document.title=TITLES[network]},[network]);
  useEffect(()=>{if(network==='zksys-testnet')return;const arrive=()=>{if(linked())setAt({network:'zksys-testnet'})};window.addEventListener('hashchange',arrive);return()=>window.removeEventListener('hashchange',arrive)},[network]);
- return network==='zksys-testnet'?<ZkSysApp key={network} onNetwork={go}/>:isMain(network)?<Suspense fallback={null}><MainnetApp key={network} network={network} onNetwork={go} start={page}/></Suspense>:<SolanaApp key={network} onNetwork={go}/>;
+ return network==='zksys-testnet'?<ZkSysApp key={network} onNetwork={go} start={page==='pools'?'pools':'trade'}/>:isMain(network)?<Suspense fallback={null}><MainnetApp key={network} network={network} onNetwork={go} start={page}/></Suspense>:<SolanaApp key={network} onNetwork={go}/>;
 }
 /** Where a visit starts: a link decides, then the network used last. New visitors see real trading first, once it is switched on. */
 async function firstNetwork():Promise<NetworkId>{
