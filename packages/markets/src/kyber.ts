@@ -7,7 +7,9 @@ export const AVALANCHE = { id: 43114, hex: '0xa86a', name: 'Avalanche C-Chain', 
 /** KyberSwap's MetaAggregationRouterV2, the same address on every chain. Nothing else is ever approved or called. */
 export const KYBER_ROUTER: Address = '0x6131B5fae19EA4f9D964eAc0408E4408b66337b5';
 export const NATIVE: Address = '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE';
-const API = 'https://aggregator-api.kyberswap.com/avalanche/api/v1', TOKENS = 'https://ks-setting.kyberswap.com/api/v1/tokens', CLIENT = 'error402', TIMEOUT = 12_000;
+/** KyberSwap's public address. With a partner key, kyber-relay.ts takes another road. */
+export const KYBER_API = 'https://aggregator-api.kyberswap.com/avalanche/api/v1', CLIENT_HEADER = 'x-client-id';
+const TOKENS = 'https://ks-setting.kyberswap.com/api/v1/tokens', CLIENT = 'error402', TIMEOUT = 12_000;
 /** Coin pictures are only loaded from the places KyberSwap's own list uses. public/_headers names the same ones. */
 export const ICON_PLACES = ['https://storage.googleapis.com/ks-setting-1d682dca/', 'https://raw.githubusercontent.com/ava-labs/', 'https://assets.coingecko.com/coins/', 'https://coin-images.coingecko.com/coins/'];
 const picture = (url: unknown): string | null => typeof url === 'string' && url.length < 300 && /^https:\/\/[\w./?=&%+-]+$/.test(url) && !url.includes('..') && ICON_PLACES.some(p => url.startsWith(p)) ? url : null;
@@ -42,13 +44,13 @@ export async function searchAvalanche(text: string, get: Get = fetch): Promise<C
   return [...mine, ...found.filter(c => !AVALANCHE_COINS.includes(c)).map(c => names.has(c.symbol.toLowerCase()) ? { ...c, verified: false } : c).sort((a, b) => Number(b.verified) - Number(a.verified))].slice(0, 30);
 }
 type Summary = Record<string, unknown>;
-const headers = { 'x-client-id': CLIENT };
+const headers = { [CLIENT_HEADER]: CLIENT };
 const feeQuery = (fee: Fee | null): Record<string, string> => fee && fee.bps > 0 ? { feeAmount: String(Math.min(MAX_FEE_BPS, fee.bps)), chargeFeeBy: 'currency_in', isInBps: 'true', feeReceiver: fee.receiver } : {};
 export async function quoteAvalanche({ from, to, input, wallet, slippageBps = 50, fee = null, get = fetch, now = Date.now }: { from: Coin; to: Coin; input: bigint; wallet?: string; slippageBps?: number; fee?: Fee | null; get?: Get; now?: () => number }): Promise<Quote> {
   if (from.id === to.id) throw new SwapError('Choose two different coins.');
   if (input <= 0n) throw new SwapError('Enter an amount.');
   const slip = BigInt(Math.min(MAX_SLIPPAGE_BPS, Math.max(1, Math.round(slippageBps))));
-  let response: Response; try { response = await get(`${API}/routes?${new URLSearchParams({ tokenIn: from.id, tokenOut: to.id, amountIn: input.toString(), gasInclude: 'true', ...(wallet ? { origin: wallet } : {}), ...feeQuery(fee) })}`, { headers, signal: AbortSignal.timeout(TIMEOUT) }); } catch { throw new SwapError('No price right now. Check your connection.'); }
+  let response: Response; try { response = await get(`${KYBER_API}/routes?${new URLSearchParams({ tokenIn: from.id, tokenOut: to.id, amountIn: input.toString(), gasInclude: 'true', ...(wallet ? { origin: wallet } : {}), ...feeQuery(fee) })}`, { headers, signal: AbortSignal.timeout(TIMEOUT) }); } catch { throw new SwapError('No price right now. Check your connection.'); }
   const body = await readJson(response, 'KyberSwap') as { data?: { routeSummary?: Summary; routerAddress?: string } }, s = body.data?.routeSummary;
   if (!s || !isAmount(s.amountOut) || BigInt(s.amountOut) <= 0n) throw new SwapError('Nobody trades this pair at this size right now. Try another amount or coin.');
   if (String(s.tokenIn).toLowerCase() !== from.id.toLowerCase() || String(s.tokenOut).toLowerCase() !== to.id.toLowerCase() || s.amountIn !== input.toString()) throw new SwapError('KyberSwap answered for a different swap, so nothing was prepared. Try again.');
@@ -70,7 +72,7 @@ export type Call = { to: Address; data: Hex; value: bigint };
 /** Asks for the call and refuses it unless every important field is exactly what was agreed. */
 export async function buildAvalanche({ quote, wallet, fee = null, get = fetch, now = Date.now }: { quote: Quote; wallet: Address; fee?: Fee | null; get?: Get; now?: () => number }): Promise<Call> {
   let response: Response;
-  try { response = await get(`${API}/route/build`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, signal: AbortSignal.timeout(TIMEOUT), body: JSON.stringify({ routeSummary: quote.order, sender: wallet, recipient: wallet, origin: wallet, slippageTolerance: quote.slippageBps, deadline: Math.floor(now() / 1000) + 600, source: CLIENT }) }); }
+  try { response = await get(`${KYBER_API}/route/build`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, signal: AbortSignal.timeout(TIMEOUT), body: JSON.stringify({ routeSummary: quote.order, sender: wallet, recipient: wallet, origin: wallet, slippageTolerance: quote.slippageBps, deadline: Math.floor(now() / 1000) + 600, source: CLIENT }) }); }
   catch { throw new SwapError('The swap could not be prepared. Check your connection.'); }
   const body = await readJson(response, 'KyberSwap') as { data?: { data?: string; routerAddress?: string } }, data = body.data?.data;
   if (typeof data !== 'string' || !/^0x[0-9a-f]+$/i.test(data)) throw new SwapError('The price moved while this swap was prepared. Try again with a fresh price.');

@@ -8,4 +8,5 @@ export function loadLive(fresh = false): Promise<Live> {
   return asked = fetch(LIVE_API, { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then(r => r.ok ? r.json() : null).then(parseLive).catch(() => CLOSED).then(live => { if (JSON.stringify(live) !== JSON.stringify(now)) { now = live; for (const tell of listeners) tell(); } return live; });
 }
 const listen = (tell: () => void) => { listeners.add(tell); void loadLive(); const timer = setInterval(() => { if (!document.hidden) void loadLive(true); }, 300_000); return () => { listeners.delete(tell); clearInterval(timer); }; };
+export const liveNow = (): Live => now;
 export const useLive = (): Live => useSyncExternalStore(listen, () => now, () => CLOSED);

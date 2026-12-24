@@ -10,6 +10,7 @@ import { SwapError } from '../../../markets/src/types';
 import type { Pack } from '../../../packs/src/types';
 import type { SolanaConnection } from '../live/solana-wallets';
 import { loadLive } from '../live/switch';
+import { spent } from '../spent';
 
 /** Given to the Packs page on Solana. `open`: packs can be bought right now. */
 export type Real = { on: PackNetwork; open: boolean; wallet: SolanaConnection | null; connect: () => void; /** Goes to the page where USDC can be bought. */ trade?: () => void };
@@ -29,16 +30,18 @@ export function useShop(real: Real | undefined) {
   const sign = useCallback((transactions: string[]) => { if (!wallet) throw new SwapError('Connect your wallet first.'); return wallet.sign(transactions, on === 'mainnet' ? 'solana:mainnet' : 'solana:devnet'); }, [wallet, on]);
   /** One thing at a time, with the step it is at on screen. */
   const run = async <T,>(work: () => Promise<T>): Promise<T> => { try { return await work(); } catch (error) { throw error instanceof SwapError ? error : new SwapError((error as Error)?.message && !(error instanceof TypeError) ? (error as Error).message : 'Something went wrong. Look at “Waiting to open” before you try again.'); } finally { if (alive.current) { setStep(null); setTick(n => n + 1); } look(); } };
+  /** Real packs count towards the Ember look. */
+  const count = (memos: string[], by: string) => { if (on === 'mainnet') for (const id of memos) spent.add({ kind: 'pack', id, wallet: by }); };
   const onStep = (s: Step) => { if (alive.current) setStep(s); };
   return { on, address, waiting, balance, step, offers,
-    buy: (pack: Pack, count: number, turbo: boolean): Promise<Outcome> => run(async () => {
+    buy: (pack: Pack, many: number, turbo: boolean): Promise<Outcome> => run(async () => {
       if (!address) throw new SwapError('Connect your wallet first.');
       // Asked once more, so that sales can be stopped at any moment, also for pages that are already open.
       if (!(await loadLive(true)).packs[on]) throw new SwapError('Packs are not on sale at the moment. Nothing was paid.');
-      return buyPacks({ pack, count, turbo, wallet: address, on }, { ask, sign, list, onStep });
+      const bought = await buyPacks({ pack, count: many, turbo, wallet: address, on }, { ask, sign, list, onStep }); count(bought.opened.map(o => o.memo), address); return bought;
     }),
     /** Opens a pack that was paid for earlier, or says what became of it. */
-    open: (w: Waiting): Promise<{ opened?: Opened; note: string }> => run(async () => { onStep('opening'); return resume(w, { ask, list }); }),
+    open: (w: Waiting): Promise<{ opened?: Opened; note: string }> => run(async () => { onStep('opening'); const back = await resume(w, { ask, list }); if (back.opened) count([back.opened.memo], w.wallet); return back; }),
     offer: useCallback(async (card: string): Promise<Offer | null> => { const o = await ask<Offer>('offer', { card }).catch(() => null); if (o && alive.current) setOffers(old => ({ ...old, [card]: o })); return o; }, [ask]),
     sell: (cards: { id: string; least: number }[]): Promise<Sold[]> => run(async () => { if (!address) throw new SwapError('Connect the wallet that holds this card first.'); return sellCards({ cards, wallet: address, on }, { ask, sign, node, onStep }); }),
   };

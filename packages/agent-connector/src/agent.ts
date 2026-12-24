@@ -9,6 +9,7 @@ import { listPacks, lookInside, PackReadError, preparePackRip, type PacksData } 
 import { addWalletTools, WALLET_INSTRUCTIONS } from './wallet-tools.js';
 import type { AgentWallet } from '../../agent-wallet/src/service.js';
 import { SwapError } from '../../markets/src/types.js';
+import { quoteAvalanche } from '../../markets/src/kyber.js';
 import { findCoin, liveFrom, priceSwap, swapReady, type LiveNow } from './avalanche-tools.js';
 import { AgentReadError, capabilities, markets, prepare, quoteSwap, reviewBase } from './tools.js';
 
@@ -22,7 +23,8 @@ Card packs are a game of chance. State the odds plainly, do not predict a result
 /** `site`: where review links point. `packs`: the pack data service, shared with the website so both use one cache.
  *  `live`: which swaps are switched on and our fee.
  *  `wallet`: only for a personal connection address. Adds the tools that act with practice money. */
-export function createAgentServer({ site = reviewBase(), packs, wallet, live: liveNow = liveFrom(site) }: { site?: string; packs?: PacksData; wallet?: AgentWallet; live?: LiveNow } = {}) {
+export function createAgentServer({ site = reviewBase(), packs, wallet, live: liveNow = liveFrom(site), get }: { site?: string; packs?: PacksData; wallet?: AgentWallet; live?: LiveNow; get?: typeof fetch } = {}) {
+  const road = get ? { ask: (a: Parameters<typeof quoteAvalanche>[0]) => quoteAvalanche({ ...a, get }) } : {};
   const server = new McpServer({ name: 'error402', version: '0.4.0' }, { instructions: wallet ? `${INSTRUCTIONS.split('\n').slice(0, 3).join('\n')}\n${WALLET_INSTRUCTIONS}` : INSTRUCTIONS });
   if (wallet) addWalletTools(server, wallet, site);
   const noArgs = z.strictObject({}), read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }, live = { ...read, openWorldHint: true };
@@ -36,8 +38,8 @@ export function createAgentServer({ site = reviewBase(), packs, wallet, live: li
     amount: z.string().max(70).optional().describe('Amount of the coin to pay with, for example "1.5"'), amountUsd: z.number().positive().max(10_000_000).optional().describe('Instead of amount: as much of that coin as is worth this many dollars') });
 
   server.registerTool('find_coin', { title: 'Find a coin', description: 'Find a coin on Avalanche by name, symbol or address, and see whether it is on the list of checked coins.', inputSchema: z.strictObject({ text: named }), annotations: live }, input => swapAnswer(() => findCoin(input.text)));
-  server.registerTool('quote_swap', { title: 'Get a live price', description: 'Live price for swapping real coins on Avalanche, with the fee included. Only reads. Use prepare_swap when the person wants to swap.', inputSchema: wish, annotations: live }, input => swapAnswer(async () => (await priceSwap(input, await liveNow())).answer));
-  server.registerTool('prepare_swap', { title: 'Set up a swap', description: 'Set up a swap of real coins on Avalanche, such as AVAX to USDC. Returns the live price and swapUrl, which opens error402 with the swap filled in. The person approves it in their own wallet. This tool cannot sign or send anything.', inputSchema: wish, annotations: live }, input => swapAnswer(async () => { const now = await liveNow(), { quote, answer } = await priceSwap(input, now); return { ...answer, ...swapReady(quote, site, now) }; }));
+  server.registerTool('quote_swap', { title: 'Get a live price', description: 'Live price for swapping real coins on Avalanche, with the fee included. Only reads. Use prepare_swap when the person wants to swap.', inputSchema: wish, annotations: live }, input => swapAnswer(async () => (await priceSwap(input, await liveNow(), road)).answer));
+  server.registerTool('prepare_swap', { title: 'Set up a swap', description: 'Set up a swap of real coins on Avalanche, such as AVAX to USDC. Returns the live price and swapUrl, which opens error402 with the swap filled in. The person approves it in their own wallet. This tool cannot sign or send anything.', inputSchema: wish, annotations: live }, input => swapAnswer(async () => { const now = await liveNow(), { quote, answer } = await priceSwap(input, now, road); return { ...answer, ...swapReady(quote, site, now) }; }));
   server.registerTool('get_dex_capabilities', { title: 'What error402 can do', description: 'Report the networks, what is switched on, the Packs demo and what no agent can do.', inputSchema: noArgs, annotations: read }, async () => result(capabilities(site, await liveNow())));
   server.registerTool('list_spot_markets', { title: 'List test markets', description: 'List the configured zkSYS testnet pools. Does not verify current liquidity.', inputSchema: noArgs, annotations: read }, async () => result(markets()));
   server.registerTool('quote_spot_swap', { title: 'Get a test price', description: 'zkSYS testnet only (TSYS, ZKSYS, tUSD): read an indicative spot quote. Rejects a wrong chain, a network connection that is stuck or behind, and excessive price difference. An old block is normal on this testnet; blockNote says when that is the case. No wallet access.', inputSchema: swap, annotations: live }, async input => {

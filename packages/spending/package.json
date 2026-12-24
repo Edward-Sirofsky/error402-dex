@@ -1,0 +1,10 @@
+{
+  "name": "@error402/spending",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Counts what a wallet really spent on swaps and card packs, which unlocks the Ember look",
+  "dependencies": {
+    "viem": "2.58.14"
+  }
+}

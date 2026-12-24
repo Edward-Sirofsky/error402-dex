@@ -8,6 +8,7 @@ import { DOLLAR, most, measured, sponsorFor, type Sponsor } from '../../../spons
 import { CandleChart, priceDigits } from '../MarketChart';
 import { passFields } from '../pass';
 import { amount } from '../wallet';
+import { spent } from '../spent';
 import { brief, CoinIcon, CoinPicker, dollars } from './CoinPicker';
 import { units, worth, type Balances, type Engine, type Result, type Step, type Wallet } from './engines';
 import { swaps, type OpenSwap } from './open-swap';
@@ -60,6 +61,7 @@ function useOpen(engine: Engine, wallet: string | undefined, busy: boolean, onSe
       if (state === 'unclear') { setUnclear(true); timer = setTimeout(check, 15_000); return; }
       if (state === 'waiting') { timer = setTimeout(check, 4000); return; }
       if (first.hold) { if (state === 'done' && first.id) void reportSwap(first.hold, first.id); else releaseFee(first.hold); }
+      if (state === 'done' && first.id) spent.add({ kind: engine.chain, id: first.id, wallet: first.wallet });
       swaps.drop(first.key); look(); told.current(state === 'done' ? `Your swap of ${first.label} went through.` : state === 'failed' ? `Your swap of ${first.label} failed. You still have your coins.` : `Your swap of ${first.label} never reached the network. You still have your coins.`);
     };
     timer = setTimeout(check, 600); return () => { alive = false; clearTimeout(timer); };
@@ -123,7 +125,7 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
       // The switch is asked once more, so that swaps can be stopped at any moment, also for pages that are already open.
       if (!(await loadLive(true)).swaps[engine.chain]) throw new SwapError('Swaps are switched off at the moment. Nothing was sent.');
       if (sponsor) hold = await holdFee(sponsor, quote, wallet.address).catch(error => { loadOffer(); throw error; });
-      const result = await engine.swap({ quote, wallet, fee, hold, onStep: s => { if (mounted.current) setStep(s); } }); if (hold) void reportSwap(hold, result.id).then(loadOffer); if (!mounted.current) return;
+      const result = await engine.swap({ quote, wallet, fee, hold, onStep: s => { if (mounted.current) setStep(s); } }); if (hold) void reportSwap(hold, result.id).then(loadOffer); spent.add({ kind: engine.chain, id: result.id, wallet: wallet.address }); if (!mounted.current) return;
       setDone({ ...result, from: quote.from, to: quote.to, about: quote.output, sponsor, saved: quote.inputUsd === null ? null : quote.inputUsd * offer.bps / 10_000 }); setText('');
     } catch (error) { if (hold && !(error instanceof SwapError && error.sent)) { releaseFee(hold); setTimeout(loadOffer, 600); } if (mounted.current) setProblem(error instanceof SwapError ? error.message : 'Something went wrong before anything was sent. Try again.'); }
     finally { if (mounted.current) { setStep(null); setTick(n => n + 1); earlier.look(); retry(); } }

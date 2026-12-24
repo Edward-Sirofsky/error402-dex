@@ -9,6 +9,7 @@ import './network.css';
 import {NetworkSelector} from './NetworkSelector';
 import {passFields} from './pass';
 import {lookClass,LookPicker,useLook} from './look';
+import {spent} from './spent';
 import './live/live.css';
 import './live/sponsors.css';
 import {isMain,isNetwork} from './network';
@@ -82,6 +83,7 @@ export function ZkSysApp({onNetwork,start='trade'}:{onNetwork:(network:NetworkId
  const walletMenu=useRef<HTMLDivElement>(null);
  useEffect(()=>{if(!chooser)return;const outside=(e:PointerEvent)=>{if(!walletMenu.current?.contains(e.target as Node))setChooser(false)};const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){setChooser(false);walletMenu.current?.querySelector<HTMLButtonElement>('.g-connect')?.focus()}};document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);walletMenu.current?.querySelector<HTMLButtonElement>('.g-wallet-choice:not(:disabled)')?.focus();return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape)}},[chooser]);
  const [wallets,setWallets]=useState<Wallet[]>([]),[connection,setConnection]=useState<Connection>();
+ useEffect(()=>{if(connection)spent.seen(connection.address)},[connection?.address]);
  const [status,setStatus]=useState('Connect Pali or MetaMask to check your balances.'),[busy,setBusy]=useState(false);
  const locked=useRef(false);
  // One persisted record per open wallet request. `pending` is the record that blocks the connected account.

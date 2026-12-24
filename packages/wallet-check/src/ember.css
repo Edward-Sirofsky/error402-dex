@@ -1,0 +1,39 @@
+/* The locked third look: its ball in the header, and the window that says how far it is. */
+#glass402 .g-looks{position:relative;}
+#glass402 .g-looks>[role=radiogroup]{display:inline-flex;gap:2px;}
+#glass402 .u-ball i{position:relative;display:grid;place-items:center;}
+#glass402 .u-ball i::before{content:"";position:absolute;inset:0;border-radius:50%;background:rgba(12,5,2,.5);}
+#glass402 .u-ball svg{position:relative;width:12px;height:12px;}
+#glass402 :is(.u-ball,.u-lock) svg{fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round;overflow:visible;}
+#glass402 :is(.u-ball,.u-lock) rect{fill:#fff;stroke:none;}
+#glass402 .g-looks .u-news{position:absolute;top:calc(100% + 10px);right:0;z-index:40;width:auto;height:auto;min-height:36px;padding:0 15px;border-radius:18px;background:linear-gradient(#a8430f,#7c260a);box-shadow:0 10px 30px rgba(120,40,8,.45),inset 0 1px 0 rgba(255,222,186,.4);color:#fff;font-size:13px;font-weight:650;white-space:nowrap;}
+
+/* The card always wears the look it is about, whatever the page around it wears. */
+#glass402 .u-card{position:relative;display:grid;align-content:end;gap:12px;min-height:196px;padding:18px;overflow:hidden;border:1px solid rgba(255,206,164,.26);border-radius:20px;color:#fffaf4;isolation:isolate;
+ background:radial-gradient(95% 62% at 62% 112% in oklab,#feebd3,#ea8a3a 20%,#9c3a0e 46%,transparent 78%),linear-gradient(162deg,#33201a,#130a07 52%,#22110a);}
+#glass402 .u-card::before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-radial-gradient(circle at 86% 4%,transparent 0 9px,rgba(255,214,176,.09) 9px 10px);-webkit-mask-image:linear-gradient(200deg,#000,transparent 66%);mask-image:linear-gradient(200deg,#000,transparent 66%);}
+/* Below the numbers the light gets a dark floor, so they stay readable on the bright part. */
+#glass402 .u-card::after{content:"";position:absolute;inset:auto 0 0;z-index:-1;height:62%;background:linear-gradient(transparent,rgba(22,8,3,.78) 46%);}
+#glass402 .u-lock{position:absolute;top:18px;left:18px;display:grid;place-items:center;width:44px;height:44px;border:1px solid rgba(255,214,176,.34);border-radius:14px;background:rgba(20,9,5,.6);}
+#glass402 .u-lock svg{width:22px;height:22px;}
+#glass402 .u-lock [data-open=true] .u-bow{transform:translate(0,-1.6px) rotate(-24deg);transform-origin:5px 7.4px;}
+#glass402 .u-card p{display:flex;align-items:baseline;gap:8px;margin:0;}
+#glass402 .u-card strong{font-family:var(--display,inherit);font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums;}
+#glass402 .u-card p span{color:#f3e6da;font-size:15px;}
+#glass402 .u-bar{height:8px;overflow:hidden;border-radius:4px;background:rgba(255,226,196,.24);}
+#glass402 .u-bar i{display:block;height:100%;min-width:8px;border-radius:4px;background:linear-gradient(90deg,#ea7a2a,#ffd2a0);transition:width .9s cubic-bezier(.2,.8,.2,1);}
+#glass402 .u-text{margin:0;color:var(--ink);font-size:15px;line-height:1.5;}
+#glass402 .u-sheet .m-note{padding:0;}
+/* This button puts the look on, so it already has its colours. */
+#glass402#glass402#glass402 .u-sheet .g-action{border-color:rgba(255,206,164,.42);background:linear-gradient(#a8430f,#7c260a);box-shadow:0 10px 26px rgba(120,40,8,.35),inset 0 1px 0 rgba(255,222,186,.4);color:#fff;}
+#glass402#glass402#glass402 .u-sheet .g-action:hover{background:linear-gradient(#b34a13,#8a2d0d);}
+@media(prefers-reduced-motion:no-preference){
+ #glass402 .u-news{animation:u-news .5s cubic-bezier(.2,.9,.25,1) both;}
+ #glass402 .u-card[data-news=true]{animation:u-rise 1.5s cubic-bezier(.2,.7,.2,1) both;}
+ #glass402 .u-card[data-news=true] .u-bow{animation:u-bow .55s .75s cubic-bezier(.3,1.5,.5,1) both;transform-origin:5px 7.4px;}
+ #glass402 .u-card[data-news=true] .u-bar i{animation:u-fill .8s cubic-bezier(.4,0,.2,1) both;}
+}
+@keyframes u-news{from{opacity:0;transform:translateY(-8px);}}
+@keyframes u-rise{from{background-size:100% 40%,100% 100%;background-position:0 260%,0 0;}60%{box-shadow:0 0 70px rgba(255,150,70,.6);}to{background-size:100% 100%,100% 100%;background-position:0 0,0 0;}}
+@keyframes u-bow{from{transform:none;}}
+@keyframes u-fill{from{width:40%;}}

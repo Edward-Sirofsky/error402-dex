@@ -5,7 +5,7 @@ import { isSolanaAddress } from './base58.js';
 import { MAX_FEE_BPS, type ChainId, type Fee } from './types.js';
 export const LIVE_API = '/api/live';
 export type PackNetwork = 'mainnet' | 'devnet';
-export type Live = { swaps: Record<ChainId, boolean>; packs: Record<PackNetwork, boolean>; fees: Record<ChainId, Fee | null> };
+export type Live = { swaps: Record<ChainId, boolean>; packs: Record<PackNetwork, boolean>; fees: Record<ChainId, Fee | null>; /** Our server passes questions on to KyberSwap with a partner key. */ relay: boolean };
 export type LiveSettings = {
   /** Which chains can be swapped on: "solana,avalanche". */
   LIVE_SWAPS?: string;
@@ -15,12 +15,16 @@ export type LiveSettings = {
   SOLANA_FEE?: string; AVALANCHE_FEE?: string;
   /** "avalanche" lets projects pay our fee for the swaps of their coin. Only works together with AVALANCHE_FEE, whose wallet also receives their payments and approves them. */
   LIVE_SPONSORS?: string;
+  /** Dollars somebody has to spend with real money before the Ember look opens. 10000 when not set. */
+  EMBER_GOAL?: string;
   /** Country codes in which packs cannot be bought, such as "GB,NL". */
   PACKS_BLOCKED?: string;
+  /** KyberSwap partner key. Only ever used on the server; pages just learn that there is one. */
+  KYBERSWAP_KEY?: string;
   /** Collector Crypt partner key. Only ever used on the server. */
   COLLECTOR_CRYPT_KEY?: string;
 };
-export const CLOSED: Live = { swaps: { solana: false, avalanche: false }, packs: { mainnet: false, devnet: false }, fees: { solana: null, avalanche: null } };
+export const CLOSED: Live = { swaps: { solana: false, avalanche: false }, packs: { mainnet: false, devnet: false }, fees: { solana: null, avalanche: null }, relay: false };
 const has = (list: string | undefined, word: string) => (list ?? '').toLowerCase().split(/[\s,]+/).includes(word);
 function fee(text: string | undefined, valid: (address: string) => boolean): Fee | null {
   const [receiver = '', bps = ''] = (text ?? '').split(':').map(part => part.trim());
@@ -28,7 +32,7 @@ function fee(text: string | undefined, valid: (address: string) => boolean): Fee
 }
 export const readLive = (set: LiveSettings): Live => ({
   swaps: { solana: has(set.LIVE_SWAPS, 'solana'), avalanche: has(set.LIVE_SWAPS, 'avalanche') }, packs: { mainnet: has(set.LIVE_PACKS, 'mainnet'), devnet: has(set.LIVE_PACKS, 'devnet') },
-  fees: { solana: fee(set.SOLANA_FEE, isSolanaAddress), avalanche: fee(set.AVALANCHE_FEE, address => isAddress(address)) },
+  fees: { solana: fee(set.SOLANA_FEE, isSolanaAddress), avalanche: fee(set.AVALANCHE_FEE, address => isAddress(address)) }, relay: !!set.KYBERSWAP_KEY?.trim(),
 });
 export const sponsorsOpen = (set: LiveSettings): boolean => { const live = readLive(set); return has(set.LIVE_SPONSORS, 'avalanche') && live.swaps.avalanche && live.fees.avalanche !== null; };
 /** What the website makes of the answer. Anything unexpected means closed. */
@@ -36,7 +40,7 @@ export function parseLive(raw: unknown): Live {
   const r = raw as Partial<Live> | null, on = (v: unknown) => v === true;
   const one = (f: Fee | null | undefined, valid: (address: string) => boolean): Fee | null => f && valid(String(f.receiver)) && Number.isInteger(f.bps) && f.bps > 0 && f.bps <= MAX_FEE_BPS ? { receiver: f.receiver, bps: f.bps } : null;
   return { swaps: { solana: on(r?.swaps?.solana), avalanche: on(r?.swaps?.avalanche) }, packs: { mainnet: on(r?.packs?.mainnet), devnet: on(r?.packs?.devnet) },
-    fees: { solana: one(r?.fees?.solana, isSolanaAddress), avalanche: one(r?.fees?.avalanche, address => isAddress(address)) } };
+    fees: { solana: one(r?.fees?.solana, isSolanaAddress), avalanche: one(r?.fees?.avalanche, address => isAddress(address)) }, relay: on(r?.relay) };
 }
 export const liveApi = (settings: () => LiveSettings) => async (request: Request): Promise<Response | null> => new URL(request.url).pathname !== LIVE_API ? null
   : Response.json(readLive(settings()), { headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });

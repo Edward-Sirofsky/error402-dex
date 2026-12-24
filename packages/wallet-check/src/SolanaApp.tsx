@@ -7,6 +7,7 @@ import { Glow } from './Glow';
 import { NetworkSelector } from './NetworkSelector';
 import { ShortMarkets } from './ShortMarkets';
 import { lookClass, LookPicker, useLook } from './look';
+import { spent } from './spent';
 import { networks, type NetworkId } from './network';
 import { brief } from './live/CoinPicker';
 import { useLive } from './live/switch';
@@ -24,6 +25,7 @@ export function SolanaApp({ onNetwork, start = 'packs' }: { onNetwork: (network:
   const [look, setLook] = useLook(), live = useLive(), wallets = useWallets('solana'), { wallet } = wallets, [sheet, setSheet] = useState(false);
   const [page, setPage] = useState<Page>(start);
   useAgentsLink(() => setPage('agents'));
+  useEffect(() => { if (wallet) spent.seen(wallet.address); }, [wallet?.address]);
   const [amount, setAmount] = useState('100');
   const [result, setResult] = useState<PreviewResult>();
   const [busy, setBusy] = useState(false);

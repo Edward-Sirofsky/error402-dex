@@ -8,6 +8,7 @@ import { Glow } from '../Glow';
 import { lookClass, LookPicker, useLook } from '../look';
 import { networks, type MainNetwork, type NetworkId } from '../network';
 import { NetworkSelector } from '../NetworkSelector';
+import { spent } from '../spent';
 import { brief } from './CoinPicker';
 import { ENGINES } from './engines';
 import { PoolsSoon } from './PoolsSoon';
@@ -21,6 +22,7 @@ type Page = 'trade' | 'packs' | 'pools' | 'agents';
 export default function MainnetApp({ network, onNetwork, start = 'trade' }: { network: MainNetwork; onNetwork: (network: NetworkId, page?: Page) => void; start?: Page }) {
   const [look, setLook] = useLook(), [page, setPage] = useState<Page>(start === 'pools' && networks[network].chain !== 'avalanche' ? 'trade' : start), [sheet, setSheet] = useState(false), live = useLive(), { chain } = networks[network], engine = ENGINES[chain], pages: Page[] = chain === 'avalanche' ? ['trade', 'packs', 'pools', 'agents'] : ['trade', 'packs', 'agents'], wallets = useWallets(chain), { wallet } = wallets;
   useAgentsLink(() => setPage('agents'));
+  useEffect(() => { if (wallet) spent.seen(wallet.address); }, [wallet?.address]);
   // The Trade page reads these links itself, so it only has to be open.
   useEffect(() => { const arrive = () => { if (chain === 'avalanche' && (sponsorLink() || readSwapLink(location.hash))) setPage('trade'); }; window.addEventListener('hashchange', arrive); return () => window.removeEventListener('hashchange', arrive); }, [chain]);
   const packsOn = chain === 'solana' && live.packs.mainnet, real = { on: 'mainnet' as const, open: packsOn, wallet: wallet?.chain === 'solana' ? wallet : null, connect: () => setSheet(true), trade: () => setPage('trade') };

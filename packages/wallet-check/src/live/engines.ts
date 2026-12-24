@@ -4,6 +4,7 @@ import { avalanche } from 'viem/chains';
 import { markets } from '../../../markets/src/charts';
 import { execute, holdings, known, popular, quote as jupiterQuote, search, SOL, USDC, type Landed, type Order } from '../../../markets/src/jupiter';
 import { AVALANCHE, AVALANCHE_COINS, AVAX, buildAvalanche, keepMinimum, KYBER_ROUTER, quoteAvalanche, searchAvalanche } from '../../../markets/src/kyber';
+import { viaRelay } from '../../../markets/src/kyber-relay';
 import { checkSwap, readSigned, UnknownRoute } from '../../../markets/src/sol-guard';
 import { SOLANA_RPC, solanaNode } from '../../../markets/src/sol-rpc';
 import { SwapError, type ChainId, type Coin, type Fee, type Quote } from '../../../markets/src/types';
@@ -11,6 +12,7 @@ import { classifyWalletError, singleSend, walletSaid } from '../wallet';
 import { onAvalanche, type AvalancheConnection } from './avalanche-wallets';
 import { swaps, type OpenSwap, type Settled } from './open-swap';
 import type { SolanaConnection } from './solana-wallets';
+import { liveNow } from './switch';
 
 export type Wallet = ({ chain: 'solana' } & SolanaConnection) | ({ chain: 'avalanche' } & AvalancheConnection);
 export type Balances = { of: (coin: Coin) => bigint; /** Everything in the wallet that is known, with prices. */ coins: { coin: Coin; amount: bigint }[]; hidden: number };
@@ -77,6 +79,8 @@ export const solana: Engine = {
 /** Value in dollars, 0 when there is no price. */
 export const worth = (coin: Coin, amount: bigint): number => (coin.price ?? 0) * Number(amount) / 10 ** coin.decimals;
 
+/** With a partner key, prices come through our own server. */
+const kyber = viaRelay(() => liveNow().relay);
 const chain = createPublicClient({ chain: avalanche, transport: http(AVALANCHE.rpc, { timeout: 15_000 }), batch: { multicall: true } });
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 async function priced(coins: Coin[]): Promise<Coin[]> {
@@ -111,7 +115,7 @@ export const avalancheEngine: Engine = {
     const held = new Map(list.map((c, i) => [c.id, amounts[i] ?? 0n])), coins = list.map(coin => ({ coin: also.find(a => a.id === coin.id && a.price !== null) ?? coin, amount: held.get(coin.id)! })).filter(c => c.amount > 0n);
     return { of: c => held.get(c.id) ?? 0n, coins: coins.sort((a, b) => worth(b.coin, b.amount) - worth(a.coin, a.amount)), hidden: 0 };
   },
-  quote: ({ slippageBps, ...ask }) => quoteAvalanche({ ...ask, slippageBps: slippageBps ?? 50 }),
+  quote: ({ slippageBps, ...ask }) => quoteAvalanche({ ...ask, slippageBps: slippageBps ?? 50, get: kyber }),
   async swap({ quote, wallet, fee, hold, onStep }) {
     if (wallet.chain !== 'avalanche') throw new SwapError('Connect an Avalanche wallet first.');
     onStep('checking'); await onAvalanche(wallet.provider, wallet.address); const token = quote.from.id as Address, owner = wallet.address;
@@ -125,8 +129,8 @@ export const avalancheEngine: Engine = {
       }
     }
     onStep('checking'); let agreed = quote;
-    if (Date.now() - quote.at > 8000) agreed = keepMinimum(await quoteAvalanche({ from: quote.from, to: quote.to, input: quote.input, wallet: owner, slippageBps: quote.slippageBps, fee }), quote.minimum);
-    const call = await buildAvalanche({ quote: agreed, wallet: owner, fee }), nonce = await chain.getTransactionCount({ address: owner }), key = crypto.randomUUID();
+    if (Date.now() - quote.at > 8000) agreed = keepMinimum(await quoteAvalanche({ from: quote.from, to: quote.to, input: quote.input, wallet: owner, slippageBps: quote.slippageBps, fee, get: kyber }), quote.minimum);
+    const call = await buildAvalanche({ quote: agreed, wallet: owner, fee, get: kyber }), nonce = await chain.getTransactionCount({ address: owner }), key = crypto.randomUUID();
     onStep('signing'); let hash: Hex | undefined;
     const receipt = await send(wallet, call, () => { if (!swaps.add({ key, chain: 'avalanche', wallet: owner, label: name(quote), at: Date.now(), id: null, nonce, ...(hold ? { hold } : {}) })) throw new SwapError(STORE); }, h => { hash = h; swaps.change(key, { id: h }); onStep('sending'); }, () => swaps.drop(key));
     swaps.drop(key); if (receipt.status !== 'success') throw new SwapError('The network turned this swap down, most likely because the price moved. You still have your coins. Only the network fee was used.');

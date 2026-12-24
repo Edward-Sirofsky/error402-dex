@@ -52,6 +52,14 @@ export function createTill({ settings, fetch: get = fetch, now = Date.now }: { s
       return drawn.state === 'open' && drawn.card.front && PACK_CODE.test(code) && state.body.send?.nft_address === drawn.card.id ? { pack: code, card: drawn.card } : null;
     } catch { return null; }
   }
+  /** Who paid for a pack and what it costs. Null while the payment is not confirmed; `refunded` when the money went back. */
+  async function sale(memo: string): Promise<{ wallet: string; price: number; refunded: boolean } | null> {
+    if (!MEMO.test(memo)) return null;
+    const { status, body } = await supplier('mainnet', `/pack/status?memo=${encodeURIComponent(memo)}`), p = body.pack as Json | null; if (status !== 200) throw new Refused(502, 'The card shop did not answer. Try again in a moment.');
+    if (!p || !isSolanaAddress(p.wallet) || !(p.status === 'confirmed' || p.webhook_received === true)) return null;
+    const price = (await list('mainnet')).find(l => l.code === p.pack_type)?.price; if (!price) throw new Refused(502, 'The price of this pack did not load.');
+    return { wallet: p.wallet, price, refunded: !!p.refunded };
+  }
   const actions: Record<string, (on: PackNetwork, ask: Json) => Promise<unknown>> = {
     async list(on) { return { data: await list(on), at: now(), stale: false }; },
     async order(on, { wallet, pack, turbo }): Promise<Ordered> {
@@ -123,5 +131,5 @@ export function createTill({ settings, fetch: get = fetch, now = Date.now }: { s
       return json(await actions[run]!(on, ask));
     } catch (error) { return error instanceof Refused ? json({ error: error.message }, error.status) : json({ error: 'Something went wrong. Try again in a moment.' }, 500); }
   }
-  return { api: handle, bought };
+  return { api: handle, bought, sale };
 }
