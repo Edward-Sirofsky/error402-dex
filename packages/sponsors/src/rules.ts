@@ -3,6 +3,7 @@
 // nobody is ever paid out. So this service holds no wallet key, and there is nothing in it to run off with.
 // Page and server share this file, so what a sponsor reads is what the server does. Money is in millionths of a dollar.
 import { AVALANCHE_COINS } from '../../markets/src/kyber.js';
+import { isFree } from '../../markets/src/fees.js';
 import { label, type Coin } from '../../markets/src/types.js';
 
 export const SPONSOR_API = '/api/sponsors', LOGO_API = `${SPONSOR_API}/logo`;
@@ -18,8 +19,9 @@ export type State = 'asked' | 'approved' | 'live' | 'paused' | 'refused';
 
 /** What everybody may see. `left` is the fee money that is still there, `room` what this wallet can still swap today. */
 export type Sponsor = { id: string; name: string; link: string; logo: string | null; coin: Coin; daily: number; left: number; room: number; example: boolean };
-export type Offer = { on: boolean; bps: number; receiver: string | null; sponsors: Sponsor[] };
-export const NO_OFFER: Offer = { on: false, bps: 0, receiver: null, sponsors: [] };
+/** `top` and `other` are our normal fees, see markets/src/fees.ts. A sponsor pays the one that the swap would have had. */
+export type Offer = { on: boolean; top: number; other: number; receiver: string | null; sponsors: Sponsor[] };
+export const NO_OFFER: Offer = { on: false, top: 0, other: 0, receiver: null, sponsors: [] };
 export type Wish = { coin: string; name: string; link: string; contact: string; logo: string | null; budget: number; daily: number; stable: Stable };
 /** What the sponsor sees with its private link. */
 export type Status = Omit<Sponsor, 'left' | 'room'> & { state: State; budget: number; stable: Stable; pool: number; used: number; volume: number; swaps: number; wallets: number; made: number; paid: string | null; receiver: string | null; wallet: string };
@@ -32,8 +34,8 @@ export const reach = (budget: number, bps: number): number => bps > 0 ? poolOf(b
 export const isKnown = (id: string): boolean => AVALANCHE_COINS.some(c => c.id === id);
 /** The side whose price is certain. The sponsor's own coin only counts when it is one of the well-known ones itself. */
 export const measured = (from: string, to: string): 'from' | 'to' | null => isKnown(from) ? 'from' : isKnown(to) ? 'to' : null;
-/** Both directions count, so nobody is pushed to buy. The other coin has to be a well-known one, so a price exists. */
-export const covers = (s: Pick<Sponsor, 'coin'>, from: string, to: string): boolean => from !== to && (s.coin.id === from ? isKnown(to) : s.coin.id === to && isKnown(from));
+/** Both directions count, so nobody is pushed to buy. The other coin has to be a well-known one, so a price exists. A swap that is free anyway uses no budget. */
+export const covers = (s: Pick<Sponsor, 'coin'>, from: string, to: string): boolean => from !== to && !isFree(from, to) && (s.coin.id === from ? isKnown(to) : s.coin.id === to && isKnown(from));
 export const sponsorFor = (list: Sponsor[], from: string, to: string): Sponsor | null => list.find(s => covers(s, from, to) && s.left > 0 && s.room > 0) ?? null;
 /** The most this wallet can swap right now with the fee covered, in millionths of a dollar. */
 export const most = (s: Pick<Sponsor, 'left' | 'room'>, bps: number): number => Math.min(s.room, bps > 0 ? Math.floor(s.left * 10_000 / bps) : 0);

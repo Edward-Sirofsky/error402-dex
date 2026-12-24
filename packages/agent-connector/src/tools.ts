@@ -14,7 +14,7 @@ export class AgentReadError extends Error {}
 export const reviewBase = () => reviewSite((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.ERROR402_REVIEW_URL);
 export function capabilities(site = reviewBase(), live: Live = CLOSED) {
   return { mode: 'you prepare, the person approves in their own wallet', signingEnabled: false, autonomousExecution: false,
-    avalanche: { realCoins: true, swapsOpen: live.swaps.avalanche, error402Fee: live.fees.avalanche ? `${live.fees.avalanche.bps / 100}%` : 'none', tools: ['find_coin', 'quote_swap', 'prepare_swap'] },
+    avalanche: { realCoins: true, swapsOpen: live.swaps.avalanche, error402Fee: live.fees.avalanche ? { betweenStablecoins: 'free, sponsored by error402', topCoins: `${live.fees.avalanche.top / 100}%`, otherCoins: `${live.fees.avalanche.other / 100}%` } : 'none', tools: ['find_coin', 'quote_swap', 'prepare_swap'] },
     zksysTestnet: { chainId: CHAIN_ID, testAssetsOnly: true, supportedAssets: AGENT_ASSETS, tools: ['list_spot_markets', 'quote_spot_swap', 'prepare_spot_swap'] },
     available: ['live prices for any coin on Avalanche', 'a link with a swap filled in', 'test swaps on the zkSYS testnet', 'list card packs with odds', 'show the best cards in a pack', 'prepare a link to a demo pack opening'],
     unavailable: ['send transactions', 'sign', 'hold keys', 'swaps on Solana', 'shorting', 'automatic approvals', 'buying or opening packs'],

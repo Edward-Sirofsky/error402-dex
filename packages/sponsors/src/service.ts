@@ -4,11 +4,12 @@
 import { isAddress, recoverMessageAddress, type Hex } from 'viem';
 import type { Sql } from '../../agent-wallet/src/store.js';
 import { markets } from '../../markets/src/charts.js';
+import { bpsFor } from '../../markets/src/fees.js';
 import { AVALANCHE_COINS, searchAvalanche } from '../../markets/src/kyber.js';
 import { readLive, sponsorsOpen, type LiveSettings } from '../../markets/src/live.js';
 import { isAmount, label, SwapError, type Coin } from '../../markets/src/types.js';
 import { isHash, paidIn, reader, swapOf } from './chain.js';
-import { cleanLink, covers, DAY_MS, DOLLAR, feeOn, HOLD_MS, LOGO_API, LOGO_SIZE, MAX_LOGO, measured, poolOf, REVIEW_MS, reviewText, SIGNED_MS, SPONSOR_API, wishText, wrongWish, type Offer, type Request as Ask, type Sponsor, type State, type Status, type Wish } from './rules.js';
+import { cleanLink, covers, DAY_MS, DOLLAR, feeOn, HOLD_MS, LOGO_API, LOGO_SIZE, MAX_LOGO, measured, NO_OFFER, poolOf, REVIEW_MS, reviewText, SIGNED_MS, SPONSOR_API, wishText, wrongWish, type Offer, type Request as Ask, type Sponsor, type State, type Status, type Wish } from './rules.js';
 
 export class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 type Doc = { name: string; link: string; coin: Coin; stable: Wish['stable']; example?: true };
@@ -39,9 +40,9 @@ type Options = { settings: () => LiveSettings; open: () => Sql | Promise<Sql>; g
 export function createSponsors({ settings, open, get = fetch, now = Date.now, example = false }: Options) {
   let ready: Sql | undefined; const look = reader((...a) => get(...a));
   const sql = async () => { if (ready) return ready; const db = await open(); for (const table of TABLES) await db.run(table, []); return ready = db; };
-  const terms = (): { bps: number; receiver: string | null; example: boolean } | null => {
+  const terms = (): { top: number; other: number; receiver: string | null; example: boolean } | null => {
     const set = settings(), fee = readLive(set).fees.avalanche; if (sponsorsOpen(set) && fee) return { ...fee, example: false };
-    return example && !fee ? { bps: 20, receiver: null, example: true } : null;
+    return example && !fee ? { top: 10, other: 30, receiver: null, example: true } : null;
   };
   const on = () => { const t = terms(); if (!t) throw new HttpError(503, 'Sponsored swaps are not switched on yet.'); return t; };
   const real = () => { const t = on(); if (!t.receiver) throw new HttpError(409, 'This is an example on this computer. Requests open once the fee wallet is set.'); return { ...t, receiver: t.receiver }; };
@@ -65,14 +66,14 @@ export function createSponsors({ settings, open, get = fetch, now = Date.now, ex
   const face = (r: Row) => ({ id: r.id, name: r.doc.name, link: r.doc.link, logo: r.pictured ? `${LOGO_API}?id=${r.id}` : r.doc.coin.icon, coin: r.doc.coin, daily: r.daily, example: r.doc.example === true });
 
   async function offer(wallet: string): Promise<Offer> {
-    const t = terms(); if (!t) return { on: false, bps: 0, receiver: null, sponsors: [] };
+    const t = terms(); if (!t) return NO_OFFER;
     const db = await sql(); if (t.example) await seed(db);
     const live = (await list("state = 'live' AND used < pool ORDER BY pool - used DESC", [], MOST_LIVE)).filter(r => (r.doc.example === true) === t.example), sponsors: Sponsor[] = [];
     for (const r of live) {
       const n = (await db.first(`SELECT ${HELD} AS held, ${wallet ? USED : '0'} AS used FROM sponsors s WHERE s.id = ?`, [now() - HOLD_MS, ...(wallet ? [wallet, now() - DAY_MS, now() - HOLD_MS] : []), r.id]))!;
       sponsors.push({ ...face(r), left: Math.max(0, r.pool - r.used - Number(n.held)), room: Math.max(0, r.daily - Number(n.used)) });
     }
-    return { on: true, bps: t.bps, receiver: t.receiver, sponsors };
+    return { on: true, top: t.top, other: t.other, receiver: t.receiver, sponsors };
   }
   async function seed(db: Sql) {
     const coin = AVALANCHE_COINS.find(c => c.symbol === 'LINK.e')!, doc: Doc = { name: 'Example project', link: 'https://example.com', coin, stable: 'USDC', example: true };
@@ -120,9 +121,9 @@ export function createSponsors({ settings, open, get = fetch, now = Date.now, ex
   const PASSED = 'No longer covered for this swap. Check the fee and press again. Nothing was sent.';
   /** Sets the fee of one swap aside. Budget and daily limit are counted in the same step as writing it down, so two people can never use the same dollar. */
   async function hold(body: Record<string, unknown>): Promise<{ hold: string; fee: number }> {
-    const { bps, example: demo } = on(), wallet = address(body.wallet), r = await one('id', body.id), from = String(body.from), to = String(body.to);
+    const { example: demo, ...rates } = on(), wallet = address(body.wallet), r = await one('id', body.id), from = String(body.from), to = String(body.to);
     if (!isAmount(body.input) || !isAmount(body.output) || body.input === '0') throw new HttpError(400, 'Not readable.'); if ((r.doc.example === true) !== demo || !covers(r.doc, from, to)) throw new HttpError(409, PASSED);
-    const side = measured(from, to)!, usd = Math.max(1, await value(side === 'from' ? from : to, BigInt(side === 'from' ? body.input : body.output))), fee = feeOn(usd, bps), id = token(12), db = await sql(), fresh = now() - HOLD_MS;
+    const side = measured(from, to)!, usd = Math.max(1, await value(side === 'from' ? from : to, BigInt(side === 'from' ? body.input : body.output))), fee = feeOn(usd, bpsFor(from, to, rates)), id = token(12), db = await sql(), fresh = now() - HOLD_MS;
     await db.run("DELETE FROM sponsored_swaps WHERE state = 'held' AND at < ?", [now() - DAY_MS]);
     const saved = await db.run(`INSERT INTO sponsored_swaps (id, sponsor, wallet, src, dst, amount, usd, fee, state, at) SELECT ?, s.id, ?, ?, ?, ?, ?, ?, 'held', ? FROM sponsors s WHERE s.id = ? AND s.state = 'live' AND s.used + ${HELD} + ? <= s.pool AND ${USED} + ? <= s.daily`,
       [id, wallet, from, to, body.input, usd, fee, now(), r.id, fresh, fee, wallet, now() - DAY_MS, fresh, usd]);
@@ -130,14 +131,14 @@ export function createSponsors({ settings, open, get = fetch, now = Date.now, ex
   }
   /** Turns what was set aside into money spent, but never into more than that. */
   async function swapped(body: Record<string, unknown>): Promise<{ state: 'waiting' | 'done' | 'failed'; fee?: number }> {
-    const { bps } = on(), db = await sql(); if (typeof body.hold !== 'string' || !isHash(body.tx)) throw new HttpError(400, 'Not readable.');
+    const rates = on(), db = await sql(); if (typeof body.hold !== 'string' || !isHash(body.tx)) throw new HttpError(400, 'Not readable.');
     const h = await db.first('SELECT sponsor, wallet, src, dst, amount, usd, fee, state, at FROM sponsored_swaps WHERE id = ?', [body.hold]); if (!h) throw new HttpError(404, 'Nothing was set aside for this swap.');
     if (h.state === 'done') return { state: 'done', fee: Number(h.fee) };
     const seen = await look(body.tx).catch(() => null); if (!seen) return { state: 'waiting' };
     const found = seen.at < Number(h.at) - 60_000 ? 'This swap is older.' : swapOf(seen, { wallet: String(h.wallet), from: String(h.src), to: String(h.dst), input: BigInt(String(h.amount)) });
     if (found === 'failed') { await release(body.hold); return { state: 'failed' }; } if (typeof found === 'string') throw new HttpError(409, found);
     // Selling the sponsor's coin was counted with what the browser expected to get. Now it is counted with what the swap guaranteed.
-    const usd = measured(String(h.src), String(h.dst)) === 'to' ? Math.min(Number(h.usd), await value(String(h.dst), found.least).catch(() => Number(h.usd))) : Number(h.usd), fee = Math.min(Number(h.fee), feeOn(usd, bps));
+    const usd = measured(String(h.src), String(h.dst)) === 'to' ? Math.min(Number(h.usd), await value(String(h.dst), found.least).catch(() => Number(h.usd))) : Number(h.usd), fee = Math.min(Number(h.fee), feeOn(usd, bpsFor(String(h.src), String(h.dst), rates)));
     let done = 0; try { done = await db.run("UPDATE sponsored_swaps SET state = 'done', tx = ?, usd = ?, fee = ? WHERE id = ? AND state = 'held'", [body.tx.toLowerCase(), usd, fee, body.hold]); } catch { throw new HttpError(409, 'This swap was already counted.'); }
     if (done) await db.run('UPDATE sponsors SET used = MIN(pool, used + ?), volume = volume + ?, swaps = swaps + 1 WHERE id = ?', [fee, usd, String(h.sponsor)]);
     return { state: 'done', fee };

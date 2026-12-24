@@ -17,6 +17,7 @@
 #glass402#glass402 .g-app .g-action[data-paid=true]{min-height:62px;padding:8px 14px;text-align:left;}
 /* Two lines of text need a calmer glow under them than one does. */
 #glass402#glass402 .g-app.ember .g-action[data-paid=true]{background:radial-gradient(90% 90% at 50% 146%,var(--fire-1),var(--fire-2) 34%,transparent 66%),linear-gradient(var(--fire-3),var(--fire-4));}
+#glass402 .s-mark{flex:none;border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.28);}#glass402 .s-mark circle{fill:#0b0f1a;}
 #glass402 .s-button{display:flex;align-items:center;gap:12px;width:100%;}
 #glass402 .s-button>span:last-child{display:grid;gap:1px;min-width:0;}
 #glass402 .s-button b{overflow:hidden;font-size:16px;font-weight:650;line-height:1.25;text-overflow:ellipsis;white-space:nowrap;}
@@ -26,7 +27,7 @@
 #glass402 .s-strip:hover{background:color-mix(in srgb,var(--mark-hot) 16%,transparent);}
 #glass402 .s-strip>span:nth-child(2){display:grid;flex:1;min-width:0;}
 #glass402 .s-strip b{font-size:13.5px;font-weight:650;}#glass402 .s-strip small{color:var(--muted);font-size:12.5px;}
-#glass402 .s-strip svg{width:13px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+#glass402 .s-strip svg:not(.s-mark){width:13px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
 #glass402 .g-ticket .s-more{display:block;margin:12px auto 0;font-size:13px;}
 
 /* 402, paid by somebody else */

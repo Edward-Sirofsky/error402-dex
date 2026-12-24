@@ -31,7 +31,7 @@ const swaps = (n: number, { from = AVAX.id, to = LINK, amount = 10n ** 18n, leas
   chain.set(hash(n), { from: wallet, to: over.target ?? KYBER_ROUTER, status: over.status, at: over.at, input: encodeFunctionData({ abi: routerAbi, functionName: 'swap', args: [{ callTarget: boss.address, approveTarget: boss.address, targetData: '0x', desc, clientData: '0x' }] }) }); return hash(n);
 };
 const hold = (id: string, over: object = {}) => api('', { do: 'hold', id, wallet: me, from: AVAX.id, to: LINK, input: String(10n ** 18n), output: '1', ...over });
-async function live(over: Partial<Wish> = {}, n = 1): Promise<{ id: string; key: string }> { const made = (await askFor(wish(over), team, over.coin === JOE ? 'JOE' : 'LINK.e')).body, id = made.status.id as string; await decide(id, 'approved'); expect((await api('', { do: 'paid', key: made.key, tx: pays(n, over.budget ?? 1000) })).code).toBe(200); return { id, key: made.key }; }
+async function live(over: Partial<Wish> = {}, n = 1): Promise<{ id: string; key: string }> { const made = (await askFor(wish(over), team, over.coin === JOE ? 'JOE' : over.coin === USDC ? 'USDC' : 'LINK.e')).body, id = made.status.id as string; await decide(id, 'approved'); expect((await api('', { do: 'paid', key: made.key, tx: pays(n, over.budget ?? 1000) })).code).toBe(200); return { id, key: made.key }; }
 const statusOf = async (key: string) => (await api('', { do: 'status', key })).body.status;
 
 beforeEach(async () => {
@@ -54,7 +54,7 @@ describe('becoming a sponsor', () => {
     expect((await api('', { do: 'paid', key: made.key, tx: pays(1, 1000) })).code).toBe(409); expect((await decide(made.status.id, 'approved')).body.requests[0]).toMatchObject({ state: 'approved', contact: 'team@link.example' });
     expect((await statusOf(made.key)).receiver).toBe(boss.address); expect((await api('', { do: 'paid', key: made.key, tx: hash(77) })).code).toBe(202);
     expect((await api('', { do: 'paid', key: made.key, tx: hash(1) })).body.status).toMatchObject({ state: 'live', pool: 900 * DOLLAR, paid: hash(1), receiver: null });
-    expect((await api('')).body).toMatchObject({ on: true, bps: 20, sponsors: [{ name: 'Link Friends', left: 900 * DOLLAR, room: 500 * DOLLAR }] });
+    expect((await api('')).body).toMatchObject({ on: true, top: 20, other: 20, sponsors: [{ name: 'Link Friends', left: 900 * DOLLAR, room: 500 * DOLLAR }] });
   });
   it('never shows the contact, the wallet or the private link to everybody', async () => { const { key } = await live(); const all = JSON.stringify((await api('')).body); for (const secret of [key, 'team@link.example', team.address.toLowerCase(), team.address]) expect(all).not.toContain(secret); expect((await api('', { do: 'status', key: (await api('')).body.sponsors[0].id })).code).toBe(404); });
   it('needs the signature of the paying wallet, for exactly these words, and a fresh one', async () => {
@@ -80,6 +80,12 @@ describe('becoming a sponsor', () => {
   });
 });
 describe('covering a swap', () => {
+  it('takes the fee this coin would have had from the budget, and nothing for a swap that is free anyway', async () => {
+    settings = { ...settings, AVALANCHE_FEE: `${boss.address}:10:30` }; expect((await api('')).body).toMatchObject({ top: 10, other: 30 }); prices[JOE.toLowerCase()] = 1;
+    const link = await live(), joe = await live({ coin: JOE }, 2), usdc = await live({ coin: USDC, name: 'Stable Friends' }, 3), rate = async (id: string, over: object) => { const r = await hold(id, over); expect(r.code).toBe(200); return r.body.fee / DOLLAR; };
+    expect(await rate(link.id, {})).toBeCloseTo(100 * .001, 6); expect(await rate(joe.id, { to: JOE })).toBeCloseTo(100 * .003, 6); expect(await rate(usdc.id, { to: USDC })).toBeCloseTo(100 * .001, 6);
+    const free = await hold(usdc.id, { from: USDC, to: STABLES.USDT, input: '50000000' }); expect(free.code).toBe(409); expect(sponsorFor((await api('')).body.sponsors, USDC, STABLES.USDT)).toBeNull();
+  });
   it('sets the fee aside, then takes it from the budget once the network shows the swap', async () => {
     const { id, key } = await live(), h = (await hold(id)).body; expect(h.fee).toBe(200_000); expect((await api('')).body.sponsors[0].left).toBe(900 * DOLLAR - 200_000); expect((await statusOf(key)).used).toBe(0);
     expect((await api('', { do: 'swapped', hold: h.hold, tx: hash(50) })).body).toEqual({ state: 'waiting' }); expect((await api('', { do: 'swapped', hold: h.hold, tx: swaps(50) })).body).toEqual({ state: 'done', fee: 200_000 }); await api('', { do: 'swapped', hold: h.hold, tx: hash(50) });

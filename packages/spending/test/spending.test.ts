@@ -6,14 +6,14 @@ import { WRAPPED_SOL } from '../../markets/src/sol-message.js';
 import { cleanWallet, readGoal, readReport, SPENT_API } from '../src/rules.js';
 import { createSpending } from '../src/service.js';
 
-const me = '0x9f8c163cBA728e99993ABe7495F06c0A3c8Ac8b9', other = '0x233440C6155E0aD350Ebcf33013BC9b52aD37793', boss = '0x5947BB275c521040051D82396192181b413227A3', sol = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', JUP = 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4', SOL_USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', ODD = '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R';
-const usdc = AVALANCHE_COINS.find(c => c.symbol === 'USDC')!.id, strange = '0x1111111111111111111111111111111111111111', NOW = 1_800_000_000_000, hash = (n: number) => `0x${n.toString(16).padStart(64, '0')}`, sig = (n: number) => 'S'.repeat(86) + '123456789'[n] + 'S';
+const me = '0x9f8c163cBA728e99993ABe7495F06c0A3c8Ac8b9', other = '0x233440C6155E0aD350Ebcf33013BC9b52aD37793', boss = '0x5947BB275c521040051D82396192181b413227A3', sol = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', JUP = 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4', SOL_USDT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', SOL_USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', ODD = '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R';
+const usdc = AVALANCHE_COINS.find(c => c.symbol === 'USDC')!.id, usdt = AVALANCHE_COINS.find(c => c.symbol === 'USDT')!.id, strange = '0x1111111111111111111111111111111111111111', NOW = 1_800_000_000_000, hash = (n: number) => `0x${n.toString(16).padStart(64, '0')}`, sig = (n: number) => 'S'.repeat(86) + '123456789'[n] + 'S';
 type Made = { from?: string; to?: string; src?: string; dst?: string; amount?: bigint; least?: bigint; fee?: string; source?: string; ok?: boolean; at?: number };
 const avax = ({ from = me, to = KYBER_ROUTER, src = NATIVE, dst = usdc, amount = 10n ** 18n, least = 5_000_000n, fee = boss, source = 'elsewhere', ok = true, at = NOW - 60_000 }: Made = {}) => ({
   tx: { from, to, input: encodeFunctionData({ abi: routerAbi, functionName: 'swap', args: [{ callTarget: other, approveTarget: other, targetData: '0x', clientData: stringToHex(JSON.stringify({ Source: source })), desc: { srcToken: src, dstToken: dst, srcReceivers: [], srcAmounts: [], feeReceivers: fee ? [fee] : [], feeAmounts: fee ? [20n] : [], dstReceiver: from, amount, minReturnAmount: least, flags: 0n, permit: '0x' } }] as never }) },
   receipt: { status: ok ? '0x1' : '0x0', blockNumber: '0x1', logs: [] }, at });
-const solana = ({ before = [100n, 0n], after = [0n, 99n], mint = SOL_USDC, program = JUP, err = null as unknown, signer = sol } = {}) => ({ blockTime: NOW / 1000 - 60, transaction: { message: { header: { numRequiredSignatures: 1 }, accountKeys: [signer, program], instructions: [{ programIdIndex: 1 }] } },
-  meta: { err, preBalances: [2_000_000_000, 0], postBalances: [1_999_995_000, 0], preTokenBalances: [mint, ODD].map((m, i) => ({ mint: m, owner: sol, uiTokenAmount: { amount: String(before[i]! * 1_000_000n) } })), postTokenBalances: [mint, ODD].map((m, i) => ({ mint: m, owner: sol, uiTokenAmount: { amount: String(after[i]! * 1_000_000n) } })) } });
+const solana = ({ before = [100n, 0n], after = [0n, 99n], mint = SOL_USDC, gives = ODD, change = -5_000, program = JUP, err = null as unknown, signer = sol } = {}) => ({ blockTime: NOW / 1000 - 60, transaction: { message: { header: { numRequiredSignatures: 1 }, accountKeys: [signer, program], instructions: [{ programIdIndex: 1 }] } },
+  meta: { err, preBalances: [2_000_000_000, 0], postBalances: [2_000_000_000 + change, 0], preTokenBalances: [mint, gives].map((m, i) => ({ mint: m, owner: sol, uiTokenAmount: { amount: String(before[i]! * 1_000_000n) } })), postTokenBalances: [mint, gives].map((m, i) => ({ mint: m, owner: sol, uiTokenAmount: { amount: String(after[i]! * 1_000_000n) } })) } });
 async function desk(chain: Record<string, ReturnType<typeof avax> | ReturnType<typeof solana>> = {}, sales: Record<string, { wallet: string; price: number; refunded: boolean }> = {}, settings: object = {}) {
   let down = false, asked = 0;
   const get = (async (url: string, init?: RequestInit) => {
@@ -40,6 +40,9 @@ describe('swaps on Avalanche', () => {
   it('refuses swaps of others, failed ones, old ones and anything that is not a swap', async () => {
     for (const made of [{ from: other }, { ok: false }, { at: NOW - 8 * 86_400_000 }, { to: other }] as Made[]) expect((await (await desk({ [hash(1)]: avax(made) })).tell('avalanche', hash(1), me)).status, JSON.stringify(made, (_, v) => typeof v === 'bigint' ? String(v) : v)).toBe(409);
   });
+  it('leaves out free stablecoin swaps, which could go back and forth for ever', async () => {
+    for (const [src, dst] of [[usdc, usdt], [usdt, usdc.toLowerCase()]]) { const r = await (await desk({ [hash(1)]: avax({ src, dst, fee: '', source: 'error402' }) })).tell('avalanche', hash(1), me); expect(r.status).toBe(409); expect(r.body.error).toContain('do not count'); }
+  });
   it('never believes the price of a coin that nobody checked', async () => {
     expect((await (await desk({ [hash(1)]: avax({ src: strange, dst: other }) })).tell('avalanche', hash(1), me)).status).toBe(409);
     expect((await (await desk({ [hash(1)]: avax({ src: strange, dst: usdc, least: 25_000_000n }) })).tell('avalanche', hash(1), me)).body.usd).toBe(25);
@@ -51,6 +54,9 @@ describe('swaps on Avalanche', () => {
 describe('swaps on Solana', () => {
   it('counts what left the wallet', async () => { const d = await desk({ [sig(0)]: solana() as never }); const { body } = await d.tell('solana', sig(0), sol); expect(body).toMatchObject({ state: 'counted', wallet: sol }); expect(body.usd).toBeCloseTo(100, 2); });
   it('uses what came back when the paid coin has no checked price', async () => { expect((await (await desk({ [sig(0)]: solana({ before: [0n, 500n], after: [40n, 0n] }) as never })).tell('solana', sig(0), sol)).body.usd).toBe(40); });
+  it('leaves out stablecoin swaps, also when a bit of SOL moves along', async () => {
+    for (const change of [-5_000, 0, 2_000_000]) expect((await (await desk({ [sig(0)]: solana({ gives: SOL_USDT, change }) as never })).tell('solana', sig(0), sol)).status, String(change)).toBe(409);
+  });
   it('refuses plain payments, failed swaps and swaps of somebody else', async () => {
     for (const t of [solana({ program: ODD }), solana({ err: { x: 1 } }), solana({ signer: ODD }), solana({ after: [0n, 0n] })]) expect((await (await desk({ [sig(0)]: t as never })).tell('solana', sig(0), sol)).status).toBe(409);
   });

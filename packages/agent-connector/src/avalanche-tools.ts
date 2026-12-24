@@ -1,6 +1,7 @@
 // Swaps of real coins on Avalanche, for agents: find a coin, get a live price, and fill in a swap on error402.
 // Nothing here can sign or send. The link carries two coins and an amount; the person approves in their own wallet.
 import { formatUnits, isAddress, parseUnits } from 'viem';
+import { feeFor, isFree } from '../../markets/src/fees.js';
 import { AVALANCHE_COINS, quoteAvalanche, searchAvalanche } from '../../markets/src/kyber.js';
 import { LIVE_API, parseLive, type Live } from '../../markets/src/live.js';
 import { swapUrl } from '../../markets/src/swap-link.js';
@@ -44,9 +45,9 @@ async function units(wish: SwapWish, from: Coin, ask: typeof quoteAvalanche): Pr
 }
 export async function priceSwap(wish: SwapWish, live: Live, { ask = quoteAvalanche, search = searchAvalanche }: { ask?: typeof quoteAvalanche; search?: typeof searchAvalanche } = {}) {
   const [from, to] = await Promise.all([coin(wish.from, search), coin(wish.to, search)]); if (from.id === to.id) throw new SwapError('Choose two different coins.');
-  const input = await units(wish, from, ask), quote = await ask({ from, to, input, fee: live.fees.avalanche }), lost = quote.inputUsd && quote.outputUsd ? Math.max(0, 1 - quote.outputUsd / quote.inputUsd) : quote.impact;
+  const input = await units(wish, from, ask), quote = await ask({ from, to, input, fee: feeFor(from.id, to.id, live.fees.avalanche) }), lost = quote.inputUsd && quote.outputUsd ? Math.max(0, 1 - quote.outputUsd / quote.inputUsd) : quote.impact;
   return { quote, answer: { network: 'avalanche', realCoins: true, done: false, youPay: nice(input, from), ...(quote.inputUsd ? { worth: usd(quote.inputUsd) } : {}), youGetAbout: nice(quote.output, to), youGetAtLeast: nice(quote.minimum, to),
-    error402Fee: quote.ourFeeBps ? `${quote.ourFeeBps / 100}%, already included` : 'none', networkFee: 'a small amount of AVAX, shown by the wallet', ...(lost === null ? { warning: 'There is no dollar price to compare this with.' } : lost > 0.03 ? { warning: `The person would lose ${percent(lost)} of the value on this swap. Say so and suggest a smaller amount.` } : {}),
+    error402Fee: quote.ourFeeBps ? `${quote.ourFeeBps / 100}%, already included` : live.fees.avalanche && isFree(from.id, to.id) ? 'free, sponsored by error402' : 'none', networkFee: 'a small amount of AVAX, shown by the wallet', ...(lost === null ? { warning: 'There is no dollar price to compare this with.' } : lost > 0.03 ? { warning: `The person would lose ${percent(lost)} of the value on this swap. Say so and suggest a smaller amount.` } : {}),
     ...([from, to].some(c => !c.verified) ? { unchecked: [from, to].filter(c => !c.verified).map(c => `${c.symbol} at ${c.id} is not on KyberSwap’s list of checked coins. The person should compare the address with the project’s own website.`) } : {}),
     coins: { from: `${from.symbol} ${from.native ? '(network coin)' : short(from.id)}`, to: `${to.symbol} ${to.native ? '(network coin)' : short(to.id)}` } } };
 }
