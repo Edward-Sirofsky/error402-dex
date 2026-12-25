@@ -58,6 +58,10 @@ html:has(.f-over, .f-share) { overflow: hidden; }
 @keyframes f-wait { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 
 /* Making a gift */
+#glass402 .f-to { display: grid; grid-template-columns: 1fr 1fr; margin: 2px 0 14px; }
+/* The present's own button is a little warmer than the others, so nobody mistakes it for paying. */
+#glass402 .g-app .k-gift { font-weight: 650; }
+#glass402 .g-app .k-gift span { font-size: 1.2em; line-height: 1; margin-right: 4px; }
 #glass402 .f-sizes { display: grid; grid-template-columns: repeat(6, 1fr); margin-bottom: 14px; }
 #glass402 .g-app .f-sizes button { width: auto; min-height: 40px; }
 #glass402 .f-field { display: block; margin-bottom: 14px; }

@@ -5,7 +5,7 @@ import { RAMP_GLSL } from '../packs/heat';
 /** Where the light sits on each page: height of the main curve, how far its ends turn up, where it is hottest, strength. */
 export type Pose = [lift: number, bend: number, hot: number, power: number];
 export const POSES: Record<string, Pose> = {
-  trade: [0.17, 0.95, 0.8, 1.05], packs: [0.5, 0.6, 0.6, 1.15], pools: [0.12, 0.9, 0.74, 0.95], agents: [0.2, 0.72, 0.5, 1],
+  trade: [0.17, 0.95, 0.8, 1.05], packs: [0.5, 0.6, 0.6, 1.15], pools: [0.12, 0.9, 0.74, 0.95], agents: [0.2, 0.72, 0.5, 1], app: [0.17, 0.98, 0.72, 1.1],
 };
 
 export const LIGHT_GLSL = `${RAMP_GLSL}

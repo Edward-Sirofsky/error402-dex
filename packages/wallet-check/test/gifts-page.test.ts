@@ -4,7 +4,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Gift, Shared } from '../../gifts/src/gift';
 import type { Pack, Pull } from '../../packs/src/types';
-import { GiftBoard, GiftScreen, GiftTicket, Qr, Welcome } from '../src/packs/Gift';
+import { GiftBoard, GiftScreen, GiftTicket, Welcome } from '../src/packs/Gift';
+import { Qr } from '../src/Qr';
 import { Result, type Opening } from '../src/packs/Results';
 import type { GiftDesk, Visit } from '../src/packs/useGifts';
 import page from '../src/packs/PacksPage.tsx?raw';
@@ -15,10 +16,27 @@ const pack: Pack = { code: 'p_50', category: 'Pokémon', edition: 'Elite', price
 const card: Pull = { id: 'c1', name: '2026 #037 Bulbasaur PSA 10 Promos', grade: 'PSA GEM MT 10', value: 63, tier: 'uncommon', front: 'https://cards.example/f.png', back: null, at: '2026-12-22T00:00:00Z', wallet: 'FHme' };
 const gift = (more: Partial<Gift> = {}): Gift => ({ id: 'AbCdEfGh1234', state: 'open', pack, note: 'Launch night', size: 10, opened: 0, made: 0, ends: 1e15, ...more });
 const nothing = () => {}, text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ');
-const desk = (more: object = {}) => ({ list: [], live: null, size: 10, setSize: nothing, note: '', setNote: nothing, said: '', busy: false, problem: '', screen: false, setScreen: nothing, make: nothing, show: nothing, stop: nothing, leave: nothing, link: 'https://beta.error402.io/gift/AbCdEfGh1234', ...more }) as unknown as GiftDesk;
+const desk = (more: object = {}) => ({ list: [], live: null, size: 10, setSize: nothing, to: 'room', setTo: nothing, note: '', setNote: nothing, said: '', busy: false, problem: '', screen: false, setScreen: nothing, make: nothing, show: nothing, stop: nothing, leave: nothing, link: 'https://beta.error402.io/gift/AbCdEfGh1234', ...more }) as unknown as GiftDesk;
 const ticket = (g: GiftDesk) => text(renderToStaticMarkup(createElement(GiftTicket, { g, shown: [pack], pack, onPack: nothing })));
 const visit = (more: object) => ({ here: true, gift: null, shared: null, problem: '', pack, retry: nothing, open: nothing, seen: nothing, leave: nothing, ...more }) as unknown as Visit;
 const welcome = (v: Visit) => text(renderToStaticMarkup(createElement(Welcome, { v, flat: false, box: nothing, busy: false, problem: '', onOpen: nothing, onShare: nothing, onWatch: nothing, onLeave: nothing, pointer: {} })));
+
+describe('packs for one friend', () => {
+  it('sends free packs, not money, and says how many', () => {
+    const t = ticket(desk({ to: 'friend', size: 25 })); expect(t).toContain('How many packs you send'); expect(t).toContain('25 × $50 Pokémon, $1,250 in total'); expect(t).toContain('not as money'); expect(t).toContain('🎁 Gift 25 packs'); expect(t).toContain('Demo, nobody pays');
+    const live = ticket(desk({ live: gift({ friend: true, size: 5 }) })); expect(live).toContain('Whoever opens it first gets all 5 packs, for free'); expect(live).toContain('5 × $50'); expect(live).not.toContain('Big screen');
+  });
+  it('greets the friend with free packs and one button', () => {
+    const first = welcome(visit({ gift: gift({ friend: true, size: 5, note: '' }) })); expect(first).toContain('5 free $50 packs for you'); expect(first).toContain('🎁 Open gift pack'); expect(first).not.toContain('Later');
+    const later = welcome(visit({ gift: gift({ friend: true, size: 5, opened: 3, got: [card, card, card] }) })); expect(later).toContain('2 free packs left'); expect(later).toContain('🎁 Open gift pack');
+    expect(welcome(visit({ gift: gift({ friend: true, size: 2, opened: 2, state: 'gone', got: [card, card] }) }))).toContain('All your gift packs are open');
+  });
+  it('tells everybody else that the present has an owner', () => { const t = welcome(visit({ gift: gift({ friend: true, size: 5, opened: 1, state: 'taken' }) })); expect(t).toContain('This gift has an owner'); expect(t).not.toContain('Open gift pack'); });
+  it('goes straight on to the next free pack after a card', () => {
+    const rip = { key: 'gift-a-0', card, auto: false, outcome: 'open' as const, paid: 0 }, show = (free?: number) => text(renderToStaticMarkup(createElement(Result, { opening: { pack, rips: [rip], at: 0, replay: false, gift: 'AbCdEfGh1234', ...(free ? { free } : {}) }, flat: false, busy: false, ago: 'now', onPlace: nothing, onNext: nothing, onRest: nothing, onShare: nothing, onFinish: nothing })));
+    expect(show(4)).toContain('🎁 Open the next gift pack 4 free packs left'); expect(show(4)).toContain('Sell and open next'); expect(show()).not.toContain('next gift pack'); expect(show()).toContain('Keep');
+  });
+});
 
 describe('giving packs away', () => {
   it('says what it adds up to, and that nobody pays', () => { const t = ticket(desk()); expect(t).toContain('10 × $50 Pokémon, $500 in total'); expect(t).toContain('Demo, nobody pays'); expect(t).toContain('Make the gift link'); });

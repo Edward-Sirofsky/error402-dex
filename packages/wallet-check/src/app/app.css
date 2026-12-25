@@ -1,0 +1,41 @@
+/* The way to the 402 app, and its download page. */
+#glass402 .g-app .d-get{display:inline-flex;align-items:center;gap:7px;padding:10px 15px 10px 12px;color:var(--ink);font-size:14px;white-space:nowrap;text-decoration:none;}
+#glass402 .g-app .d-get:hover{text-decoration:none;}
+@media(max-width:1180px){#glass402 .g-app .d-get{width:44px;height:44px;box-sizing:border-box;justify-content:center;padding:0;}#glass402 .g-app .d-get span{display:none;}}
+/* On a phone the header has two rows: the name and the wallet, then the network, the app and the looks. */
+@media(max-width:700px){#glass402 .g-app .g-top:has(.d-get){grid-template-columns:minmax(0,1fr) auto auto;}#glass402 .g-app .g-top:has(.d-get) :is(.g-connect:not(.d-get),.g-wallet-control){grid-row:1;grid-column:2/4;justify-self:end;}
+#glass402 .g-app .g-top:has(.d-get) .d-get{grid-row:2;grid-column:2;}#glass402 .g-app .g-top:has(.d-get) .g-looks{grid-row:2;grid-column:3;}}
+@media(max-width:400px){#glass402#glass402 .g-app .g-top:has(.d-get) .n-button .n-badge{display:none;}}
+
+#glass402#glass402#glass402 .g-app a.d-brand{display:inline-flex;color:var(--ink);text-decoration:none;}#glass402 .g-app[data-page=app] a.g-connect{color:var(--ink);text-decoration:none;}
+#glass402 .g-app[data-page=app]{display:flex;flex-direction:column;}
+#glass402 .d-page{flex:1;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);align-items:center;gap:clamp(24px,5vw,84px);padding:10px clamp(4px,3vw,46px) 26px;}
+#glass402 .d-words{display:grid;gap:18px;min-width:0;max-width:600px;}
+#glass402 .d-words h1{margin:0;color:var(--ink);font-family:"Anybody Variable",sans-serif;font-weight:700;font-size:clamp(38px,5vw,68px);line-height:1.02;letter-spacing:-.025em;font-variation-settings:"wdth" 118;text-wrap:balance;}
+#glass402 .d-lead{margin:0;max-width:34em;color:var(--quiet);font-size:18px;line-height:1.5;}
+#glass402 .d-get-it{display:flex;flex-wrap:wrap;gap:12px;margin-top:4px;}
+#glass402 .g-app .d-main{display:inline-flex;align-items:center;justify-content:center;gap:10px;width:auto;min-height:64px;margin:0;padding:0 28px 0 22px;font-size:17px;color:#fff;text-decoration:none;}
+#glass402 .g-app .d-main small,#glass402 .g-app .d-soon small{display:block;margin-top:2px;font-size:13px;font-weight:550;line-height:1.2;}#glass402 .g-app .d-main small{color:#dbe9ff;}#glass402 .g-app .d-soon small{color:var(--quiet);}
+#glass402 .g-app .d-soon{display:inline-flex;width:auto;margin:0;align-items:center;gap:11px;min-height:64px;box-sizing:border-box;padding:0 26px;color:var(--ink);font-size:17px;cursor:default;}
+#glass402 .g-app .d-how{display:grid;gap:14px;padding:20px 22px;}#glass402 .d-steps{display:flex;align-items:center;justify-content:space-between;gap:24px;}
+#glass402 .d-how h2{margin:0 0 10px;color:var(--ink);font-size:18px;font-weight:650;letter-spacing:-.01em;}
+#glass402 .d-how ol{display:grid;gap:8px;margin:0;padding:0 0 0 20px;color:var(--ink);font-size:15px;line-height:1.45;}#glass402 .d-how li::marker{color:var(--quiet);font-weight:650;}
+#glass402 .d-code{display:grid;justify-items:center;gap:8px;flex:none;width:132px;margin:0;}#glass402 .d-code div{width:112px;height:112px;border-radius:14px;background:#fff;}
+#glass402 .d-code .f-qr{display:block;width:100%;height:100%;border-radius:14px;color:#0a1626;}#glass402 .d-code figcaption{color:var(--quiet);font-size:12.5px;line-height:1.35;text-align:center;}
+#glass402 .d-safe{margin:0;color:var(--quiet);font-size:14px;line-height:1.5;}#glass402 .d-safe strong{color:var(--ink);font-weight:650;}
+#glass402 .d-check{color:var(--quiet);font-size:13.5px;}#glass402 .d-check summary{width:max-content;min-height:28px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;}#glass402 .d-check p{margin:6px 0;}
+#glass402 .d-check code{display:block;padding:10px 12px;border-radius:12px;background:var(--pane-solid);color:var(--ink);font:12.5px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:all;}
+
+/* Two real pictures of the app, in the look that is chosen. */
+#glass402 .d-phones{position:relative;justify-self:center;width:min(100%,520px);aspect-ratio:520/680;}
+#glass402 .d-phone{position:absolute;width:59%;padding:7px;box-sizing:border-box;border-radius:46px;background:linear-gradient(150deg,#59616e,#15181d 28%,#0b0d10 70%,#3b424d);box-shadow:0 34px 80px rgba(0,3,10,.55),inset 0 0 0 1px rgba(255,255,255,.16);}
+#glass402 .d-phone img{display:block;width:100%;height:auto;border-radius:39px;}
+/* The hole for the camera. */
+#glass402 .d-phone::after{content:"";position:absolute;top:18px;left:50%;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:#000;box-shadow:0 0 0 1px rgba(255,255,255,.08);}
+#glass402 .d-front{left:0;bottom:0;z-index:1;}#glass402 .d-back{right:0;top:0;}
+#glass402 .daylight .d-phone{background:linear-gradient(150deg,#fff,#c7d0db 30%,#aeb9c6 70%,#f3f6fa);box-shadow:0 34px 80px rgba(28,58,100,.3),inset 0 0 0 1px rgba(255,255,255,.9);}
+@media(prefers-reduced-motion:no-preference){#glass402 .d-phone{animation:d-rise .8s cubic-bezier(.16,.9,.24,1) both;}#glass402 .d-back{animation-delay:.1s;}@keyframes d-rise{from{transform:translateY(46px);opacity:0}}}
+@media(max-width:700px){#glass402 .g-app[data-page=app] .g-top{display:flex;flex-wrap:nowrap;justify-content:space-between;}#glass402 .g-app[data-page=app] .g-top a.g-connect{display:none;}}
+@media(max-width:900px){#glass402 .d-page{grid-template-columns:minmax(0,1fr);gap:34px;padding:8px 4px 24px;}#glass402 .d-words{max-width:none;}#glass402 .d-phones{width:min(100%,440px);}}
+@media(max-width:520px){#glass402 .d-get-it{display:grid;}#glass402 .g-app :is(.d-main,.d-soon){justify-content:center;width:100%;box-sizing:border-box;}#glass402 .d-lead{font-size:17px;}#glass402 .g-app .d-how{padding:18px;}}
+@media(pointer:coarse){#glass402 .d-code{display:none;}}

@@ -13,6 +13,8 @@ export function useLook(): [Look, (look: Look) => void] {
   const [wish, setWish] = useState<Look>(() => { try { return readLook(localStorage.getItem(LOOK_KEY)); } catch { return 'dark'; } }), { open } = useSpent(), look = shownLook(wish, open);
   useEffect(() => { try { localStorage.setItem(LOOK_KEY, wish); } catch {} }, [wish]);
   useEffect(() => { document.documentElement.dataset.look = look; }, [look]);
+  // Another tab changed it, or the 402 app around this page.
+  useEffect(() => { const other = (e: StorageEvent) => { if (e.key === LOOK_KEY && e.newValue) setWish(readLook(e.newValue)); }; window.addEventListener('storage', other); return () => window.removeEventListener('storage', other); }, []);
   return [look, setWish];
 }
 /** The class names a page needs for its look. Ember is a dark look with other colours. */

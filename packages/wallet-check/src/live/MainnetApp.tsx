@@ -3,8 +3,11 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { readSwapLink } from '../../../markets/src/swap-link';
 import { AgentHome } from '../AgentHome';
 import { useAgentsLink } from '../agents-link';
+import { GetApp } from '../app/GetApp';
 import { Brand } from '../Brand';
+import { Waiting } from '../free-packs';
 import { Glow } from '../Glow';
+import { inApp } from '../in-app';
 import { lookClass, LookPicker, useLook } from '../look';
 import { networks, type MainNetwork, type NetworkId } from '../network';
 import { NetworkSelector } from '../NetworkSelector';
@@ -28,14 +31,14 @@ export default function MainnetApp({ network, onNetwork, start = 'trade' }: { ne
   const packsOn = chain === 'solana' && live.packs.mainnet, real = { on: 'mainnet' as const, open: packsOn, wallet: wallet?.chain === 'solana' ? wallet : null, connect: () => setSheet(true), trade: () => setPage('trade') };
   return <div id="glass402"><div className={`g-app sapphire${lookClass(look)}`} data-page={page} data-network={network}>
     {page !== 'packs' && <Glow look={look}/>}
-    <header className="g-top"><Brand/><nav className="g-nav" aria-label="Main navigation">{pages.map(p => <button key={p} className={page === p ? 'chosen' : ''} aria-pressed={page === p} onClick={() => setPage(p)}>{p[0].toUpperCase() + p.slice(1)}</button>)}</nav>
+    <header className="g-top"><Brand/><nav className="g-nav" aria-label="Main navigation">{pages.map(p => <button key={p} className={page === p ? 'chosen' : ''} aria-pressed={page === p} onClick={() => setPage(p)}>{p[0].toUpperCase() + p.slice(1)}{p === 'packs' && <Waiting/>}</button>)}</nav>
       <NetworkSelector network={network} onChange={next => onNetwork(next, page)}/>
-      <div className="g-header-actions"><LookPicker look={look} onChange={setLook}/><button className="g-connect" aria-haspopup="dialog" onClick={() => setSheet(true)}>{wallet ? brief(wallet.address) : 'Connect wallet'}</button></div></header>
+      <div className="g-header-actions"><GetApp/><LookPicker look={look} onChange={setLook}/><button className="g-connect" aria-haspopup="dialog" onClick={() => setSheet(true)}>{wallet ? brief(wallet.address) : 'Connect wallet'}</button></div></header>
     {page === 'trade' && <SwapDesk key={chain} engine={engine} live={live} wallet={wallet} look={look} away={sheet} onConnect={() => setSheet(true)}/>}
-    {page === 'packs' && <Suspense fallback={<p className="g-empty">Loading packs…</p>}><PacksPage look={look} real={chain === 'solana' ? real : undefined} elsewhere={chain === 'avalanche' && live.packs.mainnet ? () => onNetwork('solana-mainnet', 'packs') : undefined}/></Suspense>}
+    {page === 'packs' && <Suspense fallback={<p className="g-empty">Loading packs…</p>}><PacksPage look={look} real={chain === 'solana' && !inApp ? real : undefined} elsewhere={chain === 'avalanche' && live.packs.mainnet && !inApp ? () => onNetwork('solana-mainnet', 'packs') : undefined}/></Suspense>}
     {page === 'pools' && <PoolsSoon swapsOpen={live.swaps[chain]} onTrade={() => setPage('trade')} onTest={() => onNetwork('zksys-testnet', 'pools')}/>}
     {page === 'agents' && <section className="g-section g-agent-section"><AgentHome connection={wallet?.chain === 'avalanche' ? wallet : undefined}/></section>}
     <footer className="g-footer">{page === 'packs' ? <><span>Card data from Collector Crypt</span><span>{packsOn ? 'Real packs cost real money. 18+ only' : 'Packs demo, nothing here can be bought yet'}</span></> : <><span>Open beta on {engine.label}</span><span>Prices and routes from <a href={engine.router.url} target="_blank" rel="noopener noreferrer">{engine.router.name}</a></span><span>error402 never holds your coins</span></>}</footer>
-    {sheet && <WalletSheet chain={chain} wallets={wallets} onClose={() => { setSheet(false); wallets.clear(); }}/>}
+    {sheet && <WalletSheet chain={chain} wallets={wallets} app={live.app} onClose={() => { setSheet(false); wallets.clear(); }}/>}
   </div></div>;
 }

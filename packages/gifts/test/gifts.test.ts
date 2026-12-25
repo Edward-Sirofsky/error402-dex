@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nodeSqlite } from '../../agent-wallet/src/node-sqlite.js';
 import type { Pack, Pull, Tier } from '../../packs/src/types.js';
-import { cleanNote, giftUrl, postText, postUrl, pullUrl, readSharePath, shortName, type Gift, type Shared } from '../src/gift.js';
+import { cleanNote, freeLeft, giftUrl, postText, postUrl, pullUrl, readSharePath, shortName, type Gift, type Shared } from '../src/gift.js';
 import { giftPreview, pullPreview, withPreview } from '../src/preview.js';
 import { createGifts, GIFT_MS, MAX_RIPS, readPicture, RIP_MS, SPOILER_MS } from '../src/service.js';
 
@@ -21,6 +21,38 @@ async function server(at = { now: 1_000_000_000_000 }) {
   return { at, db, supplier, service, send, gift: (who: string | undefined, body: object) => send('/api/gifts', who, body), see: (id: string, who?: string) => send(`/api/gifts?id=${id}`, who), rip: (who: string, body: object) => send('/api/rips', who, body) };
 }
 const made = async (s: Awaited<ReturnType<typeof server>>, size = 3, note = '') => { const host = key(), { body } = await s.gift(host, { do: 'make', pack: 'p_50', size, note }); return { host, id: body.gift.id }; };
+
+describe('packs for one friend', () => {
+  const send = async (s: Awaited<ReturnType<typeof server>>, size = 3) => { const host = key(), { body } = await s.gift(host, { do: 'make', to: 'friend', pack: 'p_50', size, note: 'For you' }); return { host, id: body.gift.id, gift: body.gift }; };
+  it('lets the friend open every pack, one after another', async () => {
+    const s = await server(), { id, host, gift } = await send(s), a = key(), got: string[] = []; expect(gift).toMatchObject({ friend: true, size: 3, state: 'open' }); expect(freeLeft((await s.see(id, a)).body.gift)).toBe(3);
+    for (let n = 0; n < 3; n++) { const { body } = await s.gift(a, { do: 'open', id, n }); expect(body.gift.got).toHaveLength(n + 1); expect(freeLeft(body.gift)).toBe(2 - n); got.push(body.gift.got!.at(-1)!.id); }
+    expect(new Set(got).size).toBe(3); const end = (await s.see(id, a)).body.gift; expect(end.state).toBe('gone'); expect(end.got!.map(c => c.id)).toEqual(got); expect((await s.gift(a, { do: 'open', id, n: 3 })).status).toBe(400);
+    await s.gift(a, { do: 'seen', id }); expect((await s.see(id, host)).body.gift.pulls!.map(p => p.card.id)).toEqual([...got].reverse());
+  });
+  it('gives the same card again when an answer got lost, and never costs a pack', async () => {
+    const s = await server(), { id } = await send(s), a = key(), first = (await s.gift(a, { do: 'open', id, n: 0 })).body.gift, again = await Promise.all([0, 0, 0].map(n => s.gift(a, { do: 'open', id, n })));
+    for (const x of again) expect(x.body.gift.got).toEqual(first.got); expect((await s.see(id, a)).body.gift.opened).toBe(1);
+  });
+  it('belongs to the first person who opens it, also when several tap at once', async () => {
+    const s = await server(), { id } = await send(s, 25), people = Array.from({ length: 12 }, key), answers = await Promise.all(people.map(k => s.gift(k, { do: 'open', id, n: 0 }))), winners = answers.filter(a => a.status === 200); expect(winners).toHaveLength(1);
+    const lost = people[answers.findIndex(a => a.status !== 200)]!; expect((await s.see(id, lost)).body.gift.state).toBe('taken'); expect((await s.see(id, lost)).body.gift.got).toBeUndefined();
+    const next = await s.gift(lost, { do: 'open', id, n: 1 }); expect(next.status).toBe(410); expect(next.body.error).toMatch(/Somebody else/);
+  });
+  it('cannot be opened out of order, without a number, or after it was stopped', async () => {
+    const s = await server(), { id, host } = await send(s), a = key(); expect((await s.gift(a, { do: 'open', id, n: 2 })).status).toBe(410); for (const n of [undefined, -1, 1.5, 99, 'x']) expect((await s.gift(a, { do: 'open', id, n })).status).toBe(400);
+    await s.gift(a, { do: 'open', id, n: 0 }); expect((await s.gift(a, { do: 'open', id, n: 2 })).status).toBe(409); await s.gift(host, { do: 'stop', id }); expect((await s.gift(a, { do: 'open', id, n: 1 })).status).toBe(410); expect((await s.gift(a, { do: 'open', id, n: 0 })).status).toBe(200);
+  });
+  it('takes up to 25 packs at a time, and as many presents as you like', async () => {
+    const s = await server(), host = key(); expect((await s.gift(host, { do: 'make', to: 'friend', pack: 'p_50', size: 26 })).status).toBe(400); for (let i = 0; i < 3; i++) expect((await s.gift(host, { do: 'make', to: 'friend', pack: 'p_50', size: 25 })).status).toBe(200); expect((await s.gift(host, { do: 'make', pack: 'p_50', size: 26 })).status).toBe(200);
+  });
+  it('shares only cards the friend really got', async () => {
+    const s = await server(), { id, host } = await send(s), a = key(), first = (await s.gift(a, { do: 'open', id, n: 0 })).body.gift.got![0]!, second = (await s.gift(a, { do: 'open', id, n: 1 })).body.gift.got![1]!;
+    for (const c of [first, second]) expect((await s.rip(a, { gift: id, card: c.id, picture: jpeg() })).body.shared.card.id).toBe(c.id);
+    expect((await s.rip(a, { gift: id, card: 'p_50-999', picture: jpeg() })).status).toBe(403); expect((await s.rip(a, { gift: id, picture: jpeg() })).status).toBe(403); expect((await s.rip(host, { gift: id, card: first.id, picture: jpeg() })).status).toBe(403);
+  });
+  it('says how many there are in the preview of the link', async () => { const s = await server(), { id } = await send(s, 5); expect(giftPreview((await s.service.gift(id))!, SITE).title).toBe('You got 5 free $50 Pokémon packs'); });
+});
 
 describe('gifts', () => {
   it('gives everybody who opens the link one pack, until they are gone', async () => {

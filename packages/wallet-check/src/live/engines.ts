@@ -14,7 +14,8 @@ import { swaps, type OpenSwap, type Settled } from './open-swap';
 import type { SolanaConnection } from './solana-wallets';
 import { liveNow } from './switch';
 
-export type Wallet = ({ chain: 'solana' } & SolanaConnection) | ({ chain: 'avalanche' } & AvalancheConnection);
+/** `phone`: the 402 app on a phone, which looks up its own price and makes the whole swap by itself. */
+export type Wallet = (({ chain: 'solana' } & SolanaConnection) | ({ chain: 'avalanche' } & AvalancheConnection)) & { phone?: (quote: Quote, onStep: (step: Step) => void) => Promise<Result> };
 export type Balances = { of: (coin: Coin) => bigint; /** Everything in the wallet that is known, with prices. */ coins: { coin: Coin; amount: bigint }[]; hidden: number };
 export type Step = 'checking' | 'allowing' | 'signing' | 'sending';
 export type Result = { id: string; paid: bigint; /** Null when the exact amount could not be read. */ received: bigint | null };
@@ -46,7 +47,7 @@ export const solana: Engine = {
   },
   quote: ask => jupiterQuote(ask),
   async swap({ quote, wallet, fee, onStep }) {
-    if (wallet.chain !== 'solana') throw new SwapError('Connect a Solana wallet first.');
+    if (wallet.chain !== 'solana') throw new SwapError('Connect a Solana wallet first.'); if (wallet.phone) return wallet.phone(quote, onStep);
     onStep('checking'); let agreed = quote, order = quote.order as Order | null; if (!order) throw new SwapError(quote.problem ?? 'The price is not ready yet. Try again.');
     const check = (base64: string, guarded = false) => checkSwap({ base64, wallet: wallet.address, quote: { ...agreed, minimum: quote.minimum }, node, guarded });
     try { await check(order.transaction); }
@@ -117,7 +118,7 @@ export const avalancheEngine: Engine = {
   },
   quote: ({ slippageBps, ...ask }) => quoteAvalanche({ ...ask, slippageBps: slippageBps ?? 50, get: kyber }),
   async swap({ quote, wallet, fee, hold, onStep }) {
-    if (wallet.chain !== 'avalanche') throw new SwapError('Connect an Avalanche wallet first.');
+    if (wallet.chain !== 'avalanche') throw new SwapError('Connect an Avalanche wallet first.'); if (wallet.phone) return wallet.phone(quote, onStep);
     onStep('checking'); await onAvalanche(wallet.provider, wallet.address); const token = quote.from.id as Address, owner = wallet.address;
     if (!quote.from.native) {
       const allowed = () => chain.readContract({ address: token, abi: erc20Abi, functionName: 'allowance', args: [owner, KYBER_ROUTER] });

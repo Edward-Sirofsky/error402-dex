@@ -6,3 +6,5 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   X-Frame-Options: DENY
   X-Robots-Tag: noindex, nofollow
+/app/android.json
+  Cache-Control: no-cache

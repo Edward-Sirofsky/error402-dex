@@ -11,3 +11,4 @@ data/
 keystore/
 *.keystore.json
 *.log
+packages/wallet-check/public/app/

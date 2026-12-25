@@ -1,0 +1,16 @@
+node_modules/
+.expo/
+dist/
+/android/
+/ios/
+modules/*/android/build/
+*.keystore
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+*.apk
+*.aab
+*.ipa
+.env*
+public/canvaskit.wasm

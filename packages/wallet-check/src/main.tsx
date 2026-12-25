@@ -8,12 +8,17 @@ import './approved-glass.css';
 import './network.css';
 import {NetworkSelector} from './NetworkSelector';
 import {passFields} from './pass';
+import {GetApp} from './app/GetApp';
+import {APP_PAGE} from '../../pair/src/release';
 import {lookClass,LookPicker,useLook} from './look';
 import {spent} from './spent';
 import './live/live.css';
+import {Waiting} from './free-packs';
 import './live/sponsors.css';
 import {isMain,isNetwork} from './network';
-import {loadLive} from './live/switch';
+import {loadLive,useLive} from './live/switch';
+import {phone,phoneProvider,PHONE_NAME,usePhone} from './live/phone';
+import {PhoneChoice,PhoneCode} from './live/PhoneCode';
 import {readSwapLink} from '../../markets/src/swap-link';
 import {sponsorLink} from './live/sponsor-link';
 import {canChangeNetwork,type NetworkId} from './network';
@@ -390,15 +395,17 @@ export function ZkSysApp({onNetwork,start='trade'}:{onNetwork:(network:NetworkId
  // The block time is read together with the pool, so only a current read can show that no block followed a transaction.
  const headIsCurrent=poolState==='fresh'||poolState==='updating';
  const stalled=networkNotice(headTime,clock,pending?.phase==='submitted'&&!busy&&headIsCurrent?pending.createdAt:undefined);
+ const live=useLive(),[scan,setScan]=useState(false),onPhone=usePhone().at==='on';useEffect(()=>{if(!chooser)setScan(false)},[chooser]);
  const external=(url:string,text:React.ReactNode,title?:string)=><a href={url} target="_blank" rel="noopener noreferrer" title={title}>{text}</a>;
+ const connectPhone=()=>{const s=phone().get();if(s.at!=='on')return;setConnection({provider:phoneProvider(),name:PHONE_NAME,address:s.evm});clearQuote();setChooser(false);setStatus('402 on your phone is connected. Checking balances.')};
  const connect=(w:Wallet)=>void run(async()=>{const accounts=await w.provider.request({method:'eth_requestAccounts'});if(!accounts[0])throw new Error('No account selected');setConnection({provider:w.provider,name:w.name,address:getAddress(accounts[0])});clearQuote();setChooser(false);setStatus('Wallet connected. Checking network and balances.');});
  return <div id="glass402"><div className={`g-app sapphire${lookClass(look)}`} data-page={page}>
   {page!=='packs'&&<Glow look={look}/>}
   <header className="g-top"><Brand/>
-   <nav className="g-nav" aria-label="Main navigation">{(['trade','packs','pools','agents'] as const).map(p=><button key={p} className={page===p?'chosen':''} aria-pressed={page===p} onClick={()=>setPage(p)}>{p[0].toUpperCase()+p.slice(1)}</button>)}</nav>
-   <NetworkSelector network="zksys-testnet" disabled={!canChangeNetwork(busy,locks.length,storageOk)} onChange={next=>{if(canChangeNetwork(busy,locks.length,storageOk))onNetwork(next)}}/><div className="g-header-actions"><LookPicker look={look} onChange={setLook}/>
+   <nav className="g-nav" aria-label="Main navigation">{(['trade','packs','pools','agents'] as const).map(p=><button key={p} className={page===p?'chosen':''} aria-pressed={page===p} onClick={()=>setPage(p)}>{p[0].toUpperCase()+p.slice(1)}{p==='packs'&&<Waiting/>}</button>)}</nav>
+   <NetworkSelector network="zksys-testnet" disabled={!canChangeNetwork(busy,locks.length,storageOk)} onChange={next=>{if(canChangeNetwork(busy,locks.length,storageOk))onNetwork(next)}}/><div className="g-header-actions"><GetApp/><LookPicker look={look} onChange={setLook}/>
    <div className="g-wallet-control" ref={walletMenu}><button className="g-connect" disabled={busy} onClick={()=>setChooser(!chooser)} aria-expanded={chooser} aria-haspopup="dialog" aria-controls="wallet-chooser">{connection?short(connection.address):'Connect wallet'}</button>
-    {chooser&&<section id="wallet-chooser" className="g-wallet-picker" role="dialog" aria-label="Connect wallet"><div className="g-wallet-heading"><strong>Connect your wallet</strong><button className="g-wallet-close" aria-label="Close wallet chooser" onClick={()=>setChooser(false)}>×</button></div><p className="g-wallet-subtitle">Choose Pali or MetaMask</p><div className="g-wallet-options">{(['Pali','MetaMask'] as const).map(name=>{const w=wallets.find(w=>w.name===name);return <button className="g-wallet-choice" key={name} disabled={busy||!w} onClick={()=>w&&connect(w)}><span className="g-wallet-icon" aria-hidden="true">{name==='Pali'?'P':'M'}</span><span><strong>{name}</strong><small>{w?'Connect with '+name:'Not detected in this browser'}</small></span><span aria-hidden="true">↗</span></button>})}</div>{!wallets.length&&<p className="g-fine">Use a browser with Pali or MetaMask installed. On mobile, open this site in your wallet’s built-in browser.</p>}{connection&&<div className="g-wallet-manage"><small>{connection.name} · {short(connection.address)}</small><button className="g-secondary" disabled={busy} onClick={()=>void run(()=>switchNetwork(connection.provider))}>Switch to zkSYS testnet</button><button className="g-secondary" disabled={busy} onClick={()=>{setConnection(undefined);clearQuote();setBalances([]);setChooser(false)}}>Disconnect</button></div>}</section>}
+    {chooser&&<section id="wallet-chooser" className="g-wallet-picker" role="dialog" aria-label="Connect wallet"><div className="g-wallet-heading"><strong>Connect your wallet</strong><button className="g-wallet-close" aria-label="Close wallet chooser" onClick={()=>setChooser(false)}>×</button></div>{scan?<PhoneCode onDone={connectPhone} onBack={()=>setScan(false)}/>:<><p className="g-wallet-subtitle">{live.app?'Choose your wallet':'Choose Pali or MetaMask'}</p><div className="g-wallet-options">{(['Pali','MetaMask'] as const).map(name=>{const w=wallets.find(w=>w.name===name);return <button className="g-wallet-choice" key={name} disabled={busy||!w} onClick={()=>w&&connect(w)}><span className="g-wallet-icon" aria-hidden="true">{name==='Pali'?'P':'M'}</span><span><strong>{name}</strong><small>{w?'Connect with '+name:'Not detected in this browser'}</small></span><span aria-hidden="true">↗</span></button>})}</div>{live.app&&!connection&&<PhoneChoice disabled={busy} onClick={()=>onPhone?connectPhone():setScan(true)}/>}</>}{!scan&&!wallets.length&&<p className="g-fine">Use a browser with Pali or MetaMask installed. On mobile, open this site in your wallet’s built-in browser.</p>}{connection&&<div className="g-wallet-manage"><small>{connection.name} · {short(connection.address)}</small><button className="g-secondary" disabled={busy} onClick={()=>void run(()=>switchNetwork(connection.provider))}>Switch to zkSYS testnet</button><button className="g-secondary" disabled={busy} onClick={()=>{if(connection.name===PHONE_NAME)phone().close();setConnection(undefined);clearQuote();setBalances([]);setChooser(false)}}>Disconnect</button></div>}</section>}
    </div></div>
   </header>
   <div className="g-eyebrow"><span>{page==='packs'?'Demo openings · Live supplier data · Buying is not switched on':'Testnet beta · Test assets only · Experimental contracts'}</span></div>
@@ -446,7 +453,7 @@ export function ZkSysApp({onNetwork,start='trade'}:{onNetwork:(network:NetworkId
 }
 // A different network mounts a different runtime. EVM listeners/pollers are cleaned up,
 // and wallet connections, quotes and balances are never carried between chains.
-const MainnetApp=lazy(()=>import('./live/MainnetApp'));
+const MainnetApp=lazy(()=>import('./live/MainnetApp')),AppPage=lazy(()=>import('./app/AppPage'));
 const TITLES:Record<NetworkId,string>={'solana-mainnet':'error402 | Solana','avalanche-mainnet':'error402 | Avalanche','zksys-testnet':'error402 | zkSYS Testnet DEX','solana-devnet':'error402 | Solana Devnet'};
 const NETWORK_KEY='error402-network';
 /** Test trades from agents, gifts, battles and shared pulls belong to the zkSYS view, whatever was open before. The Agents page is on every network. */
@@ -470,4 +477,6 @@ async function firstNetwork():Promise<NetworkId>{
 }
 // Mounted only when the page has its root element, so tests can import and render <App/> on their own.
 const root=typeof document==='undefined'?null:document.getElementById('root');
-if(root)void firstNetwork().then(network=>createRoot(root).render(<App initialNetwork={network}/>));
+// The download page of the 402 app is a page of its own, without any network behind it.
+if(root&&location.pathname.replace(/\/$/,'')===APP_PAGE)createRoot(root).render(<Suspense fallback={null}><AppPage/></Suspense>);
+else if(root)void firstNetwork().then(network=>createRoot(root).render(<App initialNetwork={network}/>));

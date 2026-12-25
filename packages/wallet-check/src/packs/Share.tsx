@@ -22,7 +22,7 @@ export function ShareSheet({ pack, card, gift, note, memo, wallet, onClose }: Sh
       let drawn = '';
       try { drawn = await drawShare(pack, card, note, !!memo); if (gone) return; setPicture(drawn); } catch { if (!gone) setFailed('The picture could not be made. You can still post the words.'); }
       try {
-        if (!drawn) throw new Error(); const { shared } = await askGifts<{ shared: Shared }>(RIP_API, { ...(gift ? { gift } : memo ? { memo } : { pack: pack.code, card: card.id }), ...(wallet ? { wallet } : {}), picture: drawn.slice(drawn.indexOf(',') + 1) });
+        if (!drawn) throw new Error(); const { shared } = await askGifts<{ shared: Shared }>(RIP_API, { ...(gift ? { gift, card: card.id } : memo ? { memo } : { pack: pack.code, card: card.id }), ...(wallet ? { wallet } : {}), picture: drawn.slice(drawn.indexOf(',') + 1) });
         const page = pullUrl(shared.id, site); made.set(id, { picture: drawn, link: page }); if (!gone) setLink(page);
       } catch { if (gone) return; setLink(site); if (drawn) setFailed('The picture will not show up by itself this time. Save it and add it to your post.'); }
     })();

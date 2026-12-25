@@ -91,8 +91,9 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
   }, [address, engine, tick, from.id, to.id]);
 
   const entered = useMemo((): { input: bigint | null; error: string } => { if (!text.trim()) return { input: null, error: '' }; try { return { input: amount(text, from.decimals), error: '' }; } catch (error) { return { input: null, error: (error as Error).message }; } }, [text, from.decimals]);
+  // The 402 app makes the whole swap itself, so a sponsor cannot pay for it from here.
   // A sponsor pays the fee as long as the whole swap fits into what is left for this wallet today. A swap is covered in full or not at all.
-  const match = sponsorFor(offer.sponsors, from.id, to.id), asked = `${from.id}|${to.id}|${entered.input}`, [worthOf, setWorthOf] = useState<{ asked: string; usd: number } | null>(null);
+  const match = wallet?.phone ? null : sponsorFor(offer.sponsors, from.id, to.id), asked = `${from.id}|${to.id}|${entered.input}`, [worthOf, setWorthOf] = useState<{ asked: string; usd: number } | null>(null);
   const rates = engine.chain === 'avalanche' ? live.fees.avalanche : null, normal = engine.chain === 'avalanche' ? feeFor(from.id, to.id, rates) : live.fees.solana, house = !!rates && isFree(from.id, to.id) ? HOUSE : null, bps = bpsFor(from.id, to.id, offer);
   const over = !!match && worthOf?.asked === asked && worthOf.usd * DOLLAR > most(match, bps), sponsor = over ? null : match, payer = sponsor ?? house, fee = sponsor ? null : normal;
   const { quote, error: noPrice, loading, retry } = usePrice(engine, { from, to, input: entered.input, wallet: address, slippageBps: slip, fee }, busy || picking !== null);

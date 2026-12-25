@@ -10,7 +10,7 @@ import { heatColour, TIER_HEAT, TIER_NAME } from './heat';
 export type Owned = { on: 'mainnet' | 'devnet'; wallet: string; memo: string; proof: string | null };
 export type Rip = { key: string; card: Pull; auto: boolean; outcome: 'open' | 'kept' | 'sold'; paid: number; real?: Owned };
 /** `gift`: the gift this one pack came out of. Its giver paid, so the next thing to do is not another pack but telling people. */
-export type Opening = { pack: Pack; rips: Rip[]; at: number; replay: boolean; gift?: string; note?: string };
+export type Opening = { pack: Pack; rips: Rip[]; at: number; replay: boolean; gift?: string; note?: string; /** Free packs from the same friend that are still waiting after this one. */ free?: number };
 type Finish = (sell: string[], again: boolean) => void;
 
 export const money = (value: number) => value.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: value % 1 ? 2 : 0, maximumFractionDigits: 2 });
@@ -35,7 +35,7 @@ export type Selling = { offers: Record<string, { open: boolean; amount: number }
 /** The dollars a card sells for: the shop's own offer for a real card, the published rate for a demo. Null while it is not known, 0 when there is none. */
 export const offerFor = (r: Rip, buyback: number, selling?: Selling): number | null => { if (!r.real) return sellBack(r.card.value, buyback); const o = selling?.offers[r.card.id]; return o ? o.open ? o.amount / 1e6 : 0 : null; };
 
-export function Result({ opening: { pack, rips, at, replay, gift }, flat, busy, ago, selling, onPlace, onNext, onRest, onShare, onFinish }: { selling?: Selling; opening: Opening; flat: boolean; busy: boolean; ago: string; onPlace: (panel: DOMRect) => void; onNext: () => void; onRest: () => void; onShare: () => void; onFinish: Finish }) {
+export function Result({ opening: { pack, rips, at, replay, gift, free }, flat, busy, ago, selling, onPlace, onNext, onRest, onShare, onFinish }: { selling?: Selling; opening: Opening; flat: boolean; busy: boolean; ago: string; onPlace: (panel: DOMRect) => void; onNext: () => void; onRest: () => void; onShare: () => void; onFinish: Finish }) {
   const rip = rips[at], { card } = rip, left = rips.length - at - 1, real = !!rip.real, offer = offerFor(rip, pack.buyback, selling), rate = real && offer && card.value ? Math.round(offer / card.value * 100) : pack.buyback, price = offer === null ? 'Asking the shop…' : offer ? `${rate}% · ${money(offer)}` : 'No offer right now', cannot = busy || !offer;
   const [value, setValue] = useState(0), panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -56,6 +56,10 @@ export function Result({ opening: { pack, rips, at, replay, gift }, flat, busy, 
     <dl><div><dt>Grade</dt><dd>{card.grade || 'Not listed'}</dd></div><div><dt>Pack price</dt><dd>{money(pack.price)}</dd></div>{(replay || rips.length > 1) && !rip.auto && <div><dt>Sell straight back</dt><dd>{price}</dd></div>}</dl>
     <div className="k-actions">
       {gift && replay ? <><button className="g-action" data-next onClick={onShare}>Share your pull</button><button className="g-secondary k-wide" onClick={() => onFinish([], false)}>Done</button></>
+        : gift && free ? <><button className="g-action k-gift" data-next disabled={busy} onClick={() => onFinish([], true)}><span aria-hidden="true">🎁</span> {busy ? 'Getting your pack…' : 'Open the next gift pack'}<small>{free} free {free === 1 ? 'pack' : 'packs'} left</small></button>
+          <button className="g-secondary" disabled={cannot} onClick={() => onFinish([rip.key], true)}>Sell and open next<small>{price}</small></button>
+          <button className="g-secondary" onClick={onShare}>Share your pull</button>
+          <button className="g-secondary k-wide" disabled={busy} onClick={() => onFinish([], false)}>Open the rest later</button></>
         : gift ? <><button className="g-action" data-next onClick={onShare}>Share your pull</button>
           <button className="g-secondary" disabled={busy} onClick={() => onFinish([], false)}>Keep<small>Worth {money(card.value)}</small></button>
           <button className="g-secondary" disabled={cannot} onClick={() => onFinish([rip.key], false)}>Sell back<small>{price}</small></button></>

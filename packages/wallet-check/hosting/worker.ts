@@ -1,5 +1,5 @@
 // The hosted half of the website on Cloudflare Pages: the agent endpoint, the pack data, coin prices, private battles, gifts, shared pulls and the
-// practice agent wallets, sponsored swaps, what wallets spent, and the launch switch and card shop of the main networks.
+// practice agent wallets, sponsored swaps, what wallets spent, the mailbox between the 402 app and this website, and the launch switch and card shop of the main networks.
 // Everything else is a static file and never reaches this code (see public/_routes.json). It never holds a wallet key:
 // visitors sign swaps and packs in their own wallet. Main networks are off until LIVE_SWAPS or LIVE_PACKS is set (see markets/src/live.ts). Agent wallets, private battles and gifts need a D1 database bound as DB; without one the rest works and the page says they are off.
 import { createAgentEndpoint, ENDPOINT } from '../../agent-connector/src/http.js';
@@ -9,16 +9,21 @@ import { COIN_API, coinsApi, createPrices } from '../../agent-wallet/src/coins.j
 import { createStore, d1 } from '../../agent-wallet/src/store.js';
 import { BATTLE_API, createBattles } from '../../battles/src/service.js';
 import { GIFT_API, OPENED_API, readSharePath, RIP_API } from '../../gifts/src/gift.js';
-import { giftPreview, pullPreview, withPreview } from '../../gifts/src/preview.js';
+import { appPreview, giftPreview, pullPreview, withPreview } from '../../gifts/src/preview.js';
 import { createGifts, type Gifts } from '../../gifts/src/service.js';
 import { CHARTS_API, createCharts } from '../../markets/src/charts.js';
 import { createRelay, RELAY_API, withKey } from '../../markets/src/kyber-relay.js';
 import { LIVE_API, liveApi, readLive, type LiveSettings } from '../../markets/src/live.js';
 import { createTill, TILL_API } from '../../markets/src/till.js';
+import { PAIR_API } from '../../pair/src/pair.js';
+import { APP_PAGE } from '../../pair/src/release.js';
+import { createPairs } from '../../pair/src/service.js';
 import { SPENT_API } from '../../spending/src/rules.js';
 import { createSpending, type Spending } from '../../spending/src/service.js';
 import { LOGO_API, NO_OFFER, SPONSOR_API } from '../../sponsors/src/rules.js';
 import { createSponsors, type Sponsors } from '../../sponsors/src/service.js';
+
+import { appFile } from './app-file.js';
 
 type Env = { ASSETS: { fetch: (request: Request) => Promise<Response> }; DB?: Parameters<typeof d1>[0] } & LiveSettings;
 type Context = { waitUntil: (work: Promise<unknown>) => void };
@@ -27,11 +32,11 @@ const HOSTS = ['beta.error402.io', 'error402-testnet.pages.dev'];
 // A Worker may not wait for a network call that belongs to another visitor, so each request makes its own.
 const packs = createPacksService({ share: false }), prices = createPrices({ share: false }), coins = coinsApi(prices);
 let settings: LiveSettings = {}; const till = createTill({ settings: () => settings }), live = liveApi(() => settings), charts = createCharts(), relay = createRelay({ settings: () => settings }), kyber = withKey(() => settings);
-let parts: { db: Env['DB']; wallets?: Wallets; battles?: ReturnType<typeof createBattles>; gifts?: Gifts; sponsors?: Sponsors; spending?: Spending; agent: ReturnType<typeof createAgentEndpoint> } | undefined;
+let parts: { db: Env['DB']; wallets?: Wallets; battles?: ReturnType<typeof createBattles>; gifts?: Gifts; sponsors?: Sponsors; spending?: Spending; pairs?: ReturnType<typeof createPairs>; agent: ReturnType<typeof createAgentEndpoint> } | undefined;
 function using(db: Env['DB']) {
   if (parts && parts.db === db) return parts;
   const wallets = db && createWallets({ packs, prices, store: createStore(() => d1(db)) });
-  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), gifts: db && createGifts({ packs, open: () => d1(db), bought: till.bought }), sponsors: db && createSponsors({ settings: () => settings, open: () => d1(db) }), spending: db && createSpending({ settings: () => settings, open: () => d1(db), sale: till.sale }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent, live: () => readLive(settings), get: kyber }) };
+  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), gifts: db && createGifts({ packs, open: () => d1(db), bought: till.bought }), sponsors: db && createSponsors({ settings: () => settings, open: () => d1(db) }), spending: db && createSpending({ settings: () => settings, open: () => d1(db), sale: till.sale }), pairs: db && createPairs({ open: () => d1(db) }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent, live: () => readLive(settings), get: kyber }) };
 }
 
 /** Calls per visitor and minute, counted in this copy of the Worker. It slows a runaway agent; it is not a firewall. */
@@ -82,12 +87,18 @@ export default {
       if (tooMany(`spent ${visitor}`, Date.now(), 120)) return slowDown();
       return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await using(env.DB).spending?.api(request) ?? Response.json({ error: 'Not switched on at this address yet.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
     }
-    const share = readSharePath(url.pathname);
-    if (share) {
+    if (url.pathname === PAIR_API) {
+      // Each side asks about three times a minute and gets its answer as soon as there is one, so this leaves a lot of room.
+      if (tooMany(`pair ${visitor}`, Date.now(), 240)) return slowDown();
+      return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await using(env.DB).pairs?.(request) ?? Response.json({ error: 'Connecting a phone is not switched on at this address yet.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+    }
+    const file = await appFile(request, env.ASSETS, work => context.waitUntil(work)); if (file) return file;
+    const share = readSharePath(url.pathname), app = url.pathname === APP_PAGE;
+    if (share || app) {
       // The normal page. Its head says what the link is about, for the apps that show a preview.
       const page = await env.ASSETS.fetch(new Request(`${url.origin}/`, { headers: { accept: 'text/html' } })), { gifts } = using(env.DB);
-      const gift = share.gift ? await gifts?.gift(share.gift) : null, pull = share.pull ? await gifts?.pull(share.pull) : null, site = `${url.origin}/`;
-      const about = gift ? giftPreview(gift, site) : pull ? pullPreview(pull, site) : null, headers = new Headers(page.headers);
+      const gift = share?.gift ? await gifts?.gift(share.gift) : null, pull = share?.pull ? await gifts?.pull(share.pull) : null, site = `${url.origin}/`;
+      const about = app ? appPreview(site) : gift ? giftPreview(gift, site) : pull ? pullPreview(pull, site) : null, headers = new Headers(page.headers);
       for (const name of ['etag', 'content-length', 'last-modified']) headers.delete(name); headers.set('cache-control', 'no-cache');
       const html = await page.text(); return new Response(about ? withPreview(html, about) : html, { status: page.status, headers });
     }

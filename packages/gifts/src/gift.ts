@@ -6,6 +6,10 @@ export const GIFT_API = '/api/gifts', RIP_API = '/api/rips', OPENED_API = `${RIP
 export const MAX_REPORT = 10, LATE_MS = 7 * 86_400_000;
 /** Most packs behind one link, and the longest message on it. */
 export const MAX_GIFT = 100, MAX_NOTE = 40;
+/** Most packs in one present for a single friend. They can be sent as many presents as you like. */
+export const MAX_FRIEND = 25;
+/** Packs in this present that this visitor can still open. */
+export const freeLeft = (g: Gift): number => g.friend && g.state === 'open' ? g.size - g.opened : 0;
 /** The size of the picture of a shared pull. X, Telegram, WhatsApp and Discord all show this shape in full. */
 export const PICTURE = { width: 1200, height: 630 } as const;
 export const SHARE_ID = /^[A-Za-z0-9_-]{12}$/;
@@ -14,12 +18,15 @@ export const ACCOUNT = '@Error402dex';
 
 export type Gift = {
   id: string;
-  /** `gone`: every pack has been taken. `closed`: the giver stopped it, or it is too old. */
-  state: 'open' | 'gone' | 'closed';
+  /** `gone`: every pack has been taken. `closed`: the giver stopped it, or it is too old. `taken`: it was for one friend, and that is somebody else. */
+  state: 'open' | 'gone' | 'closed' | 'taken';
   pack: Pack; note: string; size: number; opened: number; made: number; ends: number;
   /** The card this visitor got from it. */
   mine?: Pull;
-  /** Only for the giver: every card so far, the newest first. */
+  /** All packs are for one friend, who opens them one after another. Whoever opens the first one is that friend. */
+  friend?: true;
+  /** Only for that friend: the cards so far, the first one first. */
+  got?: Pull[];
   /** Only for the giver: the cards their owners have already turned over. */
   pulls?: GiftPull[];
 };

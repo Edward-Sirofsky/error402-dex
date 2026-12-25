@@ -85,6 +85,7 @@ Nothing is on sale until the operator sets these. Without them the hosted websit
 | `KYBERSWAP_KEY` | Optional partner key for prices on Avalanche. It stays on the server, and pages then ask the server for prices. |
 | `EMBER_GOAL` | Dollars that unlock the third look. 10000 when it is not set. |
 | `COLLECTOR_CRYPT_KEY` | Optional partner key. It stays on the server. |
+| `LIVE_APP` | `on` shows "Get the app" at the top and "402 on your phone" in the wallet lists. It needs the database. |
 
 They are read on every request, so clearing one stops sales at once, also on pages that are already open. Packs that were
 paid for can still be opened and cards can still be sold back. The dev server switches everything on, **with real money on
@@ -97,6 +98,25 @@ browser. The page only reports a transaction. The server reads it from the netwo
 counts it once: it must have worked, belong to that wallet and be less than a week old. A coin only has a price when it is
 on a list of checked coins. Free stablecoin swaps, practice money, demo packs and test networks never count. The lock is decoration, so nothing of
 value may ever depend on it.
+
+## The 402 app
+
+`apps/wallet` is a wallet for Android and iPhone in which people hold their own keys. See its
+[README](apps/wallet/README.md).
+
+The app connects to the website by scanning a QR code. Both sides agree on a key with the code on the screen, and the server
+only passes on sealed messages that it cannot read (`packages/pair`). The website learns the public addresses and can ask for
+a swap. The app then gets its own price, makes its own checks and asks its owner. It never signs something the website made
+on a network with real money, and it never signs plain messages. A connection lasts 12 hours at most.
+
+People get the Android app from `/app` on the website. After a build, this puts it there:
+
+```sh
+node apps/wallet/scripts/to-website.mjs apps/wallet/android/app/build/outputs/apk/release/app-release.apk
+```
+
+It writes the file and `android.json`, with its version and SHA-256, to `packages/wallet-check/public/app`. Git ignores that
+folder. Without it the page says "coming soon". The app reads `android.json` too, and tells its owner when there is a newer version.
 
 ## Sponsored swaps
 

@@ -1,0 +1,1 @@
+{ "platforms": ["apple", "android"], "apple": { "modules": ["GuardModule"] }, "android": { "modules": ["io.error402.guard.GuardModule"] } }

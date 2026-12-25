@@ -1,0 +1,12 @@
+{
+  "name": "@error402/pair",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Connects the 402 wallet on a phone to the website in a browser with one scan",
+  "dependencies": {
+    "@noble/ciphers": "1.3.0",
+    "@noble/curves": "1.9.1",
+    "@noble/hashes": "1.8.0"
+  }
+}

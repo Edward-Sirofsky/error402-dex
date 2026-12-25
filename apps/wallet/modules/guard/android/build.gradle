@@ -1,0 +1,4 @@
+plugins { id 'com.android.library'; id 'expo-module-gradle-plugin' }
+group = 'io.error402.guard'
+version = '1.0.0'
+android { namespace 'io.error402.guard'; defaultConfig { versionCode 1; versionName '1.0.0' } }

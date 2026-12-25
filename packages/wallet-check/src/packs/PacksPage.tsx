@@ -22,7 +22,8 @@ import { PackScene, type Phase } from './scene';
 import { PackSound } from './sound';
 import { ShareSheet, type Sharing } from './Share';
 import { useBattles } from './useBattles';
-import { useGifts, useVisit } from './useGifts';
+import { useFree, useGifts, useVisit } from './useGifts';
+import { freeLeft, type Gift } from '../../../gifts/src/gift';
 import { setGlass, wantsSolid } from '../glass/field';
 import './packs.css';
 
@@ -30,7 +31,7 @@ type Loaded<T> = { data: T; at: number; stale: boolean };
 type Board = 'inside' | 'pulls';
 type Way = 'rip' | 'battle' | 'gift';
 /** One card that is already decided: a past pull to watch again, or the card out of a gift. */
-type One = { card: Pull; pack: Pack; gift?: string; note?: string; again?: boolean };
+type One = { card: Pull; pack: Pack; gift?: string; note?: string; again?: boolean; /** Which pack of a friend's present this is, and how many are left after it. */ nth?: number; free?: number };
 type Pictures = Awaited<ReturnType<PackScene['loadCard']>>;
 const HISTORY_KEY = 'error402-demo-rips', HISTORY_MAX = 150;
 /** The strip along the top of the stage that holds the switch between single packs and battles. */
@@ -88,7 +89,10 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
   const pack = shown.find(p => p.code === code) ?? shown[Math.min(1, shown.length - 1)];
   const pulls = useLive<Pull[]>(pack ? `pulls?pack=${pack.code}` : null, 60_000);
   const inside = useLive<Card[]>(pack && board === 'inside' ? `cards?pack=${pack.code}&tier=${tier}` : null);
-  const noise = useCallback(() => sound.current, []), b = useBattles({ on: battling, link: link?.battle, packs, pack, sound: noise }), g = useGifts({ on: gifting, sound: noise }), visit = useVisit(link);
+  const noise = useCallback(() => sound.current, []), b = useBattles({ on: battling, link: link?.battle, packs, pack, sound: noise }), g = useGifts({ on: gifting, sound: noise }), visit = useVisit(link), { gifts: free, keep: keepFree, open: openFree, seen: seenFree } = useFree();
+  useEffect(() => { if (visit.gift) keepFree(visit.gift); }, [visit.gift, keepFree]);
+  /** Free packs of the kind on screen. They go before anything that costs money. */
+  const present = free.find(f => f.pack.code === pack?.code);
   const ripping = opening !== null || !['browse', 'lobby'].includes(phase) || b.fight !== null;
   /** Something covers the page while the packs keep floating: a guest who just arrived, or the big screen. */
   const onScreen = gifting && g.screen && !!g.live, covered = (visit.here || onScreen) && !ripping, away = ripping || covered;
@@ -155,15 +159,16 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
   /** Starts a run of packs, or replays one past pull. Says whether it began. `sold`: the card on screen was just sold and goes up in gold first. */
   const start = useCallback(async (one?: One, sold = false) => {
     const from: Pack | undefined = one?.pack ?? pack, replay = !!one && (!one.gift || !!one.again); if (!from || preparing) return false;
+    if (!one && present && !visit.here) return freeing.current(present, sold);
     if (!one && buying) { setProblem(''); setNotice(''); sound.current?.wake(); if (opening) await close(sold); if (!real!.wallet) real!.connect(); else if (pack) { setPayError(''); setCheckout({ pack, count }); } return false; }
     setProblem(''); setNotice(''); sound.current?.wake(); setPreparing(true);
     try {
       const cards = one ? [one.card] : drawPulls(pulls.value?.data ?? [], count);
       // Every card is settled, and its pictures loaded, before anything starts to move.
       pictures.current = await Promise.all(cards.map(card => scene.current ? scene.current.loadCard(card) : null));
-      const made: Rip[] = cards.map(card => { const auto = !one && autoSell && card.tier === 'common'; return { key: one?.gift ? `gift-${one.gift}` : crypto.randomUUID(), card, auto, outcome: auto ? 'sold' : 'open', paid: auto ? sellBack(card.value, from.buyback) : 0 }; });
+      const made: Rip[] = cards.map(card => { const auto = !one && autoSell && card.tier === 'common'; return { key: one?.gift ? `gift-${one.gift}${one.nth === undefined ? '' : `-${one.nth}`}` : crypto.randomUUID(), card, auto, outcome: auto ? 'sold' : 'open', paid: auto ? sellBack(card.value, from.buyback) : 0 }; });
       if (one && visit.here) await scene.current?.setPack(from, 1, true);
-      setReached(-1); setOpening({ pack: from, rips: made, at: 0, replay, gift: one?.gift, note: one?.note });
+      setReached(-1); setOpening({ pack: from, rips: made, at: 0, replay, gift: one?.gift, note: one?.note, ...(one?.free ? { free: one.free } : {}) });
       if (!replay) record(made, from);
       if (scene.current) void scene.current.open(cards[0], pictures.current[0]!, sold); else setPhase('shown');
       return true;
@@ -195,8 +200,16 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
     const ask = async (left: string[], tries: number) => { const again: string[] = []; for (const id of left) { if (!alive) return; const o = await askOffer(id); if (!o?.open) again.push(id); } if (alive && again.length && tries > 0) timer = setTimeout(() => void ask(again, tries - 1), 4000); };
     void ask(wanted.split(' '), collection ? 0 : 6); return () => { alive = false; clearTimeout(timer); };
   }, [wanted, askOffer, collection]);
+  /** Opens the next free pack from a friend. */
+  const unwrapNext = async (g: Gift, sold = false): Promise<boolean> => {
+    if (unwrapping) return false; sound.current?.wake(); setUnwrapping(true); setProblem('');
+    try { const { card, n, next } = await openFree(g), began = await starting.current({ card, pack: g.pack, gift: g.id, note: g.note, nth: n, free: freeLeft(next) }, sold); if (began) keepFree(next); return began; }
+    catch (error) { setProblem((error as Error).message); if (opening) void close(sold); return false; } finally { setUnwrapping(false); }
+  };
+  const freeing = useRef(unwrapNext); freeing.current = unwrapNext;
   /** Takes the pack out of a gift. The card is settled on the server; what follows is the same opening as always. */
   const unwrap = async () => {
+    if (visit.gift?.friend) { const g = free.find(f => f.id === visit.gift!.id) ?? visit.gift; if (!preparing && freeLeft(g)) await unwrapNext(g); return; }
     if (preparing || unwrapping || visit.gift?.state !== 'open' || visit.gift.mine) return; sound.current?.wake(); setUnwrapping(true); setProblem('');
     try { const { card, opened } = await visit.open(); if (await starting.current({ card, pack: visit.gift.pack, gift: visit.gift.id, note: visit.gift.note })) opened(); } catch (error) { setProblem((error as Error).message); } finally { setUnwrapping(false); }
   };
@@ -218,6 +231,8 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
     const done = opening.rips.map((r): Rip => r.outcome !== 'open' ? r : sell.includes(r.key) ? { ...r, outcome: 'sold', paid: sellBack(r.card.value, opening.pack.buyback) } : { ...r, outcome: 'kept' });
     if (!opening.replay) record(done, opening.pack); // A gift can be watched again from where it was opened; everything else goes on to the packs.
     if (visit.here && !(opening.replay && opening.gift)) leave();
+    const more = again && opening.free ? free.find(f => f.id === opening.gift) : undefined;
+    if (more) { void unwrapNext(more, sell.length > 0); return; }
     if (again) { void start(undefined, sell.length > 0); return; }
     if (!opening.replay) { const sold = done.filter(r => r.outcome === 'sold'), kept = done.length - sold.length; briefly(`Demo: ${[kept && `${plural(kept, 'card')} kept`, sold.length && `${plural(sold.length, 'card')} sold back for ${money(sold.reduce((sum, r) => sum + r.paid, 0))}`].filter(Boolean).join(', ')}.`); }
     void close(sell.length > 0);
@@ -240,7 +255,8 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
   // Buttons come and go during an opening; keyboard focus always moves to the one that continues it.
   useEffect(() => { if (opening && !preparing && !sharing) (dialog.current?.querySelector<HTMLButtonElement>('[data-next]') ?? dialog.current)?.focus({ preventScroll: true }); }, [opening, phase, preparing, sharing]);
   const fresh = opening?.gift && !opening.replay && phase === 'shown', { seen } = visit;
-  useEffect(() => { if (fresh) seen(); }, [fresh, seen]);
+  const { gift: from, free: more } = opening ?? {}, ofFriend = !!opening?.rips[0]?.key.startsWith(`gift-${from}-`);
+  useEffect(() => { if (fresh) { if (ofFriend) seenFree(from!); else seen(); } }, [fresh, seen, seenFree, from, more, ofFriend]);
   // An opened pack counts for the wallet that was connected at that moment. Watching a pull again does not count.
   const holder = useRef(wallet), counted = useRef(new Set<string>()); holder.current = wallet;
   useEffect(() => {
@@ -302,19 +318,20 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
 
       <div className="k-side">{battling ? <BattleTicket b={b} shown={shown}/> : gifting ? <GiftTicket g={g} shown={shown} pack={pack} onPack={setCode}/> : <aside className="g-ticket k-ticket" aria-label="Rip packs">
         <div className="g-ticketheading"><h3>Rip</h3>{selling ? <span className="k-money" role="group" aria-label="Real or demo packs"><button aria-pressed={!demo} onClick={() => { setDemo(false); setNotice(''); setProblem(''); }}>{real!.on === 'devnet' ? 'Test money' : 'Real'}</button><button aria-pressed={demo} onClick={() => { setDemo(true); setNotice(''); setProblem(''); }}>Demo</button></span> : <span>Demo, replays real pulls</span>}</div>
+        {free.some(f => f !== present) && <div className="k-waiting" role="status"><strong>🎁 Free packs for you</strong><ul>{free.filter(f => f !== present).map(f => <li key={f.id}><span>{freeLeft(f)} × {money(f.pack.price)} {f.pack.category}</span><button className="g-secondary" onClick={() => { setCategory(f.pack.category); setCode(f.pack.code); setNotice(''); }}>Show</button></li>)}</ul></div>}
         {shop.waiting.length > 0 && <div className="k-waiting" role="status"><strong>Waiting to open</strong><ul>{shop.waiting.map(w => <li key={w.memo}><span>{money(w.price)} {w.category}</span><button className="g-secondary" disabled={!!shop.step || !!opening} onClick={() => void openWaiting(w)}>{shop.step === 'opening' ? 'Opening…' : 'Open'}</button></li>)}</ul></div>}
         {pack ? <><div className="k-scroll">
           <div className="k-editions" role="radiogroup" aria-label="Pack">{shown.map(p => <button key={p.code} role="radio" aria-checked={p === pack} style={{ '--heat': heatColour(0.24 + 0.76 * priceHeat(p.price)) } as CSSProperties} title={`${p.edition.startsWith('$') ? p.category : p.edition}, ${money(p.price)}`} onClick={() => { setCode(p.code); setNotice(''); }}><i/>{money(p.price)}{shown.filter(o => o.price === p.price).length > 1 && <small>{p.edition}</small>}</button>)}</div>
-          <div className="g-fields"><div className="g-field"><label>You pay</label><div className="g-amountrow"><output>{(pack.price * count).toLocaleString('en-US')}</output><span className="k-token">USDC</span>
+          {present ? <div className="g-fields"><div className="g-field"><label>{present.note || 'A gift from a friend'}</label><div className="g-amountrow"><output>Free</output><span className="k-token">{plural(freeLeft(present), 'pack')} left</span></div><small>{money(pack.price)} {pack.category} pack, already paid for</small></div></div> : <div className="g-fields"><div className="g-field"><label>You pay</label><div className="g-amountrow"><output>{(pack.price * count).toLocaleString('en-US')}</output><span className="k-token">USDC</span>
               <span className="k-count" role="group" aria-label="How many packs"><button aria-label="One pack fewer" disabled={count <= 1} onClick={() => setCount(count - 1)}>−</button><b aria-live="polite">{count}</b><button aria-label="One pack more" disabled={count >= MAX_PACKS} onClick={() => setCount(count + 1)}>+</button></span></div>
               <small>{count} × {money(pack.price)} {pack.edition.startsWith('$') ? pack.category : pack.edition} pack</small></div>
             <span className="g-downarrow" aria-hidden="true">↓</span>
-            <div className="g-field"><label>You receive</label><div className="g-amountrow"><output>{pack.category === 'Watches' ? plural(count, 'watch or card', 'watches or cards') : plural(count, 'graded card')}</output></div><small>{count > 1 ? 'Each worth' : 'Worth'} {money(pack.ranges.common.from)} or more</small></div></div>
-          {(!buying || pack.turbo) && <label className="k-switch"><span><strong>Auto-sell commons</strong><small>{autoSell ? `Commons turn into USDC at ${pack.buyback}% of their value. You decide about the rest.` : 'Off. You decide about every card.'}</small></span><input type="checkbox" role="switch" checked={autoSell} onChange={e => setAutoSell(e.target.checked)}/></label>}
+            <div className="g-field"><label>You receive</label><div className="g-amountrow"><output>{pack.category === 'Watches' ? plural(count, 'watch or card', 'watches or cards') : plural(count, 'graded card')}</output></div><small>{count > 1 ? 'Each worth' : 'Worth'} {money(pack.ranges.common.from)} or more</small></div></div>}
+          {!present && (!buying || pack.turbo) && <label className="k-switch"><span><strong>Auto-sell commons</strong><small>{autoSell ? `Commons turn into USDC at ${pack.buyback}% of their value. You decide about the rest.` : 'Off. You decide about every card.'}</small></span><input type="checkbox" role="switch" checked={autoSell} onChange={e => setAutoSell(e.target.checked)}/></label>}
           <Odds pack={pack}/>
           <div className="g-details"><div className="g-detail"><span>Cards in stock</span><span>{stock.toLocaleString('en-US')}</span></div><div className="g-detail"><span>Sell it straight back for</span><span>{pack.buyback}% of its value</span></div>
             {back !== null && !(buying && real!.on === 'devnet') && <div className="g-detail" title="Average card value × buyback, as a share of the pack price"><span>Average return if sold back</span><span>{back.toFixed(1)}%</span></div>}</div>
-          </div><div className="k-buy"><p className="k-note" aria-live="polite">{problem || notice}{(list.value?.stale || pulls.value?.stale) && ' The supplier is not answering, so these figures may be a few minutes old.'}</p>{elsewhere && <button className="m-link" onClick={elsewhere}>Real packs are on Solana</button>}{buying ? <button className="g-action" ref={ripButton} disabled={preparing || !!shop.step} onClick={() => void start()}>{preparing ? 'Getting your cards…' : !real!.wallet ? 'Connect wallet to buy' : count > 1 ? `Buy ${count} packs` : 'Buy this pack'}</button> : <button className="g-action" ref={ripButton} disabled={preparing || !pulls.value?.data.length} onClick={() => void start()}>{preparing ? `Getting your ${count > 1 ? 'cards' : 'card'}…` : pulls.value ? count > 1 ? `Rip ${count} demo packs` : 'Rip a demo pack' : pulls.error ? 'Pulls did not load' : 'Loading…'}</button>}</div>
+          </div><div className="k-buy"><p className="k-note" aria-live="polite">{problem || notice}{(list.value?.stale || pulls.value?.stale) && ' The supplier is not answering, so these figures may be a few minutes old.'}</p>{elsewhere && <button className="m-link" onClick={elsewhere}>Real packs are on Solana</button>}{present ? <button className="g-action k-gift" ref={ripButton} disabled={preparing || unwrapping} onClick={() => void start()}><span aria-hidden="true">🎁</span> {preparing || unwrapping ? 'Getting your pack…' : 'Open gift pack'}</button> : buying ? <button className="g-action" ref={ripButton} disabled={preparing || !!shop.step} onClick={() => void start()}>{preparing ? 'Getting your cards…' : !real!.wallet ? 'Connect wallet to buy' : count > 1 ? `Buy ${count} packs` : 'Buy this pack'}</button> : <button className="g-action" ref={ripButton} disabled={preparing || !pulls.value?.data.length} onClick={() => void start()}>{preparing ? `Getting your ${count > 1 ? 'cards' : 'card'}…` : pulls.value ? count > 1 ? `Rip ${count} demo packs` : 'Rip a demo pack' : pulls.error ? 'Pulls did not load' : 'Loading…'}</button>}</div>
         </> : <p className="k-note">{list.value ? 'No packs are open in this category right now.' : 'Loading…'}</p>}
       </aside>}
         <CollectionBox cards={rips} onOpen={() => setCollection(true)}/>

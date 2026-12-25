@@ -3,9 +3,11 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AgentHome } from './AgentHome';
 import { useAgentsLink } from './agents-link';
 import { Brand } from './Brand';
+import { Waiting } from './free-packs';
 import { Glow } from './Glow';
 import { NetworkSelector } from './NetworkSelector';
 import { ShortMarkets } from './ShortMarkets';
+import { GetApp } from './app/GetApp';
 import { lookClass, LookPicker, useLook } from './look';
 import { spent } from './spent';
 import { networks, type NetworkId } from './network';
@@ -57,9 +59,9 @@ export function SolanaApp({ onNetwork, start = 'packs' }: { onNetwork: (network:
   return <div id="glass402"><div className={`g-app sapphire${lookClass(look)}`} data-page={page} data-network={network}>
     {page !== 'packs' && <Glow look={look}/>}
     <header className="g-top"><Brand/>
-      <nav className="g-nav" aria-label="Main navigation">{PAGES.map(item => <button key={item} className={page === item ? 'chosen' : ''} aria-pressed={page === item} onClick={() => setPage(item)}>{item[0].toUpperCase() + item.slice(1)}</button>)}</nav>
+      <nav className="g-nav" aria-label="Main navigation">{PAGES.map(item => <button key={item} className={page === item ? 'chosen' : ''} aria-pressed={page === item} onClick={() => setPage(item)}>{item[0].toUpperCase() + item.slice(1)}{item === 'packs' && <Waiting/>}</button>)}</nav>
       <NetworkSelector network={network} onChange={onNetwork} disabled={busy}/>
-      <div className="g-header-actions"><LookPicker look={look} onChange={setLook}/>
+      <div className="g-header-actions"><GetApp/><LookPicker look={look} onChange={setLook}/>
         <button className="g-connect" aria-haspopup="dialog" onClick={() => setSheet(true)}>{wallet ? brief(wallet.address) : 'Connect wallet'}</button></div>
     </header>
     {page === 'packs' && <Suspense fallback={<p className="g-empty">Loading packs…</p>}><PacksPage look={look} real={{ on: 'devnet', open: live.packs.devnet, wallet: wallet?.chain === 'solana' ? wallet : null, connect: () => setSheet(true) }}/></Suspense>}

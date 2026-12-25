@@ -3,6 +3,7 @@
 // Every rarity has its own instrument, so it can be told with closed eyes: common is wood, uncommon is glass, rare is brass
 // and epic is the whole orchestra with a choir. Each one is louder, longer and higher than the one before.
 import type { Tier } from '../../../packs/src/types';
+import { feel } from '../in-app';
 
 const KEY = 'error402-sound';
 const remembered = () => { try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; } };
@@ -68,7 +69,7 @@ export class PackSound {
   knock(speed: number) { const c = this.ready(); if (!c || c.currentTime - this.knocked < 0.07) return; this.knocked = c.currentTime; this.metal(c.currentTime, 420 + Math.random() * 160, Math.min(0.16, speed * 0.012), 0.35); }
   whoosh(level = 0.6) { const c = this.ready(); if (c) this.air(c.currentTime, 0.5, 0.75 * level, 500, 1900, 0.9, 0.3); }
   clear() { const c = this.ready(); if (!c) return; const t = c.currentTime; for (let i = 0; i < 4; i++) this.air(t + i * 0.09, 0.55, 0.1, 380 + i * 160, 2200, 1, 0.35); this.tone(t, 58, 0.26, 0.7, 0.55, { to: 38, wet: 0.2 }); }
-  land() { const c = this.ready(); if (!c) return; const t = c.currentTime; this.tone(t, 96, 0.62, 0.004, 0.6, { to: 34, wet: 0.25 }); this.metal(t, 233, 0.12, 1.5); this.air(t, 0.2, 0.16, 1800, 400, 0.7, 0.3, 0.004); }
+  land() { feel('press'); const c = this.ready(); if (!c) return; const t = c.currentTime; this.tone(t, 96, 0.62, 0.004, 0.6, { to: 34, wet: 0.25 }); this.metal(t, 233, 0.12, 1.5); this.air(t, 0.2, 0.16, 1800, 400, 0.7, 0.3, 0.004); }
 
   torch(on: boolean) {
     if (!on) { this.flame?.stop(); this.flame = null; return; }
@@ -108,6 +109,7 @@ export class PackSound {
 
   /** One step warmer. `landed` is the rarity when this is the last step: then its instrument answers for the first time. */
   step(index: number, landed: Tier | null) {
+    feel('press');
     const c = this.ready(); if (!c) return; const t = c.currentTime, hz = STEP[index], last = landed !== null;
     this.tone(t, 62 + index * 9, 0.5, 0.004, 0.42, { to: 36, wet: 0.2 }); this.metal(t, hz * 2, 0.08 + index * 0.02, last ? 1.6 : 1);
     for (const d of [-5, 5]) this.tone(t, hz, 0.075, 0.03, last ? 1.4 : 0.8, { type: 'triangle', wet: 0.7, detune: d });
@@ -138,6 +140,7 @@ export class PackSound {
   hush() { const t = this.ctx?.currentTime ?? 0; for (const m of this.music) for (const g of [m.dry, m.wet]) g.gain.setTargetAtTime(0, t, 0.12); this.music = []; }
   /** The card shows its face. */
   hit(tier: Tier) {
+    feel(tier);
     const c = this.ready(); if (!c) return; const t = c.currentTime;
     this.stage(() => {
       if (tier === 'common') {
@@ -172,6 +175,7 @@ export class PackSound {
   }
   /** The same voices, short and small, for cards that are turned over one after the other. */
   card(tier: Tier) {
+    feel(tier === 'rare' || tier === 'epic' ? 'good' : 'press');
     const c = this.ready(); if (!c) return; const t = c.currentTime; this.tone(t, 84, 0.26, 0.003, 0.24, { to: 44, wet: 0.2 });
     this.stage(() => {
       if (tier === 'common') { this.wood(t, N.D4, 0.2); this.wood(t + 0.06, N.A4, 0.18); this.wood(t + 0.12, N.D5, 0.14); }
@@ -190,12 +194,12 @@ export class PackSound {
   /** The wall between two players is pushed. */
   push(level: number) { const c = this.ready(); if (!c) return; const t = c.currentTime; this.air(t, 0.55, 0.16 + level * 0.12, 260, 2600, 0.7, 0.35, 0.3); this.tone(t, 52, 0.3 + level * 0.14, 0.2, 0.4, { to: 104, wet: 0.25 }); if (level > 0.8) { this.drum(t + 0.3, 60, 0.4, 0.7); this.horns(t + 0.28, [N.A3, N.D4], 0.045, 0.24, 2400); this.horns(t + 0.42, [N.D4, N.Fs4, N.A4], 0.05, 0.6, 2800); this.metal(t + 0.3, 330, 0.07, 1); } }
   /** Somebody takes a seat. */
-  join() { const c = this.ready(); if (!c) return; const t = c.currentTime; this.drum(t, 70, 0.4, 0.5); this.glass(t + 0.04, N.D5, 0.08); this.glass(t + 0.14, N.A5, 0.08); }
+  join() { feel('good'); const c = this.ready(); if (!c) return; const t = c.currentTime; this.drum(t, 70, 0.4, 0.5); this.glass(t + 0.04, N.D5, 0.08); this.glass(t + 0.14, N.A5, 0.08); }
   /** The last seconds before everybody opens. */
-  count(last: boolean) { const c = this.ready(); if (!c) return; const t = c.currentTime; this.drum(t, last ? 60 : 82, last ? 0.5 : 0.3, last ? 0.8 : 0.25); this.wood(t, last ? N.D5 : N.D4, 0.12); }
+  count(last: boolean) { feel(last ? 'press' : 'step'); const c = this.ready(); if (!c) return; const t = c.currentTime; this.drum(t, last ? 60 : 82, last ? 0.5 : 0.3, last ? 0.8 : 0.25); this.wood(t, last ? N.D5 : N.D4, 0.12); }
   /** Lost: the light goes out of the chord. */
   fall() { const c = this.ready(); if (!c) return; const t = c.currentTime; this.stage(() => { this.tone(t, 110, 0.5, 0.004, 1.6, { to: 30, wet: 0.35 }); this.drum(t, 55, 0.4, 1); this.horns(t, [N.D3, N.F3, N.A3], 0.045, 0.7, 1300); this.horns(t + 0.55, [N.C3, N.E4 / 2, N.G3], 0.04, 0.7, 1000); this.horns(t + 1.1, [N.Bb2, N.D3, N.F3], 0.04, 1.9, 800); this.air(t, 1.8, 0.09, 2400, 260, 0.6, 0.5, 0.05); }); }
   /** A card is sold: three struck coins and a breath of air. */
-  sell() { const c = this.ready(); if (!c) return; const t = c.currentTime; [1174.66, 1567.98, 2349.32].forEach((hz, i) => this.metal(t + i * 0.075, hz, 0.085 - i * 0.012, 0.7 + i * 0.25)); this.air(t, 0.7, 0.16, 900, 6800, 0.8, 0.4, 0.16); this.tone(t, 98, 0.3, 0.005, 0.35, { to: 49, wet: 0.2 }); }
+  sell() { feel('good'); const c = this.ready(); if (!c) return; const t = c.currentTime; [1174.66, 1567.98, 2349.32].forEach((hz, i) => this.metal(t + i * 0.075, hz, 0.085 - i * 0.012, 0.7 + i * 0.25)); this.air(t, 0.7, 0.16, 900, 6800, 0.8, 0.4, 0.16); this.tone(t, 98, 0.3, 0.005, 0.35, { to: 49, wet: 0.2 }); }
   dispose() { this.flame?.stop(); this.flame = null; if (this.ctx instanceof AudioContext) void this.ctx.close(); this.ctx = null; }
 }
