@@ -1,7 +1,7 @@
 import { encodeFunctionData, type Address } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 import { createCharts, loadHistory, markets } from '../src/charts.js';
-import { execute, quote as jupiter, SOL, USDC } from '../src/jupiter.js';
+import { execute, POPULAR, quote as jupiter, search, SOL, USDC, USDT } from '../src/jupiter.js';
 import { AVALANCHE_COINS, AVAX, buildAvalanche, checkCall, keepMinimum, KYBER_ROUTER, listed, NATIVE, quoteAvalanche, routerAbi, searchAvalanche } from '../src/kyber.js';
 import { blockedIn, CLOSED, parseLive, readLive } from '../src/live.js';
 
@@ -67,5 +67,13 @@ describe('charts and prices', () => {
   it('keeps prices when one of the two sources is down', async () => {
     const id = usdc.id.toLowerCase(), llama = { coins: { [`avax:${id}`]: { price: 1, confidence: .99 } } }, only = (part: string, body: unknown) => (async (url: string) => String(url).includes(part) ? Response.json(String(url).includes('percentage') ? { coins: { [`avax:${id}`]: 2 } } : body) : new Response('', { status: 429 })) as unknown as typeof fetch;
     expect((await markets('avalanche', [id], only('llama', llama))).get(id)).toMatchObject({ price: 1, change: 2, volume: null }); expect((await markets('avalanche', [id], only('gecko', { data: { attributes: { token_prices: { [id]: '1.01' } } } }))).get(id)).toMatchObject({ price: 1.01 }); await expect(markets('avalanche', [id], only('nobody', {}))).rejects.toThrow('did not load');
+  });
+});
+describe('the coins on Solana', () => {
+  const made = (id: string, symbol: string, isVerified: boolean, liquidity: number) => ({ id, symbol, name: symbol, decimals: 6, tokenProgram: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', isVerified, liquidity });
+  it('lists only SOL, USDC and USDT', () => { expect(POPULAR).toEqual([SOL.id, USDC.id, USDT.id]); });
+  it('finds the coin with exactly that name first, but never a copy of it', async () => {
+    const get = (async () => Response.json([made(SOL.id, 'jlUSDC', true, 379e6), made(USDC.id, 'JUP', false, 900e6), made(USDT.id, 'JUP', true, 3e6)])) as unknown as typeof fetch;
+    expect((await search('jup', get)).map(c => c.id)).toEqual([USDT.id, SOL.id, USDC.id]);
   });
 });

@@ -80,9 +80,14 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
   const [told, setHeld] = useState<Balances | null>(null), [moved, setMoved] = useState<Moved | null>(null), held = told && counted(told, moved), [heldError, setHeldError] = useState(''), [tick, setTick] = useState(0), busy = step !== null, open = live.swaps[engine.chain], address = wallet?.address;
   const [linked, setLinked] = useState(''), [sponsoring, setSponsoring] = useState(false), mounted = useRef(true); useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const { offer, load: loadOffer } = useOffer(engine.chain === 'avalanche', address), extra = useRef<Coin[]>([]); extra.current = offer.sponsors.map(s => s.coin); const sponsored = extra.current.map(c => c.id).join();
+  const chosenNow = useRef<Coin[]>([]); chosenNow.current = [from, to];
   // Fresh prices replace the ones on screen, for the chosen coins as well.
   useEffect(() => {
-    let alive = true; const load = () => engine.popular(extra.current).then(list => { if (!alive || !list.length) return; setCoins(list); setListError(''); const fresh = (c: Coin) => list.find(l => l.id === c.id) ?? c; setFrom(fresh); setTo(fresh); }, error => { if (alive) setListError((error as Error).message); });
+    let alive = true; const load = () => engine.popular(extra.current).then(async list => {
+      if (!alive || !list.length) return; setCoins(list); setListError(''); const renew = (from: Coin[]) => { const fresh = (c: Coin) => from.find(l => l.id === c.id) ?? c; setFrom(fresh); setTo(fresh); }; renew(list);
+      // A coin that was found by searching is not in the list, so its price is asked for on its own.
+      const others = chosenNow.current.filter(c => !list.some(l => l.id === c.id)); if (!others.length) return; const found = (await Promise.all(others.map(c => engine.search(c.id).catch(() => [])))).flat(); if (alive) renew(found);
+    }, error => { if (alive) setListError((error as Error).message); });
     void load(); const timer = setInterval(() => { if (!document.hidden) void load(); }, 60_000); return () => { alive = false; clearInterval(timer); };
   }, [engine, sponsored]);
   const also = useRef<Coin[]>([]); also.current = [...new Map([...coins, from, to].map(c => [c.id, c])).values()];

@@ -2,7 +2,7 @@
 import { createPublicClient, encodeFunctionData, erc20Abi, http, numberToHex, type Address, type Hex } from 'viem';
 import { avalanche } from 'viem/chains';
 import { markets } from '../../../markets/src/charts';
-import { assemble, execute, feeDesk, holdings, known, lessFee, popular, quote as jupiterQuote, quoteOurs, search, SOL, turns, USDC, type Landed, type Order } from '../../../markets/src/jupiter';
+import { assemble, execute, feeDesk, holdings, known, lessFee, popular, quote as jupiterQuote, quoteOurs, search, SOL, turns, USDC, USDT, type Landed, type Order } from '../../../markets/src/jupiter';
 import { AVALANCHE, AVALANCHE_COINS, AVAX, buildAvalanche, keepMinimum, KYBER_ROUTER, quoteAvalanche, searchAvalanche } from '../../../markets/src/kyber';
 import { viaRelay } from '../../../markets/src/kyber-relay';
 import { checkSwap, readSigned, UnknownRoute } from '../../../markets/src/sol-guard';
@@ -53,7 +53,7 @@ async function opening(wallet: string | undefined, to: Coin): Promise<bigint> {
   try { const [there] = await node.accounts([tokenAccount(wallet, to.id, to.program)]); return there ? 0n : await (rent ??= node.rent()); } catch { rent = null; return 0n; }
 }
 export const solana: Engine = {
-  chain: 'solana', label: 'Solana', start: [SOL, USDC], first: [SOL, USDC], every: 12_000, reserve: 10_000_000n,
+  chain: 'solana', label: 'Solana', start: [SOL, USDC], first: [SOL, USDC, USDT], every: 12_000, reserve: 10_000_000n,
   router: { name: 'Jupiter', url: 'https://jup.ag' }, tx: id => `https://solscan.io/tx/${id}`, coin: id => `https://solscan.io/token/${id}`, explorer: 'Solscan',
   popular: () => popular(), search: text => search(text),
   async balances(address, also) {

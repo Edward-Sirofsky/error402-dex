@@ -11,8 +11,9 @@ const SWAP = 'https://api.jup.ag/swap/v2', DATA = 'https://lite-api.jup.ag', TIM
 export const ICON_HOST = 'https://static.datapi.jup.ag/';
 export const SOL: Coin = { id: WRAPPED_SOL, symbol: 'SOL', name: 'Solana', decimals: 9, icon: null, verified: true, native: true, price: null, change: null, liquidity: null, volume: null, program: PROGRAM.token };
 export const USDC: Coin = { id: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', symbol: 'USDC', name: 'USD Coin', decimals: 6, icon: null, verified: true, native: false, price: null, change: null, liquidity: null, volume: null, program: PROGRAM.token };
-/** Shown first. Their prices come from Jupiter; nothing about them is written down here. */
-export const POPULAR = [SOL.id, USDC.id, 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', 'cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij', 'J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn', '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R', 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'];
+export const USDT: Coin = { ...USDC, id: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', symbol: 'USDT', name: 'USDT' };
+/** The coins in the list. Every other coin is found by searching for it. Prices come from Jupiter. */
+export const POPULAR = [SOL, USDC, USDT].map(c => c.id);
 
 type Get = typeof fetch;
 export function coin(raw: unknown): Coin | null {
@@ -31,10 +32,11 @@ async function coins(path: string, get: Get): Promise<Coin[]> {
 export const popular = async (get: Get = fetch): Promise<Coin[]> => { const found = await coins(`/tokens/v2/search?query=${POPULAR.join(',')}`, get); return POPULAR.map(id => found.find(c => c.id === id)).filter(c => !!c); };
 /** What is known about these exact coins, at most a hundred at a time. */
 export const known = async (ids: string[], get: Get = fetch): Promise<Coin[]> => ids.length ? (await coins(`/tokens/v2/search?query=${ids.slice(0, 100).join(',')}`, get)).filter(c => ids.includes(c.id)) : [];
-/** By name, symbol or address. Checked coins first, then the ones that are easiest to trade. */
+/** By name, symbol or address. Checked coins first, among them the one with exactly this symbol, then the ones that are easiest to trade. */
 export async function search(text: string, get: Get = fetch): Promise<Coin[]> {
   const query = text.trim().slice(0, 60); if (!query) return [];
-  return (await coins(`/tokens/v2/search?query=${encodeURIComponent(query)}`, get)).sort((a, b) => Number(b.verified) - Number(a.verified) || (b.liquidity ?? 0) - (a.liquidity ?? 0)).slice(0, 30);
+  const named = (c: Coin) => Number(c.verified && c.symbol.toLowerCase() === query.toLowerCase());
+  return (await coins(`/tokens/v2/search?query=${encodeURIComponent(query)}`, get)).sort((a, b) => Number(b.verified) - Number(a.verified) || named(b) - named(a) || (b.liquidity ?? 0) - (a.liquidity ?? 0)).slice(0, 30);
 }
 export type Holdings = { sol: bigint; tokens: Map<string, bigint>; accounts: { address: string; mint: string }[] };
 export async function holdings(wallet: string, get: Get = fetch): Promise<Holdings> {
