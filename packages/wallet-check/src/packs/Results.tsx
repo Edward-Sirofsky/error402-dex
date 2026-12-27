@@ -50,7 +50,7 @@ export function Result({ opening: { pack, rips, at, replay, gift, free }, flat, 
   }, [card]);
   return <div className="k-result" ref={panel} style={heat(card.tier)}>
     {flat && <img src={picture(card.front)} alt=""/>}
-    <p className="k-rarity"><i/>{TIER_NAME[card.tier]}{rip.auto && <span>Auto-sold for {money(rip.paid)}</span>}{!gift && !replay && rip.real?.on !== 'devnet' && <button className="g-secondary f-tell" onClick={onShare}>Share</button>}</p>
+    <p className="k-rarity"><i/>{TIER_NAME[card.tier]}{rip.auto && <span>Auto-sold for {money(rip.paid)}</span>}{!gift && !replay && rip.real?.on !== 'devnet' && <button className="g-secondary f-tell f-dawn" onClick={onShare}>Share</button>}</p>
     <p className="k-value" aria-label={money(card.value)}>{money(value === card.value ? value : Math.round(value))}</p>
     <h2>{card.name}</h2>
     <dl><div><dt>Grade</dt><dd>{card.grade || 'Not listed'}</dd></div><div><dt>Pack price</dt><dd>{money(pack.price)}</dd></div>{(replay || rips.length > 1) && !rip.auto && <div><dt>Sell straight back</dt><dd>{price}</dd></div>}</dl>

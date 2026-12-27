@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nodeSqlite } from '../../agent-wallet/src/node-sqlite.js';
 import type { Pack, Pull, Tier } from '../../packs/src/types.js';
-import { cleanNote, freeLeft, giftUrl, postText, postUrl, pullUrl, readSharePath, shortName, type Gift, type Shared } from '../src/gift.js';
+import { cleanNote, freeLeft, giftUrl, postText, postUrl, pullUrl, readSharePath, shortName, type Gift, type Shared, type Won } from '../src/gift.js';
 import { giftPreview, pullPreview, withPreview } from '../src/preview.js';
 import { createGifts, GIFT_MS, MAX_RIPS, readPicture, RIP_MS, SPOILER_MS } from '../src/service.js';
 
@@ -16,7 +16,9 @@ const jpeg = (w = 1200, h = 630, more: number[] = []) => btoa(String.fromCharCod
 async function server(at = { now: 1_000_000_000_000 }) {
   const db = await nodeSqlite(), supplier = { up: true };
   const packs = async (r: Request) => { if (!supplier.up) return new Response('', { status: 502 }); const u = new URL(r.url), code = u.searchParams.get('pack')!; return Response.json({ data: u.pathname.endsWith('/list') ? PACKS : history(code, code === 'p_few' ? 3 : 200) }); };
-  const service = createGifts({ open: () => db, packs, now: () => at.now });
+  const cards = [9, 7, 5].map(i => { const { id, name, grade, value, tier, front } = history('p_50')[i]!; return { id, name, grade, value, tier, front }; });
+  const ended = async (room: unknown, seat: unknown, game: unknown) => room === 'room' && seat === 'mine' && game === 2 ? { pack: 'p_50', cards, place: 1, seats: 16, bots: 12 } : null;
+  const service = createGifts({ open: () => db, packs, now: () => at.now, ended });
   const send = async (path: string, who?: string, body?: object, headers: Record<string, string> = {}) => { const r = (await service.api(new Request(`https://beta.error402.io${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { ...(who ? { authorization: `Bearer ${who}` } : {}), ...headers } })))!; return { status: r.status, body: await r.json() as { gift: Gift; shared: Shared; error: string } }; };
   return { at, db, supplier, service, send, gift: (who: string | undefined, body: object) => send('/api/gifts', who, body), see: (id: string, who?: string) => send(`/api/gifts?id=${id}`, who), rip: (who: string, body: object) => send('/api/rips', who, body) };
 }
@@ -131,6 +133,12 @@ describe('shared pulls', () => {
     expect(readPicture(jpeg())).toBe(jpeg());
     for (const bad of [undefined, '', 'data:image/jpeg;base64,/9j/', jpeg(1200, 631), jpeg(630, 1200), btoa('<svg onload=alert(1)>'), btoa('\x89PNG\r\n'), jpeg().slice(0, -8), jpeg().slice(0, 32) + 'AAAA'.repeat(150_000) + jpeg().slice(32)]) expect(() => readPicture(bad)).toThrow('cannot be shared');
   });
+  it('shares a game of Rumble only as it really ended', async () => {
+    const s = await server(), mine = { room: 'room', seat: 'mine', game: 2, picture: jpeg() }, { body } = await s.rip(key(), { ...mine, place: 1, total: 9e9, cards: 99 }), { shared } = body;
+    expect(shared).toMatchObject({ gift: false, pack: { price: 50 }, card: { id: 'p_50-9', back: null }, rumble: { place: 1, seats: 16, bots: 12, cards: 3, total: 81 } }); expect((await s.send(`/api/rips?id=${shared.id}`)).body.shared).toEqual(shared); expect(JSON.stringify(shared)).not.toContain('mine');
+    for (const other of [{ seat: 'yours' }, { game: 1 }, { room: 'else' }]) expect((await s.rip(key(), { ...mine, ...other })).status).toBe(409);
+    expect(pullPreview(shared, SITE)).toMatchObject({ title: 'Rumble win, $81 in cards', about: 'Against 3 players and 12 bots on error402. Best card: Card 9 PSA 9, $29. Start your own Rumble.' }); expect(pullPreview({ ...shared, rumble: { ...shared.rumble!, place: 3 } }, SITE).title).toBe('3rd of 16 in a Rumble, $81 in cards');
+  });
   it('forgets old pulls', async () => {
     const s = await server(), one = async () => (await s.rip(key(), { pack: 'p_50', card: 'p_50-1', picture: jpeg() })).body.shared.id, old = await one();
     s.at.now += RIP_MS + 1; const next = await one(); expect((await s.send(`/api/rips?id=${old}`)).status).toBe(404); expect((await s.send(`/api/rips?id=${next}`)).status).toBe(200);
@@ -152,6 +160,12 @@ describe('words and links', () => {
     expect(postText({ pack: { price: 80, category: 'Baseball' }, card: { name: 'X', value: 1, tier: 'epic' } })).toMatch(/^EPIC PULL 🔥 I just ripped an \$80 /);
     expect(postText({ pack: { price: 5000, category: 'Basketball' }, card: { name: 'Long name '.repeat(20), value: 12345.67, tier: 'rare' } }).length).toBeLessThan(280 - 24);
     const url = new URL(postUrl(text, pullUrl('Abcdefgh1234', SITE))); expect(url.origin + url.pathname).toBe('https://x.com/intent/post'); expect(url.searchParams.get('text')).toBe(text); expect(url.searchParams.get('url')).toBe('https://beta.error402.io/rip/Abcdefgh1234');
+  });
+  it('writes a post about a Rumble that never calls a bot a player, and fits', () => {
+    const pack = { price: 50, category: 'Pokémon' }, card = { name: '2021 #025 Full Art/Mew PSA 9 Celebrations', value: 62, tier: 'rare' as const }, say = (r: Partial<Won>) => postText({ pack, card, rumble: { place: 1, seats: 16, bots: 0, cards: 6, total: 1240, ...r } });
+    expect(say({ bots: 12 })).toBe('RUMBLE WIN 🏆 I beat 3 players and 12 bots on @Error402dex and ripped 6 cards from $50 Pokémon demo packs, worth $1,240. Best one: Mew PSA 9, $62');
+    expect(say({ bots: 15 })).toContain('I beat 15 bots on'); expect(say({ seats: 2 })).toContain('I beat 1 player on'); expect(say({ place: 3, cards: 1, total: 62 })).toBe('I came 3rd of 16 in a Rumble on @Error402dex and kept a card from a $50 Pokémon demo pack: Mew PSA 9, worth $62');
+    expect(postText({ pack: { price: 5000, category: 'Dragon Ball' }, card: { ...card, name: 'Long name '.repeat(20), value: 12345.67 }, rumble: { place: 1, seats: 32, bots: 12, cards: 7, total: 123456.78 } }).length).toBeLessThan(280 - 24);
   });
   it('reads its own addresses and nothing else', () => {
     expect(readSharePath(new URL(giftUrl('Abcdefgh1234', SITE)).pathname)).toEqual({ gift: 'Abcdefgh1234' }); expect(readSharePath('/rip/Abcdefgh1234/')).toEqual({ pull: 'Abcdefgh1234' });

@@ -1,6 +1,6 @@
 // Gifting on the page: the panel that makes a link, the big screen for a room, and what a guest sees when they open it.
 import { useEffect, useRef, useState, type CSSProperties, type RefCallback } from 'react';
-import { freeLeft, MAX_FRIEND, MAX_GIFT, MAX_NOTE, money, shortName, type Gift, type GiftPull } from '../../../gifts/src/gift';
+import { freeLeft, MAX_FRIEND, MAX_GIFT, MAX_NOTE, money, nth, rivals, shortName, type Gift, type GiftPull } from '../../../gifts/src/gift';
 import type { Pack } from '../../../packs/src/types';
 import { GiftInApp } from '../app/GetApp';
 import { Brand } from '../Brand';
@@ -90,6 +90,7 @@ export function Welcome({ v, flat, box, busy, problem, onOpen, onShare, onWatch,
       {card && pack && <p className="k-rarity" style={heat(card.tier)}><i/>{TIER_NAME[card.tier]} pull, {money(card.value)}</p>}
       {!ready ? <p className="f-wait">{v.problem || 'Getting it ready…'}</p>
         : v.problem ? say('This link did not open', v.problem, <><button className="g-action" data-next onClick={v.retry}>Try again</button>{leave('Go to error402', false)}</>)
+        : shared?.rumble ? say(shared.rumble.place === 1 ? `Rumble win, ${money(shared.rumble.total)}` : `${nth(shared.rumble.place)} of ${shared.rumble.seats} in a Rumble`, `${shared.rumble.cards === 1 ? 'One card' : `${shared.rumble.cards} cards`} against ${rivals(shared.rumble)}. ${shared.rumble.cards === 1 ? 'This is it' : 'This is the best one'}: ${shortName(shared.card)}.`, <>{leave('Start your own Rumble')}<button className="g-secondary" disabled={busy} onClick={onWatch}>{busy ? 'Loading…' : 'Watch it open'}</button></>)
         : shared ? say(shortName(shared.card), `Ripped from a ${money(shared.pack.price)} ${shared.pack.category} demo pack${shared.gift ? ', a gift' : ''}.`, <>{leave('Rip your own pack')}<button className="g-secondary" disabled={busy} onClick={onWatch}>{busy ? 'Loading…' : 'Watch it open'}</button></>)
         : gift!.friend && gift!.state === 'taken' ? say('This gift has an owner', 'It was for one person, and somebody else has already opened it.', leave('Rip a demo pack anyway'))
         : gift!.friend && gift!.got && gift!.state !== 'open' ? say(gift!.state === 'gone' ? 'All your gift packs are open' : 'This gift has ended', `You opened ${gift!.got.length} of ${gift!.size}. Your cards are in My collection.`, leave('Go to my cards'))

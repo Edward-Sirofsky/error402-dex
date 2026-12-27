@@ -1,8 +1,8 @@
 // The rules of Rumble. A whole room opens the same pack at the same second. The better half stays in, everybody else
 // is out, and it goes on until one is left. Everyone keeps every card they opened.
 //
-// Everybody enters with the same two packs, and that pays for the whole thing to the last one: the rounds of a room of 64
-// open 126 packs, and the two that are left belong to the winner. It works out like that for every size, so there is never
+// Everybody enters with the same two packs, and that pays for the whole thing to the last one: the rounds of a room of 32
+// open 62 packs, and the two that are left belong to the winner. It works out like that for every size, so there is never
 // money over that would have to be split, and nobody ever owes a pack.
 // Pure and shared: the server deals, the pages show it, and anybody can deal a finished one again to check it.
 //
@@ -14,11 +14,13 @@ import type { Pull } from '../../packs/src/types.js';
 /** What the mode is called everywhere on the site. */
 export const MODE = 'Rumble';
 export const ROOM_API = '/api/rumble';
-export const MIN_PLAYERS = 2, MAX_PLAYERS = 64;
+export const MIN_PLAYERS = 2, MAX_PLAYERS = 32;
 /** Packs each player enters with. */
 export const ENTRY = 2;
 /** Bots can fill a room up to one of these. */
-export const FILL = [8, 16, 32, 64] as const;
+export const FILL = [8, 16, 32] as const;
+/** Cards in a sealed deck: twice as many as a full room opens, so no two games are the same. */
+export const PILE = 128;
 export const MAX_TEXT = 140;
 /** From the start button to the first pack: time for every page to hear of it, load its pictures and count three, two, one. */
 export const LEAD_MS = 7_000;
@@ -31,6 +33,8 @@ export const EARLY_MS = 5_000;
  *  `win`: the last round. The winner opens all the packs that are left, so their number stands next to every card. */
 export type Round = { order: number[]; cards: BattleCard[]; keep: number; win?: true };
 export type Player = { n: number; seed: string };
+/** `in` may play. `asks` waits for the host of a private room. `watches` has not asked. `out`: the host does not want them in the game; they can still watch. */
+export type Door = 'in' | 'asks' | 'watches' | 'out';
 export type Message = { n: number; who: number; text: string };
 export type Room = {
   id: string; game: number; pack: BattlePack; most: number; promise: string;
@@ -38,7 +42,9 @@ export type Room = {
   state: 'waiting' | 'starting' | 'running' | 'over' | 'closed';
   /** People are numbers here; `nameOf` turns one into a name. Number 1 made the room. */
   players: number[]; bots: number[]; watching: number;
-  me: { n: number; plays: boolean; muted: boolean } | null;
+  /** A private room: the host lets everybody in one by one. `asks` are the people at the door, and only the host gets to see them. */
+  private: boolean; asks: number[];
+  me: { n: number; plays: boolean; muted: boolean; door: Door } | null;
   /** Times by the server's clock. */
   startsAt: number; now: number; closesAt: number;
   /** How many rounds there will be, and the ones handed out so far, from `from` on. */
@@ -56,8 +62,8 @@ export const roundsFor = (players: number) => { let rounds = 1; for (let n = pla
 /** The largest room these cards are enough for, as every card exists once. */
 export const roomFor = (cards: number) => Math.min(MAX_PLAYERS, Math.floor(cards / ENTRY));
 export const toPile = (history: readonly Pull[]): BattleCard[] => {
-  const seen = new Set<string>(), most = cardsFor(MAX_PLAYERS);
-  return history.filter(p => !seen.has(p.id) && seen.add(p.id)).slice(0, most).map(({ id, name, grade, value, tier, front, back }) => ({ id, name, grade, value, tier, front, back }));
+  const seen = new Set<string>();
+  return history.filter(p => !seen.has(p.id) && seen.add(p.id)).slice(0, PILE).map(({ id, name, grade, value, tier, front, back }) => ({ id, name, grade, value, tier, front, back }));
 };
 export const seal = (secret: string, pack: BattlePack, deck: BattleCard[]) => commit(secret, [pack], { [pack.code]: deck });
 

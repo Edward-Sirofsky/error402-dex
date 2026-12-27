@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { nodeSqlite } from '../../agent-wallet/src/node-sqlite.js';
 import { cents, face, newSeed } from '../../battles/src/engine.js';
 import type { Pack, Pull, Tier } from '../../packs/src/types.js';
-import { botNumber, cardsFor, cardsOf, check, ENTRY, LEAD_MS, MAX_PLAYERS, nameOf, placeOf, play, readRoomLink, roomFor, roomUrl, ROOM_API, ROUND_MS, roundsFor, seal, toPile, winnerOf, type Message, type Proof, type Room } from '../src/rules.js';
+import { botNumber, cardsFor, cardsOf, check, ENTRY, LEAD_MS, MAX_PLAYERS, nameOf, PILE, placeOf, play, readRoomLink, roomFor, roomUrl, ROOM_API, ROUND_MS, roundsFor, seal, toPile, winnerOf, type Message, type Proof, type Room } from '../src/rules.js';
 import { createRooms, KEEP_MS, PAUSE_MS, WAIT_MS } from '../src/service.js';
 import { clean, tidy, WHY } from '../src/words.js';
 
@@ -40,7 +40,7 @@ describe('the rules', () => {
   it('gives every seat the same chance', async () => {
     const won = [0, 0, 0, 0]; for (let i = 0; i < 1200; i++) won[winnerOf(await play(newSeed(), room(4), deck)) - 1]!++; for (const w of won) expect(Math.abs(w - 300)).toBeLessThan(75); // five standard deviations
   });
-  it('knows how large a room its cards are enough for', () => { expect(roomFor(200)).toBe(64); expect(roomFor(128)).toBe(64); expect(roomFor(127)).toBe(63); expect(cardsFor(roomFor(9))).toBeLessThanOrEqual(9); expect(roomFor(0)).toBe(0); expect(toPile(pulls.p_25!)).toHaveLength(cardsFor(MAX_PLAYERS)); });
+  it('knows how large a room its cards are enough for', () => { expect(MAX_PLAYERS).toBe(32); expect(roomFor(200)).toBe(32); expect(roomFor(64)).toBe(32); expect(roomFor(63)).toBe(31); expect(cardsFor(roomFor(9))).toBeLessThanOrEqual(9); expect(roomFor(0)).toBe(0); expect(toPile(pulls.p_25!)).toHaveLength(PILE); expect(PILE).toBeGreaterThanOrEqual(cardsFor(MAX_PLAYERS)); });
   it('can be checked by anybody, and a changed card, number or bot is noticed', async () => {
     const secret = newSeed(), pack = face(PACKS[0]!), players = [...room(5).map(p => ({ ...p, bot: false })), { n: 6, bot: true, seed: await botNumber(secret, 6) }], rounds = await play(secret, players, deck), promise = await seal(secret, pack, deck), proof: Proof = { secret, players, deck };
     expect(await check({ promise, pack, rounds }, proof)).toBe(true);
@@ -61,15 +61,15 @@ async function desk() {
   const call = async (key: string, body?: object, query = '', origin = site, at = api) => { const r = (await at(new Request(`${site}${ROOM_API}${query}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { origin, ...(key ? { authorization: `Bearer ${key}` } : {}) } })))!; return { status: r.status, ...(await r.json() as View) }; };
   const open = async (extra: object = {}) => { const made = await call('', { do: 'make', pack: 'p_25', seed: newSeed(), ...extra }); return { id: made.room?.id, host: made.key!, made }; };
   const join = (id: string, key = '') => call(key, { do: 'join', id, seed: newSeed() }), see = (id: string, key = '', query = '') => call(key, undefined, `?id=${id}${query}`);
-  return { db, call, open, join, see, make, pass: (ms: number) => { time += ms; }, get time() { return time; } };
+  return { db, call, open, join, see, make, api, pass: (ms: number) => { time += ms; }, get time() { return time; } };
 }
 
 describe('the server', () => {
   it('seats a whole room that arrives in the same second, and lets the others watch', async () => {
     const d = await desk(), { id, host } = await d.open(), other = d.make(); // half of them reach another copy of the server
     const came = await Promise.all(Array.from({ length: 90 }, (_, i) => d.call('', { do: 'join', id, seed: newSeed() }, '', undefined, i % 2 ? other : undefined)));
-    expect(came.every(c => c.status === 200)).toBe(true); expect(new Set(came.map(c => c.room.me!.n)).size).toBe(90); expect(came.filter(c => c.room.me!.plays)).toHaveLength(63);
-    d.pass(1000); const v = (await d.see(id, host)).room; expect(v.players).toHaveLength(64); expect(v.watching).toBe(27); expect(v.me).toEqual({ n: 1, plays: true, muted: false });
+    expect(came.every(c => c.status === 200)).toBe(true); expect(new Set(came.map(c => c.room.me!.n)).size).toBe(90); expect(came.filter(c => c.room.me!.plays)).toHaveLength(MAX_PLAYERS - 1);
+    d.pass(1000); const v = (await d.see(id, host)).room; expect(v.players).toHaveLength(MAX_PLAYERS); expect(v.watching).toBe(91 - MAX_PLAYERS); expect(v).toMatchObject({ private: false, asks: [] }); expect(v.me).toEqual({ n: 1, plays: true, muted: false, door: 'in' });
   });
   it('plays from start to finish by the clock and never tells what comes next', async () => {
     const d = await desk(), { id, host } = await d.open(), guest = (await d.join(id)).key!; await d.call(host, { do: 'bots', id, to: 16 });
@@ -82,7 +82,7 @@ describe('the server', () => {
   });
   it('lets only the host run the room', async () => {
     const d = await desk(), { id, host } = await d.open(), guest = (await d.join(id)).key!;
-    for (const body of [{ do: 'start' }, { do: 'bots', to: 8 }, { do: 'close' }, { do: 'again' }, { do: 'hide', n: 1 }, { do: 'mute', who: 1 }]) for (const key of [guest, '', 'x'.repeat(43)]) expect((await d.call(key, { ...body, id })).status).toBe(403);
+    for (const body of [{ do: 'start' }, { do: 'bots', to: 8 }, { do: 'close' }, { do: 'again' }, { do: 'hide', n: 1 }, { do: 'mute', who: 1 }, { do: 'let', who: 'all' }, { do: 'remove', who: 1 }]) for (const key of [guest, '', 'x'.repeat(43)]) expect((await d.call(key, { ...body, id })).status).toBe(403);
     expect((await d.call(host, { do: 'start', id })).status).toBe(200); expect((await d.call(host, { do: 'start', id })).status).toBe(409);
     for (const body of [{ do: 'bots', to: 8 }, { do: 'watch' }, { do: 'play', seed: newSeed() }]) expect((await d.call(host, { ...body, id })).status).toBe(409);
     const late = await d.join(id); expect(late.room.me!.plays).toBe(false); expect(late.room.players).toHaveLength(2);
@@ -115,6 +115,53 @@ describe('the server', () => {
     const d = await desk(), { id, host } = await d.open(), guest = (await d.join(id)).key!; await d.call(guest, { do: 'say', id, text: 'one' }); d.pass(PAUSE_MS); await d.call(guest, { do: 'say', id, text: 'two' });
     const hid = await d.call(host, { do: 'hide', id, n: 1 }); expect(hid.chat.map(m => m.text)).toEqual(['two']); expect(hid.gone).toEqual([1]);
     expect((await d.call(host, { do: 'mute', id, who: 2 })).chat).toEqual([]); d.pass(PAUSE_MS); expect(await d.call(guest, { do: 'say', id, text: 'three' })).toMatchObject({ status: 403, error: 'The host has muted you.' }); expect((await d.call(host, { do: 'mute', id, who: 1 })).status).toBe(400);
+  });
+  it('keeps people of a private room at the door until the host lets them in', async () => {
+    const d = await desk(), { id, host, made } = await d.open({ private: true }); expect(made.room).toMatchObject({ private: true, players: [1], me: { door: 'in' } });
+    const came: Awaited<ReturnType<typeof d.join>>[] = []; for (let i = 0; i < 4; i++) came.push(await d.join(id)); const [a, b, c, e] = came.map(x => x.key!) as [string, string, string, string];
+    expect(came[0]!.room.me).toEqual({ n: 2, plays: false, muted: false, door: 'asks' }); expect(came[3]!.room).toMatchObject({ players: [1], asks: [], watching: 0 }); // who else is at the door is the host's business
+    expect((await d.call(host, { do: 'start', id })).status).toBe(409); d.pass(1000); expect((await d.see(id, host)).room.asks).toEqual([2, 3, 4, 5]);
+    expect((await d.call(host, { do: 'let', id, who: 2 })).room).toMatchObject({ players: [1, 2], asks: [3, 4, 5] }); expect((await d.see(id, a)).room.me).toMatchObject({ plays: true, door: 'in' });
+    // Asking again does not open the door, and whoever only wants to watch no longer stands there.
+    expect((await d.call(b, { do: 'play', id, seed: newSeed() })).room.me).toMatchObject({ plays: false, door: 'asks' }); expect((await d.call(c, { do: 'watch', id })).room.me).toMatchObject({ door: 'watches' }); expect((await d.see(id, c)).room.watching).toBe(1);
+    expect((await d.call(host, { do: 'remove', id, who: 5 })).room.asks).toEqual([3]); expect(await d.call(e, { do: 'play', id, seed: newSeed() })).toMatchObject({ status: 403 }); expect((await d.call(e, { do: 'say', id, text: 'ok' })).status).toBe(200);
+    expect((await d.call(c, { do: 'play', id, seed: newSeed() })).room.me).toMatchObject({ door: 'asks' }); expect((await d.call(host, { do: 'let', id, who: 'all' })).room).toMatchObject({ players: [1, 2, 3, 4], asks: [] });
+    const go = await d.call(host, { do: 'start', id }); expect(go.room.players).toEqual([1, 2, 3, 4]); d.pass(LEAD_MS + ROUND_MS * go.room.length); const over = (await d.see(id, a)).room; expect(await check(over, await d.see(id, '', '&proof=1') as unknown as Proof)).toBe(true);
+  });
+  it('fills the seats from the door, and no more than there are', async () => {
+    const d = await desk(), { id, host } = await d.open({ private: true }); await Promise.all(Array.from({ length: MAX_PLAYERS + 5 }, () => d.join(id)));
+    const all = (await d.call(host, { do: 'let', id, who: 'all' })).room; expect(all.players).toHaveLength(MAX_PLAYERS); expect(all.asks).toHaveLength(6); expect(await d.call(host, { do: 'let', id, who: all.asks[0] })).toMatchObject({ status: 409, error: 'Every seat is taken.' });
+    expect((await d.call(host, { do: 'start', id })).room.players).toHaveLength(MAX_PLAYERS);
+  });
+  it('keeps the door through a game and into the next one', async () => {
+    const d = await desk(), { id, host } = await d.open({ private: true }), a = (await d.join(id)).key!, b = (await d.join(id)).key!; await d.call(host, { do: 'let', id, who: 2 }); await d.call(host, { do: 'start', id });
+    const late = (await d.join(id)).key!; expect((await d.call(host, { do: 'let', id, who: 4 })).room).toMatchObject({ players: [1, 2], asks: [3] }); expect((await d.see(id, late)).room.me).toMatchObject({ plays: false, door: 'in' });
+    d.pass(LEAD_MS + ROUND_MS * 2); expect((await d.call(host, { do: 'again', id })).room).toMatchObject({ game: 2, private: true, players: [], asks: [3] });
+    // Let in before their page has brought a new number: they are in, but nobody sits down with an old or an empty one.
+    expect((await d.call(host, { do: 'let', id, who: 3 })).room).toMatchObject({ players: [], asks: [] }); for (const key of [host, a, b, late]) await d.call(key, { do: 'play', id, seed: newSeed() }); d.pass(1000); expect((await d.see(id, host)).room.players).toEqual([1, 2, 3, 4]);
+    expect((await d.call(host, { do: 'start', id })).status).toBe(200);
+  });
+  it('lets the host take somebody out, and never out of a game that is running', async () => {
+    const d = await desk(), { id, host } = await d.open(), a = (await d.join(id)).key!, b = (await d.join(id)).key!; await d.call(host, { do: 'bots', id, to: 8 }); await d.call(a, { do: 'say', id, text: 'hello' });
+    expect((await d.call(host, { do: 'remove', id, who: 8 })).room).toMatchObject({ players: [1, 2, 3, 4, 5, 6, 7], bots: [4, 5, 6, 7] }); expect((await d.call(host, { do: 'remove', id, who: 1 })).status).toBe(400);
+    const without = await d.call(host, { do: 'remove', id, who: 2 }); expect(without.room.players).toEqual([1, 3, 4, 5, 6, 7]); expect(without.chat).toEqual([]); expect((await d.see(id, a)).room.me).toEqual({ n: 2, plays: false, muted: true, door: 'out' });
+    for (const body of [{ do: 'play', seed: newSeed() }, { do: 'say', text: 'let me in' }]) { d.pass(PAUSE_MS); expect((await d.call(a, { ...body, id })).status).toBe(403); }
+    await d.call(host, { do: 'start', id }); const during = (await d.call(host, { do: 'remove', id, who: 3 })).room; expect(during.players).toContain(3); expect((await d.call(host, { do: 'remove', id, who: 4 })).status).toBe(409);
+    d.pass(LEAD_MS + ROUND_MS * during.length); const over = (await d.see(id, b)).room; expect(over.me).toMatchObject({ plays: true, door: 'out' }); expect(cardsOf(over.rounds, 3).length).toBeGreaterThan(0); expect(await check(over, await d.see(id, '', '&proof=1') as unknown as Proof)).toBe(true);
+    await d.call(host, { do: 'again', id }); expect((await d.call(b, { do: 'play', id, seed: newSeed() })).status).toBe(403);
+  });
+  it('says how a game ended only to those who played it, and only once it is over', async () => {
+    const d = await desk(), { id, host } = await d.open(), guest = (await d.join(id)).key!; await d.call(host, { do: 'bots', id, to: 8 }); const watcher = (await d.join(id)).key!; await d.call(watcher, { do: 'watch', id }); const go = (await d.call(host, { do: 'start', id })).room;
+    expect(await d.api.ended(id, host, 1)).toBeNull(); d.pass(LEAD_MS + ROUND_MS * go.length); const over = (await d.see(id, host)).room;
+    for (const [key, n] of [[host, 1], [guest, 2]] as const) { const end = (await d.api.ended(id, key, 1))!; expect(end).toMatchObject({ pack: 'p_25', place: placeOf(over.rounds, n), seats: 8, bots: 6 }); expect(end.cards.map(c => c.id).sort()).toEqual(cardsOf(over.rounds, n).map(c => c.id).sort()); expect(end.cards[0]!.value).toBe(Math.max(...end.cards.map(c => c.value))); }
+    for (const [key, game] of [[watcher, 1], ['x'.repeat(43), 1], [undefined, 1], [host, 2], [host, '1']] as const) expect(await d.api.ended(id, key, game)).toBeNull(); expect(await d.api.ended('nope', host, 1)).toBeNull();
+    await d.call(host, { do: 'again', id }); expect(await d.api.ended(id, host, 1)).toBeNull();
+  });
+  it('takes over rooms from before there was a door', async () => {
+    const d = await desk(); for (const sql of ['CREATE TABLE rumble_people (room TEXT NOT NULL, n INTEGER NOT NULL, bot INTEGER NOT NULL, plays INTEGER NOT NULL, seed TEXT NOT NULL, key TEXT NOT NULL, said INTEGER NOT NULL, muted INTEGER NOT NULL, PRIMARY KEY (room, n))', "INSERT INTO rumble_people VALUES ('old', 1, 0, 1, '', 'k', 0, 0)"]) await d.db.run(sql, []);
+    const { id, host } = await d.open(); await d.join(id); expect(await d.db.first("SELECT door FROM rumble_people WHERE room = 'old'", [])).toEqual({ door: 1 });
+    // The next copy of the server finds the column already there.
+    expect((await d.call(host, { do: 'start', id }, '', undefined, d.make())).room.players).toEqual([1, 2]);
   });
   it('keeps no hateful message, link or wallet address', async () => {
     const d = await desk(), { id, host } = await d.open(); for (const [text, why] of [['free cards at claim-error402.com', WHY.link], ['send 0x1234567890abcdef1234567890abcdef12345678', WHY.wallet], ['white power', WHY.hate], ['   ', WHY.empty]]) expect(await d.call(host, { do: 'say', id, text })).toMatchObject({ status: 422, error: why });

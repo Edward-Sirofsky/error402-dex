@@ -5,7 +5,7 @@
 import type { Sql } from '../../agent-wallet/src/store.js';
 import { PACK_CODE } from '../../packs/src/normalize.js';
 import type { Card, Pack, Pull } from '../../packs/src/types.js';
-import { cleanNote, GIFT_API, MAX_FRIEND, MAX_GIFT, OPENED_API, PICTURE, RIP_API, SHARE_ID, type Gift, type Shared } from './gift.js';
+import { cleanNote, GIFT_API, MAX_FRIEND, MAX_GIFT, OPENED_API, PICTURE, RIP_API, SHARE_ID, type Gift, type Shared, type Won } from './gift.js';
 import { createWalletRips, HttpError, readWallet, WALLET_TABLES } from './wallet-rips.js';
 
 /** A gift made in December still opens in January, and a shared pull outlives the post it belongs to. */
@@ -44,8 +44,10 @@ export function readPicture(value: unknown): string {
   throw wrong;
 }
 
+/** Looks up how a finished game of Rumble ended for whoever holds this key of the room. Their best card comes first. */
+type Ended = (room: unknown, seat: unknown, game: unknown) => Promise<{ pack: string; cards: (Omit<Card, 'back'> & { back?: string | null })[]; place: number; seats: number; bots: number } | null>;
 /** `bought` looks up a pack that was really paid for, by its order number. */
-export function createGifts({ open, packs, now = Date.now, bought }: { open: () => Sql | Promise<Sql>; packs: (request: Request) => Promise<Response | null>; now?: () => number; bought?: (memo: unknown) => Promise<{ pack: string; card: Card } | null> }) {
+export function createGifts({ open, packs, now = Date.now, bought, ended }: { open: () => Sql | Promise<Sql>; packs: (request: Request) => Promise<Response | null>; now?: () => number; bought?: (memo: unknown) => Promise<{ pack: string; card: Card } | null>; ended?: Ended }) {
   let ready: Sql | undefined;
   const sql = async () => { if (ready) return ready; const db = await open(); for (const table of TABLES) await db.run(table, []); return ready = db; };
   const wallets = createWalletRips({ sql, now });
@@ -127,17 +129,21 @@ export function createGifts({ open, packs, now = Date.now, bought }: { open: () 
   }
 
   async function shareRip(body: Record<string, unknown>, key: string): Promise<Shared> {
-    const picture = readPicture(body.picture), wallet = body.wallet === undefined ? '' : readWallet(body.wallet); let pack: Pack | undefined, card: Pull | undefined, note = '', real = false;
+    const picture = readPicture(body.picture), wallet = body.wallet === undefined ? '' : readWallet(body.wallet); let pack: Pack | undefined, card: Pull | undefined, note = '', real = false, rumble: Won | undefined;
     if (body.gift !== undefined) {
       const row = await load(body.gift), who = await guest(row.id, key), wanted = row.doc.friend ? row.doc.deck.findIndex(c => c.id === body.card) : -1, slot = row.doc.friend ? wanted >= 0 && await slotOf(row.id, `${who}:${wanted}`) === wanted ? wanted : null : await slotOf(row.id, who); if (slot === null) throw new HttpError(403, 'You have not opened this gift.');
       ({ pack, note } = row.doc); card = row.doc.deck[slot];
+    } else if (body.room !== undefined) {
+      const found = await ended?.(body.room, body.seat, body.game), best = found?.cards[0]; if (!found || !best) throw new HttpError(409, 'This game cannot be shared any more.');
+      pack = await findPack(found.pack); card = { ...best, back: best.back ?? null, at: new Date(now()).toISOString(), wallet: '' };
+      rumble = { place: found.place, seats: found.seats, bots: found.bots, cards: found.cards.length, total: found.cards.reduce((sum, c) => sum + Math.round(c.value * 100), 0) / 100 };
     } else if (body.memo !== undefined) {
       const found = await bought?.(body.memo); if (found) { pack = await findPack(found.pack); card = { ...found.card, at: new Date(now()).toISOString(), wallet: '' }; real = true; }
     } else {
       pack = await findPack(body.pack); card = pack && (await read<Pull[]>(`pulls?pack=${pack.code}`)).find(p => p.id === body.card);
     }
     if (!pack || !card) throw new HttpError(409, 'This pull is too old for its own page.');
-    const db = await sql(), shared: Shared = { id: token(9), made: now(), pack, card, gift: body.gift !== undefined, note, ...(real ? { real } : {}) };
+    const db = await sql(), shared: Shared = { id: token(9), made: now(), pack, card, gift: body.gift !== undefined, note, ...(real ? { real } : {}), ...(rumble ? { rumble } : {}) };
     await db.run('DELETE FROM shared_rips WHERE made < ? OR id IN (SELECT id FROM shared_rips ORDER BY made DESC LIMIT -1 OFFSET ?)', [now() - RIP_MS, MAX_RIPS - 1]);
     await db.run('INSERT INTO shared_rips (id, doc, picture, made) VALUES (?, ?, ?, ?)', [shared.id, JSON.stringify(shared), picture, shared.made]);
     if (wallet) await wallets.shared(shared.id, wallet); // Never in `shared`, which everybody with the link can read.

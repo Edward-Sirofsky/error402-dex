@@ -31,8 +31,10 @@ export type Gift = {
   pulls?: GiftPull[];
 };
 export type GiftPull = { card: Pull; at: number };
+/** How a game of Rumble ended for the person who shares it. `seats` are all players, `bots` how many of them were bots. */
+export type Won = { place: number; seats: number; bots: number; cards: number; total: number };
 /** A pull somebody shared. The server only takes cards it can look up itself, so nobody can invent one. */
-export type Shared = { id: string; made: number; pack: Pack; card: Pull; gift: boolean; note: string; /** The pack was paid for, and the shop confirmed that this card came out of it. */ real?: boolean };
+export type Shared = { id: string; made: number; pack: Pack; card: Pull; gift: boolean; note: string; /** The pack was paid for, and the shop confirmed that this card came out of it. */ real?: boolean; /** It is about a whole game of Rumble, and `card` is the best one they opened in it. */ rumble?: Won };
 
 export const giftUrl = (id: string, site: string) => `${site}gift/${id}`;
 export const pullUrl = (id: string, site: string) => `${site}rip/${id}`;
@@ -56,8 +58,17 @@ export function shortName(card: Pick<Card, 'name'>, most = 60): string {
   return cut(name, most - end.length) + end;
 }
 const cut = (text: string, most: number) => text.length <= most ? text : `${text.slice(0, most - 1).replace(/\s+\S*$/, '')}…`;
+export const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+const some = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+/** Who they played against. Bots are always called bots. */
+export const rivals = ({ seats, bots }: Won) => [[seats - bots - 1, 'player'], [bots, 'bot']].filter(([n]) => n as number > 0).map(([n, one]) => some(n as number, one as string)).join(' and ');
 /** What is already written when somebody presses "Post on X". It says demo unless the pack was really bought. */
-export function postText({ pack, card, real }: { pack: Pick<Pack, 'price' | 'category'>; card: Pick<Card, 'name' | 'value' | 'tier'>; real?: boolean }): string {
+export function postText({ pack, card, real, rumble }: { pack: Pick<Pack, 'price' | 'category'>; card: Pick<Card, 'name' | 'value' | 'tier'>; real?: boolean; rumble?: Won }): string {
+  if (rumble) {
+    const { place, seats, cards, total } = rumble, one = cards === 1, from = `${one ? `${an(pack.price)} ` : ''}${money(pack.price)} ${pack.category}${real ? '' : ' demo'} pack${one ? '' : 's'}`, best = `${shortName(card, 44)}, worth ${money(card.value)}`;
+    const what = one ? `a card from ${from}: ${best}` : `${cards} cards from ${from}, worth ${money(total)}. Best one: ${shortName(card, 44)}, ${money(card.value)}`;
+    return place === 1 ? `RUMBLE WIN 🏆 I beat ${rivals(rumble)} on ${ACCOUNT} and ripped ${what}` : `I came ${nth(place)} of ${seats} in a Rumble on ${ACCOUNT} and kept ${what}`;
+  }
   const lead = card.tier === 'epic' ? 'EPIC PULL 🔥 ' : card.tier === 'rare' ? 'Rare pull 🔥 ' : '';
   return `${lead}I just ripped ${an(pack.price)} ${money(pack.price)} ${pack.category}${real ? '' : ' demo'} pack on ${ACCOUNT} and got ${shortName(card)}, worth ${money(card.value)}`;
 }

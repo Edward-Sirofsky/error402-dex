@@ -342,7 +342,7 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
     </div>
     {b.fight && <Fight key={`${b.fight.battle.promise}${b.fight.from}`} fight={b.fight} b={b} scene={stageScene} sound={sound.current} onWon={won}/>}
 
-    {inRoom && <RoomView o={o} scene={stageScene} sound={sound.current} box={box} onWon={won}/>}
+    {inRoom && <RoomView o={o} scene={stageScene} sound={sound.current} box={box} inert={!!sharing} onWon={won} onShare={setSharing}/>}
 
     {covered && onScreen && <GiftScreen g={g} box={box}/>}
     {covered && visit.here && <Welcome v={visit} flat={flat} box={box} busy={preparing || unwrapping} problem={problem} pointer={pointer} onOpen={() => void unwrap()} onWatch={watch} onLeave={leave}

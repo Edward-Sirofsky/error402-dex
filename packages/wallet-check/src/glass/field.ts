@@ -3,13 +3,14 @@ import type { Kind, Pane } from './layer';
 
 // Later rules win, so a chosen button can look different from its neighbours. glass.css clears the same elements' own backgrounds.
 export const RULES: [string, Kind][] = [
-  ['.g-center, .g-ticket, .g-pool-detail, .g-pool-panel, .g-transaction, .g-footer, .a-connect, .a-draft, .a-more, .a-problem, .w-panel, .w-switch, .w-pitch, .w-demo, .k-result, .k-tally footer, .f-sheet, .o-chat', 'panel'],
+  ['.g-center, .g-ticket, .g-pool-detail, .g-pool-panel, .g-transaction, .g-footer, .a-connect, .a-draft, .a-more, .a-problem, .w-panel, .w-switch, .w-pitch, .w-demo, .k-result, .k-tally footer, .f-sheet, .o-chat, .o-door', 'panel'],
   ['.g-nav, .w-ways, .g-theme-toggle', 'bar'],
   ['.g-field, .g-sides, .a-code, .a-asks li, .w-list li, .k-switch, .k-count, .g-mobile-switch, .o-chat form', 'well'],
   ['.g-connect, .g-secondary, .g-status, .n-button, .g-downarrow, .k-hint, .k-corner button, .a-agents label, .o-top button, .o-quick button, .o-fill button', 'button'],
   ['.market, .g-pool-row, .k-editions button, .g-periods button, .k-tabs button, .g-sides button, .g-mobile-switch button, .g-nav button, .k-count button', 'tile'],
   [':is(.market, .g-pool-row, .g-periods button, .k-tabs button, .g-sides button, .g-mobile-switch button, .g-nav button)[aria-pressed=true], .k-tabs button[aria-selected=true], .k-editions button[aria-checked=true], .a-agents label:has(:checked)', 'lit'],
   ['.g-action, .a-copy', 'primary'],
+  ['.f-dawn', 'dawn'],
 ];
 const ALL = RULES.map(([s]) => s).join(',');
 // Menus open above other content, so they carry CSS glass; so does the bar that stays put on a phone while the page scrolls.
@@ -78,7 +79,7 @@ export class GlassField {
       if (Math.abs(hover - g.hover) > 0.004 || Math.abs(press - g.press) > 0.004) busy = true;
       const inShow = !!g.el.closest('.k-opening, .f-over'), age = this.calm ? 1 : Math.max(0, Math.min(1, (now - g.born) / 260)); if (age < 1) busy = true;
       g.alpha = (inShow ? 1 : fade) * age * (g.off ? 0.5 : 1) * (g.bare ? Math.min(1, g.hover * 0.7) : 1);
-      if (g.alpha > 0.003) list.push(g);
+      if (g.alpha > 0.003) { list.push(g); if (g.kind === 'dawn' && !this.calm) busy = true; }
     }
     this.busy = busy; return list;
   }

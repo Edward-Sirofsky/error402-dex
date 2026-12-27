@@ -39,7 +39,8 @@ let parts: { db: Env['DB']; wallets?: Wallets; battles?: ReturnType<typeof creat
 function using(db: Env['DB']) {
   if (parts && parts.db === db) return parts;
   const wallets = db && createWallets({ packs, prices, store: createStore(() => d1(db)) });
-  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), rooms: db && createRooms({ packs, open: () => d1(db) }), gifts: db && createGifts({ packs, open: () => d1(db), bought: till.bought }), sponsors: db && createSponsors({ settings: () => settings, open: () => d1(db) }), spending: db && createSpending({ settings: () => settings, open: () => d1(db), sale: till.sale }), pairs: db && createPairs({ open: () => d1(db) }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent, live: () => readLive(settings), get: kyber }) };
+  const rooms = db && createRooms({ packs, open: () => d1(db) });
+  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), rooms, gifts: db && createGifts({ packs, open: () => d1(db), bought: till.bought, ended: rooms?.ended }), sponsors: db && createSponsors({ settings: () => settings, open: () => d1(db) }), spending: db && createSpending({ settings: () => settings, open: () => d1(db), sale: till.sale }), pairs: db && createPairs({ open: () => d1(db) }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent, live: () => readLive(settings), get: kyber }) };
 }
 
 /** Calls per visitor and minute, counted in this copy of the Worker. It slows a runaway agent; it is not a firewall. */

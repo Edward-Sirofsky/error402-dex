@@ -1,6 +1,6 @@
 // The picture of one pull, 1200 x 630, drawn in the browser: the card in the same light it came out in, what it is worth,
 // and where it came from. It becomes the preview of the pull's own page, and people can save it or share it as a file.
-import { money, PICTURE, shortName } from '../../../gifts/src/gift';
+import { money, nth, PICTURE, rivals, shortName, type Won } from '../../../gifts/src/gift';
 import type { Pack, Pull, Tier } from '../../../packs/src/types';
 import { WORDMARK } from '../mark';
 import { displayFont, fit, loadDisplayFont } from './art';
@@ -32,33 +32,56 @@ function lines(ctx: CanvasRenderingContext2D, text: string, width: number): stri
   for (const word of text.split(' ')) { const longer = line ? `${line} ${word}` : word; if (line && ctx.measureText(longer).width > width) { out.push(line); line = word; } else line = longer; }
   out.push(line); if (out.length > 2) { out.length = 2; out[1] += '…'; } return out;
 }
-export async function drawShare(pack: Pick<Pack, 'price' | 'category'>, card: Pull, note = '', real = false): Promise<string> {
-  const front = new Image(); front.src = `/api/packs/image/${card.front}`;
-  await Promise.all([loadDisplayFont(), front.decode()]);
+/** The words of a game of Rumble: how it ended, what all their cards are worth, and the best of them. */
+function game(ctx: CanvasRenderingContext2D, left: number, pack: Pick<Pack, 'price' | 'category'>, card: Pull, r: Won, warm: string, real: boolean) {
+  const width = RIGHT - left, packs = `${money(pack.price)} ${pack.category}${real ? '' : ' demo'} pack`, won = r.place === 1; let y = 112;
+  ctx.fillStyle = won ? '#ffe2b0' : '#eef3f9'; displayFont(ctx, 46, 700); fitTo(ctx, won ? 'Rumble win' : `${nth(r.place)} of ${r.seats}`, width, 46); ctx.fillText(won ? 'Rumble win' : `${nth(r.place)} of ${r.seats}`, left - 2, y);
+  y += 142; ctx.fillStyle = '#fff'; fit(ctx, money(r.total), width, 150, 700); ctx.fillText(money(r.total), left - 6, y);
+  y += 66; ctx.font = body(36, 600); ctx.fillStyle = '#eef3f9'; ctx.fillText(r.cards === 1 ? 'in one card' : `in ${r.cards} cards`, left, y);
+  y += 56; ctx.fillStyle = warm; ctx.beginPath(); ctx.arc(left + 9, y - 10, 9, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#eef3f9'; let size = 29; const best = `${r.cards === 1 ? '' : 'Best: '}${shortName(card, 40)}${r.cards === 1 ? '' : `, ${money(card.value)}`}`;
+  do ctx.font = body(size, 600); while (ctx.measureText(best).width > width - 32 && --size > 20); ctx.fillText(best, left + 32, y);
+  y += 44; ctx.font = body(26); ctx.fillStyle = '#c3cedb'; ctx.fillText(`Rumble against ${rivals(r)}`, left, y); ctx.fillText(`${r.cards === 1 ? 'From a' : 'From'} ${packs}${r.cards === 1 ? '' : 's'}`, left, y + 36);
+}
+const fitTo = (ctx: CanvasRenderingContext2D, text: string, width: number, size: number) => { while (size > 24 && ctx.measureText(text).width > width) displayFont(ctx, --size, 700); };
+type Face = { front: string; tier: Tier };
+const load = async (front: string) => { const image = new Image(); image.src = `/api/packs/image/${front}`; await image.decode(); return image; };
+/** One card in its case, with a rim in the colour of its rarity. */
+function slab(ctx: CanvasRenderingContext2D, front: HTMLImageElement, tier: Tier, at: { x: number; y: number; height: number; tilt: number; most?: number }) {
+  const h = at.height, w = Math.min(at.most ?? 400, h * front.naturalWidth / front.naturalHeight), tall = w * front.naturalHeight / front.naturalWidth;
+  ctx.save(); ctx.translate(at.x, at.y); ctx.rotate(at.tilt);
+  ctx.shadowColor = 'rgba(0,4,12,.75)'; ctx.shadowBlur = 54; ctx.shadowOffsetY = 26; ctx.fillStyle = '#0a1320'; ctx.beginPath(); ctx.roundRect(-w / 2 + 2, -tall / 2 + 2, w - 4, tall - 4, w * 0.045); ctx.fill();
+  ctx.shadowColor = 'transparent'; ctx.save(); ctx.beginPath(); ctx.roundRect(-w / 2, -tall / 2, w, tall, w * 0.045); ctx.clip(); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(front, -w / 2, -tall / 2, w, tall);
+  const gleam = ctx.createLinearGradient(-w / 2, -tall / 2, w / 2, tall / 2); gleam.addColorStop(0.3, 'rgba(230,242,255,0)'); gleam.addColorStop(0.42, 'rgba(230,242,255,.16)'); gleam.addColorStop(0.5, 'rgba(230,242,255,0)'); ctx.fillStyle = gleam; ctx.fillRect(-w / 2, -tall / 2, w, tall); ctx.restore();
+  ctx.strokeStyle = heatColour(Math.max(0.42, TIER_HEAT[tier])); ctx.globalAlpha = 0.75; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.roundRect(-w / 2, -tall / 2, w, tall, w * 0.045); ctx.stroke(); ctx.restore();
+}
+/** Places for the cards behind the best one, spread like a hand of cards. */
+const FAN = [{ x: -98, y: 0, tilt: -0.17 }, { x: 98, y: 0, tilt: 0.17 }, { x: -148, y: 36, tilt: -0.31 }, { x: 148, y: 36, tilt: 0.31 }];
+/** `rumble` makes it the card of a whole game: `others` are the rest of their cards, the best first. */
+export async function drawShare(pack: Pick<Pack, 'price' | 'category'>, card: Pull, note = '', real = false, rumble?: Won, others: Face[] = []): Promise<string> {
+  const [front, ...behind] = await Promise.all([load(card.front), ...(rumble ? others.slice(0, FAN.length) : []).map(c => load(c.front).then(image => ({ image, tier: c.tier })).catch(() => null)), loadDisplayFont().then(() => null)]) as [HTMLImageElement, ...({ image: HTMLImageElement; tier: Tier } | null)[]], hand = behind.filter(b => b !== null);
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d')!, warm = heatColour(Math.max(0.42, TIER_HEAT[card.tier]));
-  light(ctx, card.tier);
+  const ctx = canvas.getContext('2d')!, won = rumble?.place === 1, warm = heatColour(won ? TIER_HEAT.epic : Math.max(0.42, TIER_HEAT[card.tier]));
+  light(ctx, won ? 'epic' : card.tier); // whoever wins the room stands in gold
 
   // A shade on the right keeps the words readable over the brightest glow.
   const shade = ctx.createLinearGradient(TEXT - 130, 0, TEXT + 120, 0); shade.addColorStop(0, 'rgba(4,8,15,0)'); shade.addColorStop(1, 'rgba(4,8,15,.6)'); ctx.fillStyle = shade; ctx.fillRect(TEXT - 130, 0, W, H);
 
-  // The card, tilted a little, with rounded corners like the case it comes in.
-  const h = CARD.height, w = Math.min(400, h * front.naturalWidth / front.naturalHeight), tall = w * front.naturalHeight / front.naturalWidth;
-  ctx.save(); ctx.translate(CARD.x, CARD.y - 6); ctx.rotate(CARD.tilt);
-  ctx.shadowColor = 'rgba(0,4,12,.75)'; ctx.shadowBlur = 54; ctx.shadowOffsetY = 26; ctx.fillStyle = '#0a1320'; ctx.beginPath(); ctx.roundRect(-w / 2 + 2, -tall / 2 + 2, w - 4, tall - 4, w * 0.045); ctx.fill();
-  ctx.shadowColor = 'transparent'; ctx.save(); ctx.beginPath(); ctx.roundRect(-w / 2, -tall / 2, w, tall, w * 0.045); ctx.clip(); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(front, -w / 2, -tall / 2, w, tall);
-  const gleam = ctx.createLinearGradient(-w / 2, -tall / 2, w / 2, tall / 2); gleam.addColorStop(0.3, 'rgba(230,242,255,0)'); gleam.addColorStop(0.42, 'rgba(230,242,255,.16)'); gleam.addColorStop(0.5, 'rgba(230,242,255,0)'); ctx.fillStyle = gleam; ctx.fillRect(-w / 2, -tall / 2, w, tall); ctx.restore();
-  ctx.strokeStyle = warm; ctx.globalAlpha = 0.75; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.roundRect(-w / 2, -tall / 2, w, tall, w * 0.045); ctx.stroke(); ctx.restore();
+  // The card, tilted a little, with rounded corners like the case it comes in. After a Rumble the others are behind it.
+  for (let i = hand.length - 1; i >= 0; i--) slab(ctx, hand[i]!.image, hand[i]!.tier, { ...FAN[i]!, x: CARD.x + FAN[i]!.x, y: CARD.y + FAN[i]!.y, height: i < 2 ? 374 : 340, most: 240 });
+  slab(ctx, front, card.tier, hand.length ? { x: CARD.x, y: CARD.y + 4, height: 436, tilt: 0, most: 300 } : { x: CARD.x, y: CARD.y - 6, height: CARD.height, tilt: CARD.tilt });
 
-  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  const left = hand.length > 2 ? 566 : TEXT; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  if (rumble) game(ctx, left, pack, card, rumble, warm, real);
+  else {
   ctx.font = body(42, 600); const name = lines(ctx, shortName(card, 64), RIGHT - TEXT); let y = name.length > 1 ? 118 : 142;
   ctx.fillStyle = warm; ctx.beginPath(); ctx.arc(TEXT + 11, y - 12, 11, 0, Math.PI * 2); ctx.fill(); ctx.font = body(36, 600); ctx.fillText(`${TIER_NAME[card.tier]} pull`, TEXT + 38, y);
   y += 146; ctx.fillStyle = '#fff'; fit(ctx, money(card.value), RIGHT - TEXT, 150, 700); ctx.fillText(money(card.value), TEXT - 6, y);
   y += 72; ctx.font = body(42, 600); ctx.fillStyle = '#eef3f9'; name.forEach((line, i) => ctx.fillText(line, TEXT, y + i * 52)); y += (name.length - 1) * 52;
   y += 50; ctx.font = body(29); ctx.fillStyle = '#c3cedb'; ctx.fillText(`from a ${money(pack.price)} ${pack.category}${real ? '' : ' demo'} pack`, TEXT, y); if (note) ctx.fillText(note, TEXT, y + 40);
+  }
 
   // The name of the site, as large as anything people have to remember.
-  const scale = 252 / WORDMARK.width; ctx.save(); ctx.translate(TEXT, 558 - 21.6 * scale); ctx.scale(scale, scale);
+  const scale = 252 / WORDMARK.width; ctx.save(); ctx.translate(left, 558 - 21.6 * scale); ctx.scale(scale, scale);
   for (const [path, colour] of [[WORDMARK.letters, '#fff'], [WORDMARK.cold, '#5da4ee'], [WORDMARK.hot, '#e2a552']] as const) { ctx.fillStyle = colour; ctx.fill(new Path2D(path)); }
   ctx.restore(); displayFont(ctx, 27, 600); ctx.textAlign = 'right'; ctx.fillStyle = '#eef3f9'; ctx.fillText('error402.io', RIGHT, 557);
   for (const quality of [0.9, 0.8, 0.65]) { const made = canvas.toDataURL('image/jpeg', quality); if (made.length < 540_000) return made; }

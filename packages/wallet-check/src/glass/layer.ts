@@ -3,7 +3,7 @@
 import { pageOf, rampOf, type Shade } from '../packs/heat';
 import { LIGHT_GLSL, type Pose } from './light';
 
-export type Kind = 'panel' | 'bar' | 'well' | 'button' | 'primary' | 'tile' | 'lit';
+export type Kind = 'panel' | 'bar' | 'well' | 'button' | 'primary' | 'tile' | 'lit' | 'dawn';
 export type Pane = { kind: Kind; x: number; y: number; w: number; h: number; radius: number; hover: number; press: number; alpha: number; cx: number; cy: number; clip: [number, number, number, number]; tone: [number, number, number] | null };
 
 // see: how clearly the light shows (0 frosted, 1 clear). dim: how much of it comes through. bend: refraction in pixels.
@@ -16,6 +16,8 @@ const LOOK: Record<Kind, { see: number; dim: number; bend: number; edge: number;
   primary: { see: 0, dim: 0.5, bend: 14, edge: 14, rim: 1.7, glow: 0.62, cap: 0.05, fill: 0, white: 0, shade: 0.5 },
   tile: { see: 0, dim: 0.5, bend: 10, edge: 12, rim: 0.55, glow: 0.05, cap: 0.045, fill: 1.1, white: 0.5, shade: 0 },
   lit: { see: 0, dim: 0.7, bend: 14, edge: 14, rim: 1.4, glow: 0.4, cap: 0.06, fill: 2.4, white: 0.85, shade: 0.2 },
+  // The page's own light inside a button, always moving. For the one thing that should be noticed without being bigger.
+  dawn: { see: 0, dim: 0, bend: 0, edge: 14, rim: 1.8, glow: 0.2, cap: 0.05, fill: 0, white: 0, shade: 0.5 },
 };
 
 const vertex = `#version 300 es
@@ -39,7 +41,7 @@ const backPass = `${head}uniform sampler2D uSharp, uSoft; uniform vec2 uSize; un
 ${LIGHT_GLSL}
 void main(){ vec2 t=gl_FragCoord.xy/uSize; vec3 c=texture(uSharp,t).rgb; vec3 haze=textureLod(uSoft,t,1.5).rgb; c+=haze*.3*uDark; c=mix(c,min(c,haze*1.02),.34*(1.-uDark)); colour=vec4(toScreen(c)+(hash(gl_FragCoord.xy+fract(uTime)*61.)+hash(gl_FragCoord.yx+37.)-1.)/255.*1.4,1.); }`;
 const glassPass = `${head}uniform sampler2D uSharp, uSoft; uniform vec2 uSize, uCursor; uniform float uDpr, uTime, uDark, uGamma;
-uniform vec4 uRect, uShape, uA, uB; uniform vec3 uTone, uC; // tone.x<0: use the heat scale. uC.z: 1 a filled button, -1 a sunken field
+uniform vec4 uRect, uShape, uA, uB; uniform float uDawn; uniform vec3 uTone, uC; // tone.x<0: use the heat scale. uC.z: 1 a filled button, -1 a sunken field
 ${LIGHT_GLSL}
 float box(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
 vec2 facing(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r, s=vec2(p.x<0.?-1.:1.,p.y<0.?-1.:1.); if(q.x>0.&&q.y>0.) return s*normalize(q); return q.x>q.y?vec2(s.x,0.):vec2(0.,s.y); }
@@ -51,23 +53,24 @@ vec3 vivid(vec3 c,float k){ return max(mix(vec3(lum(c)),c,k),0.); }
 // The same heat as ink on white: pale at first, then a full, clear colour.
 vec3 ink(float t){ return uTone.x<0.?mix(toLinear(vec3(.24,.66,1.)),toLinear(vec3(.0,.42,.90)),smoothstep(.1,.8,t)):vivid(uTone,1.25); }
 void main(){
-  vec2 at=gl_FragCoord.xy/uDpr, p=at-uRect.xy, b=uRect.zw; float small=min(b.x,b.y), r=min(uShape.x,small), hover=uShape.y, press=uShape.z, primary=max(uC.z,0.), sunk=max(-uC.z,0.);
+  vec2 at=gl_FragCoord.xy/uDpr, p=at-uRect.xy, b=uRect.zw; float small=min(b.x,b.y), r=min(uShape.x,small), hover=uShape.y, press=uShape.z, primary=max(uC.z,0.), flare=max(primary,uDawn*2.4), sunk=max(-uC.z,0.);
   float d=box(p,b,r), px=1./uDpr, inside=clamp(.5-d*uDpr,0.,1.);
   float heat=uB.y+hover*(primary>.5?.42:.5)+press*.35;
-  if(inside<=0.){
+  // Pixels on the edge itself are part pane and part surroundings, so the glow never breaks off with a dark line.
+  vec4 around=vec4(0.);
+  if(inside<1.){
     // Around the pane: a soft shadow, and on hover the heat it throws on its surroundings.
-    float fall=box(p+vec2(0.,uC.y*10.),b,r); float under=exp(-pow((p.x-uCursor.x*hover)/(min(b.x,64.)+26.),2.))*(p.y<0.?1.:.3);
-    vec3 halo=toScreen(burn(.36*hover+primary*.12))*exp(-max(d,0.)/15.)*(hover*.42+primary*.1)*(.12+.88*under)*uDark;
+    float fall=box(p+vec2(0.,uC.y*10.),b,r); float under=exp(-pow((p.x-uCursor.x*hover)/(min(b.x,64.)+26.),2.))*mix(1.,.3,smoothstep(-b.y,b.y,p.y));
+    vec3 halo=toScreen(burn(max(.36*hover,flare*.12)))*exp(-max(d,0.)/15.)*(hover*.42+flare*.1)*(.12+.88*under)*uDark;
     float a=exp(-max(fall,0.)/20.)*uC.y*.6;
     if(uDark<.5){
       // On white: a tight contact line, a wide and very soft blue shade that falls downwards, and the light the glass lets through.
       float drop=box(p+vec2(0.,10.+uC.y*14.),b-vec2(6.),r), close=box(p+vec2(0.,1.5),b,r); vec3 through=textureLod(uSoft,(at+vec2(0.,26.))*uDpr/uSize,2.).rgb;
       float wide=exp(-max(drop,0.)/17.)*step(.01,uC.y)*(.085+.13*uC.y+primary*.12), tight=exp(-max(close,0.)/2.2)*step(.01,uC.y)*(.05+.10*uC.y); a=min(1.,wide+tight);
       vec3 shade=toScreen(mix(vec3(.008,.12,.32),vivid(through,2.2)*vec3(.35,.5,.8),.45)); float warm=exp(-max(d,0.)/13.)*(hover*.5+primary*.16)*(.1+.9*under)*(1.-a);
-      colour=vec4(shade*a+toScreen(ink(.3+.4*hover))*warm,a+warm)*uShape.w; return;
-    }
-    vec3 shadow=vec3(0.);
-    colour=vec4(shadow*a+halo,a)*uShape.w; return;
+      around=vec4(shade*a+toScreen(ink(.3+.4*hover))*warm,a+warm)*uShape.w;
+    } else around=vec4(halo,a)*uShape.w;
+    if(inside<=0.){ colour=around; return; }
   }
   float edge=min(uA.w,small*.96), e=clamp(1.+d/edge,0.,1.); vec2 n=facing(p,b,max(r,edge));
   // A rounded edge acts as a lens: it pulls in light from further inside, more and more towards the rim.
@@ -82,6 +85,11 @@ void main(){
   day=mix(day,min(day,vivid(beside,1.25)),e*e*.5*(1.-sunk)*clamp(uB.x*1.4-.4,.2,1.)); day*=1.-sunk*(vec3(.085,.045,.012)+vec3(.14,.085,.035)*exp(-(b.y-p.y)/5.));
   vec3 c=mix(day,night,uDark);
   if(primary>.5) c=mix(mix(toLinear(vec3(.02,.33,.74)),toLinear(vec3(.05,.44,.87)),up),mix(mix(toLinear(vec3(.055,.20,.41)),toLinear(vec3(.12,.375,.68)),.15+.5*(1.-up)),mix(toLinear(vec3(.36,.105,.03)),toLinear(vec3(.70,.255,.06)),.12+.5*(1.-up)),uEmber),uDark)*(1.-.18*press)+thru*.5*uDark;
+  if(uDawn>.5){
+    // Deep above, burning along the bottom. The hottest place wanders, and the edge of the light rolls like the one behind the page.
+    float u=p.x/b.x, v=low/(2.*b.y)+.055*sin(u*2.6+uTime*1.5)+.035*sin(u*5.3-uTime*2.1+1.), near=exp(-pow((u-.72*sin(uTime*.62))/.78,2.));
+    float hot=exp(-pow(max(v,0.)/(.085+.085*near),1.25))*(.48+.17*near)+.30-.10*up; c=labToLinear(heatLab(clamp(hot,0.,.87)))*(1.-.18*press);
+  }
   // Heat from below, centred on the pointer, with a fainter answer in the opposite top corner.
   float cx=mix(0.,uCursor.x,hover), span=mix(b.x*.62+8.,min(b.x*.9,70.)+14.,hover*.8);
   float side=exp(-pow((p.x-cx)/span,2.)), rise=exp(-low/(small*.3+3.+hover*3.)), t=heat*(.16+.84*side)*rise;
@@ -102,7 +110,7 @@ void main(){
     vec3 fine=mix(vec3(.11,.33,.60),vivid(beside,2.4)*.62,.45); c=mix(c,mix(fine,ink(heat),hot),clamp(1.-abs(d+.35)/.85,0.,1.)*mix(mix(.26,.12,top)*min(uB.x+.35,1.1)+sunk*.05,.95,hot)*(1.-primary*.6));
     c+=primary*line*(vec3(.12,.45,.8)*(.10+.5*top)+vec3(.35,.8,1.)*hot*.7);
   }
-  float a=inside*uShape.w; colour=vec4((toScreen(c)+(hash(gl_FragCoord.xy+fract(uTime)*61.)+hash(gl_FragCoord.yx+37.)-1.)/255.*1.2)*a,a);
+  float a=inside*uShape.w; colour=vec4((toScreen(c)+(hash(gl_FragCoord.xy+fract(uTime)*61.)+hash(gl_FragCoord.yx+37.)-1.)/255.*1.2)*a,a)+around*(1.-inside);
 }`;
 
 type Program = { it: WebGLProgram; at: (name: string) => WebGLUniformLocation | null };
@@ -200,7 +208,7 @@ export class GlassLayer {
       if (x1 <= x0 || y1 <= y0 || g.alpha <= 0.003) continue;
       const sx = Math.floor(x0 * dpr), sy = Math.floor((H - y1) * dpr); gl.scissor(sx, sy, Math.ceil(x1 * dpr) - sx, Math.ceil((H - y0) * dpr) - sy);
       gl.uniform4f(p.at('uRect'), g.x + g.w / 2, H - g.y - g.h / 2, g.w / 2, g.h / 2); gl.uniform4f(p.at('uShape'), g.radius, g.hover, g.press, g.alpha); gl.uniform2f(p.at('uCursor'), g.cx - g.w / 2, g.h / 2 - g.cy);
-      gl.uniform4f(p.at('uA'), k.see, k.dim, k.bend, k.edge); gl.uniform4f(p.at('uB'), k.rim, k.glow, k.cap, k.fill); gl.uniform3f(p.at('uC'), k.white, k.shade, g.kind === 'primary' ? 1 : g.kind === 'well' ? -1 : 0); gl.uniform3f(p.at('uTone'), ...(g.tone ?? [-1, 0, 0] as const)); this.draw();
+      gl.uniform1f(p.at('uDawn'), g.kind === 'dawn' ? 1 : 0); gl.uniform4f(p.at('uA'), k.see, k.dim, k.bend, k.edge); gl.uniform4f(p.at('uB'), k.rim, k.glow, k.cap, k.fill); gl.uniform3f(p.at('uC'), k.white, k.shade, g.kind === 'primary' ? 1 : g.kind === 'well' ? -1 : 0); gl.uniform3f(p.at('uTone'), ...(g.tone ?? [-1, 0, 0] as const)); this.draw();
     }
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
   }
