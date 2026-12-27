@@ -40,6 +40,7 @@ it('slows one busy visitor down without touching the others', () => {
 it('says that private battles are off without a database, and only at its own address', async () => {
   const off = await ask('/api/battles?id=Abcdefgh1234_-xy'); expect(off.status).toBe(503); expect((await off.json()).error).toMatch(/You can battle bots/);
   expect((await ask('/api/battles', {}, 'evil.example')).status).toBe(404);
+  const rooms = await ask('/api/overload?id=Abcdefgh1234'); expect(rooms.status).toBe(503); expect((await rooms.json()).error).toMatch(/Rooms are not switched on/); expect((await ask('/api/overload', {}, 'evil.example')).status).toBe(404);
 });
 it('passes coin prices on, and nothing else', async () => {
   vi.stubGlobal('fetch', async (url: string) => url.includes('coinbase') ? Response.json({ data: { rates: { AVAX: '0.2', SOL: '0.01' } } }) : Promise.reject(new Error('down')));

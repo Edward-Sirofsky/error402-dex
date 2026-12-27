@@ -1,4 +1,4 @@
-// The hosted half of the website on Cloudflare Pages: the agent endpoint, the pack data, coin prices, private battles, gifts, shared pulls and the
+// The hosted half of the website on Cloudflare Pages: the agent endpoint, the pack data, coin prices, private battles, live rooms, gifts, shared pulls and the
 // practice agent wallets, sponsored swaps, what wallets spent, the mailbox between the 402 app and this website, and the launch switch and card shop of the main networks.
 // Everything else is a static file and never reaches this code (see public/_routes.json). It never holds a wallet key:
 // visitors sign swaps and packs in their own wallet. Main networks are off until LIVE_SWAPS or LIVE_PACKS is set (see markets/src/live.ts). Agent wallets, private battles and gifts need a D1 database bound as DB; without one the rest works and the page says they are off.
@@ -8,6 +8,8 @@ import { createWallets, WALLET_API, type Wallets } from '../../agent-wallet/src/
 import { COIN_API, coinsApi, createPrices } from '../../agent-wallet/src/coins.js';
 import { createStore, d1 } from '../../agent-wallet/src/store.js';
 import { BATTLE_API, createBattles } from '../../battles/src/service.js';
+import { ROOM_API } from '../../overload/src/rules.js';
+import { createRooms } from '../../overload/src/service.js';
 import { GIFT_API, OPENED_API, readSharePath, RIP_API } from '../../gifts/src/gift.js';
 import { appPreview, giftPreview, pullPreview, withPreview } from '../../gifts/src/preview.js';
 import { createGifts, type Gifts } from '../../gifts/src/service.js';
@@ -33,11 +35,11 @@ const HOSTS = ['beta.error402.io', 'error402-testnet.pages.dev'];
 // A Worker may not wait for a network call that belongs to another visitor, so each request makes its own.
 const packs = createPacksService({ share: false }), prices = createPrices({ share: false }), coins = coinsApi(prices);
 let settings: LiveSettings = {}; const till = createTill({ settings: () => settings }), live = liveApi(() => settings), charts = createCharts(), relay = createRelay({ settings: () => settings }), kyber = withKey(() => settings);
-let parts: { db: Env['DB']; wallets?: Wallets; battles?: ReturnType<typeof createBattles>; gifts?: Gifts; sponsors?: Sponsors; spending?: Spending; pairs?: ReturnType<typeof createPairs>; agent: ReturnType<typeof createAgentEndpoint> } | undefined;
+let parts: { db: Env['DB']; wallets?: Wallets; battles?: ReturnType<typeof createBattles>; rooms?: ReturnType<typeof createRooms>; gifts?: Gifts; sponsors?: Sponsors; spending?: Spending; pairs?: ReturnType<typeof createPairs>; agent: ReturnType<typeof createAgentEndpoint> } | undefined;
 function using(db: Env['DB']) {
   if (parts && parts.db === db) return parts;
   const wallets = db && createWallets({ packs, prices, store: createStore(() => d1(db)) });
-  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), gifts: db && createGifts({ packs, open: () => d1(db), bought: till.bought }), sponsors: db && createSponsors({ settings: () => settings, open: () => d1(db) }), spending: db && createSpending({ settings: () => settings, open: () => d1(db), sale: till.sale }), pairs: db && createPairs({ open: () => d1(db) }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent, live: () => readLive(settings), get: kyber }) };
+  return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), rooms: db && createRooms({ packs, open: () => d1(db) }), gifts: db && createGifts({ packs, open: () => d1(db), bought: till.bought }), sponsors: db && createSponsors({ settings: () => settings, open: () => d1(db) }), spending: db && createSpending({ settings: () => settings, open: () => d1(db), sale: till.sale }), pairs: db && createPairs({ open: () => d1(db) }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent, live: () => readLive(settings), get: kyber }) };
 }
 
 /** Calls per visitor and minute, counted in this copy of the Worker. It slows a runaway agent; it is not a firewall. */
@@ -72,6 +74,11 @@ export default {
       // Counted apart from the agents: a page that waits for a friend asks every second, and at an event a room shares one address.
       if (tooMany(`battle ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`, Date.now(), 900)) return Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
       return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await using(env.DB).battles?.(request) ?? Response.json({ error: 'Private battles are not switched on at this address yet. You can battle bots.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+    }
+    if (url.pathname === ROOM_API) {
+      // A whole room at an event shares one address, so this leaves room for a few hundred people.
+      if (tooMany(`room ${visitor}`, Date.now(), 6000)) return slowDown();
+      return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await using(env.DB).rooms?.(request) ?? Response.json({ error: 'Rooms are not switched on at this address yet. You can battle bots.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
     }
     if (url.pathname === GIFT_API || url.pathname === RIP_API || url.pathname.startsWith(`${RIP_API}/`)) {
       // At an event a whole room shares one address, so opening gifts has a lot of room. Storing pictures has less.

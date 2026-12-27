@@ -65,6 +65,8 @@ export class Arena {
   /** The dearest pack in play sets the warmth of the page behind the stage. */
   price = 0;
 
+  /** Nobody is playing on the stage itself, so the lights between the players are out. */
+  private alone = false; private seen = 1; private tide = 0; private base: { heat: number; rise: number } | null = null;
   constructor(private hands: Hands) {
     this.wall = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: wallFragment, uniforms: {
       uRamp: { value: vec3s(DARK) }, uView: { value: new THREE.Vector2() }, uCell: { value: new THREE.Vector2(1, 1) }, uDpr: { value: 1 }, uTime: { value: 0 }, uMix: { value: 0 }, uClash: { value: 0 }, uCount: { value: 2 }, uLane: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uPage: { value: new THREE.Vector3(...toLab(PAGE.dark)) } } }));
@@ -125,11 +127,26 @@ export class Arena {
 
   /** The page makes way. The packs that lie ready glide to their places in round one. */
   async begin(areas: Rect[], first: Face) {
-    ++this.wish; this.fighting = true; if (!this.arts.has(first.code)) { await this.ready([first]); if (this.gone || !this.fighting) return; }
+    // One player alone has nobody to push against: their pack burns over the same light as a single rip.
+    ++this.wish; this.fighting = true; this.alone = areas.length < 2; if (this.alone) { this.base ??= { heat: this.hands.mood.heat, rise: this.hands.mood.rise }; this.horizon(0.24, 0.42); } if (!this.arts.has(first.code)) { await this.ready([first]); if (this.gone || !this.fighting) return; }
     this.hands.fast = false; this.hands.phase('battle'); this.count(areas.length); this.place(areas);
     for (const l of this.lanes) { l.heat = COLD; l.weight = 0; l.fan.forEach((b, i) => { if (i) this.throwOff(b); }); l.pack = l.fan[0] ?? null; l.fan = []; l.code = ''; if (!l.pack) { l.pack = this.hands.body(first, this.art(first)); l.pack.p.set(l.x, l.y + VIEW, 0); l.pack.rot.set(-0.7, 1.6, 0.35); l.pack.scale = this.packSize(l); } l.from = { p: l.pack.p.clone(), rot: l.pack.rot.clone(), scale: l.pack.scale }; }
     this.hands.sound.clear(); const from = this.hands.mood.immersive;
     void this.hands.tween(this.hands.calm ? 0.2 : 0.7, k => { this.hands.mood.immersive = from + (1 - from) * k; this.glide(k); }, ease.linear);
+  }
+  /** The same dark room without any players in it: the page lays every card out itself, over the light that also burns under a single pack. */
+  dim(price: number) {
+    ++this.wish; this.fighting = true; this.alone = true; const h = this.hands; h.fast = false; h.phase('battle'); this.count(0); this.base ??= { heat: h.mood.heat, rise: h.mood.rise }; const from = h.mood.immersive;
+    void h.tween(h.calm ? 0.2 : 0.7, k => { h.mood.immersive = from + (1 - from) * k; }, ease.linear); this.horizon(0.2 + 0.24 * price, 0.42);
+  }
+  /** How hot the light at the foot of the room is, and how far up it reaches. */
+  horizon(heat: number, rise: number) { const h = this.hands, m = h.mood, a = m.heat, b = m.rise, tide = ++this.tide; void h.tween(h.calm ? 0.2 : 0.7, k => { if (tide !== this.tide) return; m.heat = a + (heat - a) * k; m.rise = b + (rise - b) * k; }, ease.out); }
+  /** One card in the middle of everybody's attention: the best one of whoever won. */
+  async crown(area: Rect, images: Pictures, tier: Tier, gold: boolean) {
+    const h = this.hands, i = TIERS.indexOf(tier); this.dim(0); h.quiet(); this.sweepSlabs(); this.count(1); this.place([area]); const l = this.lanes[0], live = () => !this.gone && this.lanes[0] === l && !!l.slab; let hit = false;
+    l.slab = h.slab(images); Object.assign(l, { melting: false, turn: Math.PI, lift: 0, shrink: 0, drop: 0, rim: 0.7, tremble: 0, weight: 0, heat: gold ? 1 : Math.max(0.62, STEPS[i]) }); this.horizon(gold ? 1 : 0.62, gold ? 0.8 : 0.6);
+    if (!h.calm) h.sound.breath(0.6);
+    await h.tween(h.calm ? 0.3 : 1.25, k => { if (!live()) return; l.turn = Math.PI * 3 * (1 - k); l.lift = Math.sin(k * Math.PI) * 1.1; if (k > 0.72 && !hit) { hit = true; h.sound.hit(gold ? 'epic' : 'rare'); if (!h.calm) { h.mood.shake = gold ? 1 : 0.5; h.burst(l.x, l.y, gold ? 460 : 240, gold ? 7 : 5, gold ? 1 : 0.7); h.shine(l.x, l.y, gold ? 'epic' : 'rare', gold ? 0.9 : 0.55, gold ? 5 : 0.8); } } }, ease.out);
   }
   private glide(k: number) { this.lanes.forEach((l, i) => { const b = l.pack; if (!b) return; const q = ease.inOut(clamp(k * 1.25 - i * 0.25 / this.lanes.length, 0, 1)), f = l.from, size = this.packSize(l); b.p.set(f.p.x + (l.x - f.p.x) * q, f.p.y + (l.y - f.p.y) * q, f.p.z * (1 - q) + (this.hands.calm ? 0 : Math.sin(q * Math.PI) * 0.8)); b.rot.set(f.rot.x * (1 - q), f.rot.y * (1 - q), f.rot.z * (1 - q)); b.scale = f.scale + (size - f.scale) * q; }); }
   resize(areas: Rect[]) { this.place(areas); if (!this.fighting) this.lanes.forEach(l => this.hand(l)); }
@@ -234,8 +251,8 @@ export class Arena {
   }
   private pose(b: Body) { b.group.position.copy(b.p); b.group.rotation.set(b.rot.x, b.rot.y, b.rot.z); b.group.scale.setScalar(b.scale); b.group.visible = true; }
   private light(dt: number) {
-    const h = this.hands, u = this.wall.material.uniforms, { w, h: tall, dpr } = h.view, mix = h.mood.immersive, k = 1 / h.unit(), n = this.lanes.length; this.wall.visible = mix > 0.003; if (!this.wall.visible) return;
-    this.clash = Math.max(0, this.clash - dt * 1.1);
+    const h = this.hands, u = this.wall.material.uniforms, { w, h: tall, dpr } = h.view, n = this.lanes.length; this.seen += ((this.alone ? 0 : 1) - this.seen) * (h.calm ? 1 : 1 - Math.exp(-dt * 5)); const mix = h.mood.immersive * this.seen, k = 1 / h.unit(); this.wall.visible = mix > 0.003; if (!this.wall.visible) return;
+    this.clash = Math.max(0, this.clash - dt * 1.1); u.uMix.value = mix; if (!n || this.alone) return;
     // Neighbours decide how wide a lane is; with two rows the rows count as well.
     const gap = (axis: 'x' | 'y') => { let d = Infinity; for (const a of this.lanes) for (const b of this.lanes) { const v = Math.abs(a.area[axis === 'x' ? 'left' : 'top'] - b.area[axis === 'x' ? 'left' : 'top']); if (v > 40) d = Math.min(d, v); } return d; }, cx = gap('x'), cy = gap('y');
     u.uCell.value.set(Number.isFinite(cx) ? cx : w, Number.isFinite(cy) ? cy : Number.isFinite(cx) ? cx : tall); u.uView.value.set(w, tall); u.uDpr.value = dpr; u.uTime.value = h.calm ? 0 : h.time; u.uMix.value = mix; u.uClash.value = this.clash; u.uCount.value = n;
@@ -245,5 +262,5 @@ export class Arena {
     this.sparks += dt * (5 + this.clash * 110);
     for (; this.sparks >= 1; this.sparks--) { const i = Math.floor(Math.random() * (n - 1)), a = this.lanes[i], b = this.lanes[i + 1], cell = b.x - a.x, x = (a.x + b.x) / 2 + (a.weight - b.weight) / 2 * cell; if (Math.abs(x) > w / k) continue; h.ember(x + (Math.random() - 0.5) * 0.16, (Math.random() - 0.5) * VIEW, -0.3, (Math.random() - 0.5) * (1 + this.clash * 5), 0.4 + Math.random() * 1.4, Math.random(), 0.02 + Math.random() ** 4 * 0.1, 0.4 + Math.random()); }
   }
-  dispose() { this.gone = true; this.fighting = false; this.hands.sound.torch(false); ++this.wish; this.leaving.forEach(x => this.hands.removeBody(x.b)); this.leaving = []; this.lanes.forEach(l => this.free(l)); this.lanes = []; this.arts.forEach(t => t.dispose()); this.arts.clear(); this.hands.backScene.remove(this.wall); this.wall.geometry.dispose(); this.wall.material.dispose(); }
+  dispose() { if (this.base) Object.assign(this.hands.mood, this.base); this.gone = true; this.fighting = false; this.hands.sound.torch(false); ++this.wish; this.leaving.forEach(x => this.hands.removeBody(x.b)); this.leaving = []; this.lanes.forEach(l => this.free(l)); this.lanes = []; this.arts.forEach(t => t.dispose()); this.arts.clear(); this.hands.backScene.remove(this.wall); this.wall.geometry.dispose(); this.wall.material.dispose(); }
 }

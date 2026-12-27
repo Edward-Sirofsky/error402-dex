@@ -35,6 +35,8 @@ import {currentHead} from '../../dex/src/chain-head';
 import {readAgentHandoff} from '../../dex/src/agent-handoff';
 import {readRipLink} from '../../packs/src/handoff';
 import {readBattleLink} from '../../battles/src/engine';
+import {readRoomLink} from '../../overload/src/rules';
+import {roomToReturnTo} from './packs/room-link';
 import {readSharePath} from '../../gifts/src/gift';
 import {getAddress,encodeFunctionData,type Address,type Hex,type Abi,parseAbi} from 'viem';
 import {transactionDeadline,client,guard,send,amount,balance,switchNetwork,formatUnits,erc20,routerAbi,pairAbi,minimumOutput,chainReader,releasesLock,TxError,type Connection,type Provider} from './wallet';
@@ -70,10 +72,10 @@ function storedLocks():{locks:PendingRecord[];ok:boolean}{try{return {locks:read
 /** A gift and a shared pull have a real address, /gift/… and /rip/…, so that apps can show a preview. Everything else is a # link. */
 const linkInAddress=()=>{if(typeof window==='undefined')return '';const share=readSharePath(window.location.pathname);return share?share.gift?`#gift=${share.gift}`:share.pull?`#pull=${share.pull}`:'#gift=':window.location.hash};
 /** Everything that opens the Packs page: an agent's filled-in rip, a private battle, a gift or a shared pull. */
-const readPacksLink=(hash:string):ReturnType<typeof readRipLink>&{battle?:string;gift?:string;pull?:string}=>{if(hash==='#gift=')return {open:true,error:'That link is not complete. Ask for it again.'};if(hash.startsWith('#gift='))return {open:true,gift:hash.slice(6)};if(hash.startsWith('#pull='))return {open:true,pull:hash.slice(6)};if(!hash.startsWith('#battle='))return readRipLink(hash);const battle=readBattleLink(hash);return battle?{open:true,battle}:{open:true,error:'That battle link is not complete. Ask your friend to send it again.'}};
+const readPacksLink=(hash:string):ReturnType<typeof readRipLink>&{battle?:string;room?:string;gift?:string;pull?:string}=>{if(hash.startsWith('#overload=')){const room=readRoomLink(hash);return room?{open:true,room}:{open:true,error:'That room link is not complete. Ask for it again.'}}if(hash==='#gift=')return {open:true,error:'That link is not complete. Ask for it again.'};if(hash.startsWith('#gift='))return {open:true,gift:hash.slice(6)};if(hash.startsWith('#pull='))return {open:true,pull:hash.slice(6)};if(!hash.startsWith('#battle='))return readRipLink(hash);const battle=readBattleLink(hash);return battle?{open:true,battle}:{open:true,error:'That battle link is not complete. Ask your friend to send it again.'}};
 
 export function ZkSysApp({onNetwork,start='trade'}:{onNetwork:(network:NetworkId)=>void;start?:'trade'|'pools'}){
- const [agentHandoff,setAgentHandoff]=useState(()=>readAgentHandoff(linkInAddress())),[rip,setRip]=useState(()=>({...readPacksLink(linkInAddress()),id:0}));
+ const [agentHandoff,setAgentHandoff]=useState(()=>readAgentHandoff(linkInAddress())),[rip,setRip]=useState(()=>{const link=readPacksLink(linkInAddress()),room=link.open?undefined:roomToReturnTo();return {...(room?{open:true,room}:link),id:0}});
  const [look,setLook]=useLook();
  const [page,setPage]=useState<'trade'|'packs'|'pools'|'agents'>(rip.open?'packs':agentHandoff.open?'agents':start),[market,setMarket]=useState<1|2>(1),[period,setPeriod]=useState(900);
  useEffect(()=>{
@@ -464,7 +466,7 @@ const MainnetApp=lazy(()=>import('./live/MainnetApp')),AppPage=lazy(()=>import('
 const TITLES:Record<NetworkId,string>={'solana-mainnet':'error402 | Solana','avalanche-mainnet':'error402 | Avalanche','zksys-testnet':'error402 | zkSYS Testnet DEX','solana-devnet':'error402 | Solana Devnet'};
 const NETWORK_KEY='error402-network';
 /** Test trades from agents, gifts, battles and shared pulls belong to the zkSYS view, whatever was open before. The Agents page is on every network. */
-const linked=()=>linkInAddress()!=='#agents'&&readAgentHandoff(linkInAddress()).open||readPacksLink(linkInAddress()).open;
+const linked=()=>linkInAddress()!=='#agents'&&readAgentHandoff(linkInAddress()).open||readPacksLink(linkInAddress()).open||!!roomToReturnTo();
 /** A sponsor's own link, or a swap that an agent filled in. */
 const avalancheLink=()=>!!sponsorLink()||!!readSwapLink(linkInAddress());
 /** Where our own Solana fees go. Only on the computer of whoever runs this website. */

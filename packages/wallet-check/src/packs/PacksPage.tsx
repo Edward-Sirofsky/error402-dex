@@ -1,6 +1,9 @@
 // The Packs page: choose a pack, look at real odds and real prizes, and play demo openings.
 // A demo replays cards somebody really pulled, chosen at random from recent history, and cannot spend money.
 // Real packs only appear on Solana while they are switched on. See shop.ts and Checkout.tsx.
+import { MODE } from '../../../overload/src/rules';
+import { isPlaying, RoomBoard, RoomTicket, RoomView } from './Room';
+import { useRoom } from './useRoom';
 import type { Look } from '../look';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { averageReturn, drawPulls, sellBack } from '../../../packs/src/demo';
@@ -29,7 +32,7 @@ import './packs.css';
 
 type Loaded<T> = { data: T; at: number; stale: boolean };
 type Board = 'inside' | 'pulls';
-type Way = 'rip' | 'battle' | 'gift';
+type Way = 'rip' | 'battle' | 'gift' | 'room';
 /** One card that is already decided: a past pull to watch again, or the card out of a gift. */
 type One = { card: Pull; pack: Pack; gift?: string; note?: string; again?: boolean; /** Which pack of a friend's present this is, and how many are left after it. */ nth?: number; free?: number };
 type Pictures = Awaited<ReturnType<PackScene['loadCard']>>;
@@ -69,13 +72,13 @@ const remembered = (w: Waiting): Pack => { const none = { common: 0, uncommon: 0
 
 /** `wallet`: the connected zkSYS address, if there is one. Ripping works the same without it.
  *  `real`: given on Solana, where packs can be bought. `elsewhere`: leads to the network where they can. */
-export default function PacksPage({ look, wallet, link, real, elsewhere }: { look: Look; wallet?: string; real?: Real; elsewhere?: () => void; link?: { intent?: RipIntent; error?: string; battle?: string; gift?: string; pull?: string } }) {
+export default function PacksPage({ look, wallet, link, real, elsewhere }: { look: Look; wallet?: string; real?: Real; elsewhere?: () => void; link?: { intent?: RipIntent; error?: string; battle?: string; room?: string; gift?: string; pull?: string } }) {
   const [demo, setDemo] = useState(false), selling = !!real?.open, buying = selling && !demo, shop = useShop(real), [checkout, setCheckout] = useState<{ pack: Pack; count: number } | null>(null), [payError, setPayError] = useState(''), [saleError, setSaleError] = useState('');
   const list = useLive<Pack[]>(buying ? `till:${real!.on}` : 'list', 60_000);
   const [picked, setCategory] = useState(link?.intent ? '' : 'Pokémon'), [code, setCode] = useState(link?.intent?.pack ?? '');
   const [count, setCount] = useState(link?.intent?.count ?? 1), [autoSell, setAutoSell] = useState(link?.intent?.autoSell ?? false);
   const [board, setBoard] = useState<Board>('inside'), [tier, setTier] = useState<Tier>('epic'), [tall, setTall] = useState(false), [collection, setCollection] = useState(false);
-  const [way, setWay] = useState<Way>(link?.battle ? 'battle' : 'rip'), battling = way === 'battle', gifting = way === 'gift', [sharing, setSharing] = useState<Sharing | null>(null), [stageScene, setStageScene] = useState<PackScene | null>(null), [stageBox, setStageBox] = useState<HTMLElement | null>(null);
+  const [way, setWay] = useState<Way>(link?.battle ? 'battle' : link?.room ? 'room' : 'rip'), battling = way === 'battle', gifting = way === 'gift', rooming = way === 'room', [sharing, setSharing] = useState<Sharing | null>(null), [stageScene, setStageScene] = useState<PackScene | null>(null), [stageBox, setStageBox] = useState<HTMLElement | null>(null);
   const [phase, setPhase] = useState<Phase>('browse'), [reached, setReached] = useState(-1);
   const [opening, setOpening] = useState<Opening | null>(null), [preparing, setPreparing] = useState(false), [unwrapping, setUnwrapping] = useState(false), [problem, setProblem] = useState(link?.error ?? ''), [notice, setNotice] = useState(link?.intent ? 'Filled in from your agent’s link. Check it, then rip.' : '');
   const [rips, setRips] = useState(savedRips), [soundOn, setSoundOn] = useState(true), [flat, setFlat] = useState(false), [now, setNow] = useState(Date.now);
@@ -89,13 +92,13 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
   const pack = shown.find(p => p.code === code) ?? shown[Math.min(1, shown.length - 1)];
   const pulls = useLive<Pull[]>(pack ? `pulls?pack=${pack.code}` : null, 60_000);
   const inside = useLive<Card[]>(pack && board === 'inside' ? `cards?pack=${pack.code}&tier=${tier}` : null);
-  const noise = useCallback(() => sound.current, []), b = useBattles({ on: battling, link: link?.battle, packs, sound: noise }), g = useGifts({ on: gifting, sound: noise }), visit = useVisit(link), { gifts: free, keep: keepFree, open: openFree, seen: seenFree } = useFree();
+  const noise = useCallback(() => sound.current, []), b = useBattles({ on: battling, link: link?.battle, packs, sound: noise }), g = useGifts({ on: gifting, sound: noise }), o = useRoom({ on: rooming, link: link?.room, sound: noise }), visit = useVisit(link), { gifts: free, keep: keepFree, open: openFree, seen: seenFree } = useFree();
   useEffect(() => { if (visit.gift) keepFree(visit.gift); }, [visit.gift, keepFree]);
   /** Free packs of the kind on screen. They go before anything that costs money. */
   const present = free.find(f => f.pack.code === pack?.code);
-  const ripping = opening !== null || !['browse', 'lobby'].includes(phase) || b.fight !== null;
+  const inRoom = rooming && o.here, playing = inRoom && isPlaying(o.room), ripping = opening !== null || !['browse', 'lobby'].includes(phase) || b.fight !== null || playing;
   /** Something covers the page while the packs keep floating: a guest who just arrived, or the big screen. */
-  const onScreen = gifting && g.screen && !!g.live, covered = (visit.here || onScreen) && !ripping, away = ripping || covered;
+  const onScreen = gifting && g.screen && !!g.live, covered = (visit.here || onScreen || inRoom) && !ripping, away = ripping || covered;
 
   /** What a double click on a pack does: the same as the button. */
   const ripNow = useRef(() => {}), [touch] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
@@ -126,10 +129,10 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
   // The page behind stops scrolling while it is covered, which can change its width.
   useEffect(() => { scene.current?.setCover(covered); window.dispatchEvent(new Event('resize')); }, [covered, stageScene]);
   const box = useCallback((e: HTMLElement | null) => { cover.current = e; place3d.current(); }, []);
-  useEffect(() => { if (!battling) scene.current?.leaveArena(); }, [battling]);
+  useEffect(() => { if (!battling && !playing) scene.current?.leaveArena(); }, [battling, playing]);
   const first = useRef(true);
   useEffect(() => { scene.current?.setTheme(look, first.current); first.current = false; }, [look, flat]);
-  const show = visit.here ? visit.pack : onScreen ? g.live!.pack : pack, stand = visit.here || onScreen ? 1 : gifting ? g.live?.size ?? g.size : count;
+  const show = visit.here ? visit.pack : onScreen ? g.live!.pack : inRoom && o.room ? o.room.pack : pack, stand = visit.here || onScreen || rooming ? 1 : gifting ? g.live?.size ?? g.size : count;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the scene only cares which pack it is, not every stock change
   useEffect(() => { if (show && !ripping && !battling) void scene.current?.setPack(show, stand, visit.here); }, [show?.code, stand, ripping, battling, visit.here]);
 
@@ -216,7 +219,7 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
   const starting = useRef(start); starting.current = start;
   const watch = () => { const card = visit.gift?.mine ?? visit.shared?.card; if (card && visit.pack) void start({ card, pack: visit.pack, ...(visit.gift ? { gift: visit.gift.id, note: visit.gift.note, again: rips.some(r => r.rip === `gift-${visit.gift!.id}`) } : {}) }); };
   const leave = () => { if (visit.pack) { setCategory(visit.pack.category); setCode(visit.pack.code); } setProblem(''); visit.leave(); };
-  ripNow.current = () => { if (opening) return; if (visit.here) void unwrap(); else if (!gifting && !onScreen) void start(); };
+  ripNow.current = () => { if (opening) return; if (visit.here) void unwrap(); else if (way === 'rip') void start(); };
   const next = () => {
     if (!opening) return; const at = opening.at + 1;
     setReached(-1); setOpening({ ...opening, at }); if (scene.current) void scene.current.open(opening.rips[at].card, pictures.current[at]!); else setPhase('shown');
@@ -299,13 +302,13 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
       </aside>
 
       <section className="k-stage" ref={e => { stage.current = e; setStageBox(e); }} aria-label={battling ? 'Battle' : `${category} packs`} data-way={way} {...pointer}>
-        <div className="g-periods w-ways k-modes" role="group" aria-label="Rip, battle or gift">{([['rip', 'Rip packs'], ['battle', 'Battle'], ['gift', 'Gift']] as const).map(([id, text]) => <button key={id} aria-pressed={way === id} onClick={() => { setWay(id); setCollection(false); setNotice(''); }}>{text}</button>)}</div>
+        <div className="g-periods w-ways k-modes" role="group" aria-label="Rip, battle, gift or play with a room">{([['rip', 'Rip packs'], ['battle', 'Battle'], ['room', MODE], ['gift', 'Gift']] as const).map(([id, text]) => <button key={id} aria-pressed={way === id} onClick={() => { setWay(id); setCollection(false); setNotice(''); }}>{text}</button>)}</div>
         <h2 className={flat && !battling ? 'k-flat-title' : 'k-hidden'}>{category}</h2>
         {battling && stageBox && createPortal(<Seats b={b} scene={stageScene}/>, stageBox)}
         {pack && !flat && way === 'rip' && <span className="k-hint">{touch ? 'Double-tap' : 'Double-click'} any {money(pack.price)} pack to open it. Grab one to throw it.</span>}
       </section>
 
-      {collection ? <CollectionBoard cards={rips} packs={packs} offers={shop.offers} wallet={shop.address} on={real?.on} step={sale?.step ?? ''} problem={saleError} onSell={card => void sellOne(card)} onShare={setSharing} onClose={() => setCollection(false)}/> : battling ? <BattleBoard b={b}/> : gifting ? <GiftBoard g={g} now={now}/> : <section className="g-center k-board" aria-label="Prizes and pulls">
+      {collection ? <CollectionBoard cards={rips} packs={packs} offers={shop.offers} wallet={shop.address} on={real?.on} step={sale?.step ?? ''} problem={saleError} onSell={card => void sellOne(card)} onShare={setSharing} onClose={() => setCollection(false)}/> : battling ? <BattleBoard b={b}/> : gifting ? <GiftBoard g={g} now={now}/> : rooming ? <RoomBoard/> : <section className="g-center k-board" aria-label="Prizes and pulls">
         <div className="k-tabs"><div role="tablist" aria-label="Prizes and pulls">{([['inside', "What's inside"], ['pulls', 'Latest pulls']] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={board === id} onClick={() => setBoard(id)}>{label}</button>)}</div>
           {board === 'inside' && <span className="k-tiers" role="group" aria-label="Rarity">{[...TIERS].reverse().map(t => <button key={t} aria-pressed={tier === t} style={heat(t)} onClick={() => setTier(t)}><i/>{TIER_NAME[t]}{pack && <small>{percent(pack.odds[t])}</small>}</button>)}</span>}
           <button className="k-expand" aria-expanded={tall} onClick={() => setTall(!tall)}>{tall ? 'Show less' : 'See all'}</button>
@@ -316,7 +319,7 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
         </div>
       </section>}
 
-      <div className="k-side">{battling ? <BattleTicket b={b} shown={shown}/> : gifting ? <GiftTicket g={g} shown={shown} pack={pack} onPack={setCode}/> : <aside className="g-ticket k-ticket" aria-label="Rip packs" data-coming={!list.value && !list.error}>
+      <div className="k-side">{battling ? <BattleTicket b={b} shown={shown}/> : gifting ? <GiftTicket g={g} shown={shown} pack={pack} onPack={setCode}/> : rooming ? <RoomTicket o={o} shown={shown} pack={pack} onPack={setCode}/> : <aside className="g-ticket k-ticket" aria-label="Rip packs" data-coming={!list.value && !list.error}>
         <div className="g-ticketheading"><h3>Rip</h3>{selling ? <span className="k-money" role="group" aria-label="Real or demo packs"><button aria-pressed={!demo} onClick={() => { setDemo(false); setNotice(''); setProblem(''); }}>{real!.on === 'devnet' ? 'Test money' : 'Real'}</button><button aria-pressed={demo} onClick={() => { setDemo(true); setNotice(''); setProblem(''); }}>Demo</button></span> : <span>Demo, replays real pulls</span>}</div>
         {free.some(f => f !== present) && <div className="k-waiting" role="status"><strong>🎁 Free packs for you</strong><ul>{free.filter(f => f !== present).map(f => <li key={f.id}><span>{freeLeft(f)} × {money(f.pack.price)} {f.pack.category}</span><button className="g-secondary" onClick={() => { setCategory(f.pack.category); setCode(f.pack.code); setNotice(''); }}>Show</button></li>)}</ul></div>}
         {shop.waiting.length > 0 && <div className="k-waiting" role="status"><strong>Waiting to open</strong><ul>{shop.waiting.map(w => <li key={w.memo}><span>{money(w.price)} {w.category}</span><button className="g-secondary" disabled={!!shop.step || !!opening} onClick={() => void openWaiting(w)}>{shop.step === 'opening' ? 'Opening…' : 'Open'}</button></li>)}</ul></div>}
@@ -338,6 +341,8 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
       </div>
     </div>
     {b.fight && <Fight key={`${b.fight.battle.promise}${b.fight.from}`} fight={b.fight} b={b} scene={stageScene} sound={sound.current} onWon={won}/>}
+
+    {inRoom && <RoomView o={o} scene={stageScene} sound={sound.current} box={box} onWon={won}/>}
 
     {covered && onScreen && <GiftScreen g={g} box={box}/>}
     {covered && visit.here && <Welcome v={visit} flat={flat} box={box} busy={preparing || unwrapping} problem={problem} pointer={pointer} onOpen={() => void unwrap()} onWatch={watch} onLeave={leave}

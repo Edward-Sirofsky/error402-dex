@@ -1,7 +1,8 @@
 // Everything that moves on the Packs page: the backdrop, the floating packs and the opening. One canvas behind the page.
 // The result of an opening is decided before it starts and handed in; nothing here can influence which card comes out.
 import * as THREE from 'three';
-import type { Card, Pack } from '../../../packs/src/types';
+import type { BattlePack as PackFace } from '../../../battles/src/engine';
+import type { Card } from '../../../packs/src/types';
 import { GLOW_GLSL } from '../glow-shader';
 import { GlassField, setGlass, wantsSolid } from '../glass/field';
 import { GlassLayer, warmGlass, type Warming } from '../glass/layer';
@@ -113,7 +114,7 @@ export class PackScene {
   private bodies: Body[] = [];
   /** Packs that made way for another price and are on their way out. */
   private leaving: Body[] = [];
-  private pack: Pack | null = null; private wanted: { pack: Pack; count: number } | null = null;
+  private pack: PackFace | null = null; private wanted: { pack: PackFace; count: number } | null = null;
   /** How many packs stand in front, ready to be opened. The first of `bodies` is always the next one. */
   private chosen = 1;
   /** One pack was picked by hand and stands in front. Until then they all circle the stage as equals. */
@@ -235,11 +236,24 @@ export class PackScene {
       shine: (x, y, tier, rays, rain) => { Object.assign(this.slabPose, { x, y }); this.show.tier = tier; this.show.toRays = rays; this.show.rain = rain; this.show.flash = Math.max(this.show.flash, rays * 0.6); if (rays) this.ripple(); }, quiet: () => this.quiet(),
     };
   }
+  /** A picture of this pack as it stands on the stage, for places that show dozens of them at once. */
+  async portrait(pack: PackFace): Promise<string> {
+    const kept = this.portraits.get(pack.code); if (kept) return kept;
+    const [plate] = await Promise.all([loadPack(pack), this.metalReady]); if (this.disposed) return '';
+    const r = this.renderer, w = 384, h = w * 1.5, art = this.press.press(pack, plate, 768), skin = this.metal(art.front, pack, 0), body = new THREE.Mesh(this.shape, skin), room = new THREE.Scene(), eye = new THREE.PerspectiveCamera(20, w / h, 0.1, 40), to = new THREE.WebGLRenderTarget(w, h, { samples: 4 });
+    body.rotation.set(-0.05, -0.16, 0); room.add(body); eye.position.z = PACK_H * 1.04 / 2 / Math.tan(Math.PI / 18); skin.uniforms.uAmbient.value = 0.2; skin.uniforms.uSweep.value = 0.1;
+    const clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha(), bytes = new Uint8Array(w * h * 4); r.setClearColor(0, 0); r.setRenderTarget(to); r.clear(); r.render(room, eye); r.setRenderTarget(null); r.setClearColor(clear, alpha);
+    await r.readRenderTargetPixelsAsync(to, 0, 0, w, h, bytes).catch(() => undefined); to.dispose(); skin.dispose(); art.dispose(); this.fresh = 60;
+    const page = document.createElement('canvas'); page.width = w; page.height = h; const ctx = page.getContext('2d')!, image = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++) image.data.set(bytes.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+    ctx.putImageData(image, 0, 0); const url = page.toDataURL('image/webp', 0.9); this.portraits.set(pack.code, url); return url;
+  }
+  private portraits = new Map<string, string>();
   /** Something lies over the page while the packs keep floating, so the page's own glass goes away. */
   setCover(on: boolean) { this.covered = on ? 1 : 0; this.fresh = 60; }
   setTheme(look: Look, now = false) { this.fresh = 120; const m = this.mood; m.toDark = look === 'light' ? 0 : 1; m.toEmber = look === 'ember' ? 1 : 0; if (now) { m.dark = m.toDark; m.ember = m.toEmber; } }
   /** Fills the stage with packs of one kind; `count` of them stand in front, ready to be opened. `present`: even if it is only one. */
-  async setPack(pack: Pack, count: number, present = false) {
+  async setPack(pack: PackFace, count: number, present = false) {
     this.wanted = { pack, count };
     const [plate] = await Promise.all([loadPack(pack), this.metalReady]);
     const late = () => this.disposed || !!this.arena || this.wanted?.pack !== pack || this.wanted.count !== count; if (late()) return;

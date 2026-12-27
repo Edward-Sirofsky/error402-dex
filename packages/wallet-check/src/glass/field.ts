@@ -3,10 +3,10 @@ import type { Kind, Pane } from './layer';
 
 // Later rules win, so a chosen button can look different from its neighbours. glass.css clears the same elements' own backgrounds.
 export const RULES: [string, Kind][] = [
-  ['.g-center, .g-ticket, .g-pool-detail, .g-pool-panel, .g-transaction, .g-footer, .a-connect, .a-draft, .a-more, .a-problem, .w-panel, .w-switch, .w-pitch, .w-demo, .k-result, .k-tally footer, .f-sheet', 'panel'],
+  ['.g-center, .g-ticket, .g-pool-detail, .g-pool-panel, .g-transaction, .g-footer, .a-connect, .a-draft, .a-more, .a-problem, .w-panel, .w-switch, .w-pitch, .w-demo, .k-result, .k-tally footer, .f-sheet, .o-chat', 'panel'],
   ['.g-nav, .w-ways, .g-theme-toggle', 'bar'],
-  ['.g-field, .g-sides, .a-code, .a-asks li, .w-list li, .k-switch, .k-count, .g-mobile-switch', 'well'],
-  ['.g-connect, .g-secondary, .g-status, .n-button, .g-downarrow, .k-hint, .k-corner button, .a-agents label', 'button'],
+  ['.g-field, .g-sides, .a-code, .a-asks li, .w-list li, .k-switch, .k-count, .g-mobile-switch, .o-chat form', 'well'],
+  ['.g-connect, .g-secondary, .g-status, .n-button, .g-downarrow, .k-hint, .k-corner button, .a-agents label, .o-top button, .o-quick button, .o-fill button', 'button'],
   ['.market, .g-pool-row, .k-editions button, .g-periods button, .k-tabs button, .g-sides button, .g-mobile-switch button, .g-nav button, .k-count button', 'tile'],
   [':is(.market, .g-pool-row, .g-periods button, .k-tabs button, .g-sides button, .g-mobile-switch button, .g-nav button)[aria-pressed=true], .k-tabs button[aria-selected=true], .k-editions button[aria-checked=true], .a-agents label:has(:checked)', 'lit'],
   ['.g-action, .a-copy', 'primary'],

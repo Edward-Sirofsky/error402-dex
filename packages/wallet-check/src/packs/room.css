@@ -1,0 +1,178 @@
+/* Overload: a room over the whole page. The lobby is part of the page and has its colours; once the game runs, the lights go out. */
+html:has(.o-room) { overflow: hidden; }
+#glass402 .o-room { position: fixed; inset: 0 0 auto; z-index: 91; height: var(--tall, 100dvh); display: grid; grid-template: 'top top' auto 'main chat' minmax(0, 1fr) / minmax(0, 1fr) clamp(300px, 23vw, 470px); gap: 10px clamp(14px, 1.6vw, 30px); padding: calc(14px + env(safe-area-inset-top)) clamp(14px, 1.6vw, 30px) calc(14px + env(safe-area-inset-bottom)); box-sizing: border-box; cursor: default; touch-action: manipulation; user-select: none; -webkit-user-select: none; outline: 0; }
+#glass402 .o-room:not([data-chat=true]) { grid-template-areas: 'top top' 'main main'; }
+#glass402 .o-top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+#glass402 .o-top .g-wordmark { height: clamp(24px, 3.2vh, 40px); }
+#glass402 .o-top > span { display: flex; gap: 8px; }
+#glass402 .g-app .o-top button { width: auto; min-height: 44px; margin: 0; padding: 8px 16px; border-radius: 24px; color: var(--ink); font-size: 13px; font-weight: 550; white-space: nowrap; }
+#glass402 .o-main { grid-area: main; position: relative; min-width: 0; min-height: 0; }
+#glass402 .o-room :is(h1, h2) { margin: 0; font-family: "Anybody Variable", sans-serif; font-weight: 700; letter-spacing: -.02em; line-height: 1.05; font-variation-settings: "wdth" 118; text-wrap: balance; }
+#glass402 .o-word { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+#glass402 .o-word h1 { font-size: clamp(32px, 5vw, 76px); }
+#glass402 .o-word p { margin: 0; font-size: clamp(15px, 1.2vw, 22px); color: var(--muted); }
+#glass402#glass402 .o-word .k-result { position: relative; inset: auto; transform: none; translate: none; margin: 0; width: auto; max-width: min(620px, 100%); padding: clamp(24px, 4vh, 44px) clamp(20px, 3.4vw, 52px); display: grid; justify-items: center; gap: 12px; animation: none; } #glass402 .o-word .k-result h1 { font-size: clamp(26px, 3vw, 46px); }
+#glass402 .o-word .g-action { width: auto; margin-top: 12px; padding-inline: 34px; }
+
+/* The lobby: on a wide screen the code is large enough to be scanned from across a room. */
+#glass402 .o-lobby { display: grid; grid-template: 'join stage' minmax(0, 1fr) 'people people' auto 'do do' auto / auto minmax(0, 1fr); gap: 2vh 2vw; }
+#glass402 .o-join { grid-area: join; align-self: center; display: grid; justify-items: center; gap: 2vh; width: min(46vh, 34vw); text-align: center; }
+#glass402 .o-join > div { position: relative; width: 100%; }
+#glass402 .o-join > div::before { content: ''; position: absolute; z-index: -1; inset: -3vh -3vw; background: radial-gradient(closest-side, color-mix(in srgb, var(--pane-solid) 84%, transparent) 40%, transparent); }
+#glass402 .o-join .f-qr { width: 100%; border-radius: 3vh; box-shadow: 0 0 10vh rgba(76, 149, 228, .28); }
+#glass402 .o-join h1 { font-size: clamp(26px, 4.6vh, 66px); }
+#glass402 .o-join p { margin: 1vh 0 1.6vh; font-size: clamp(14px, 1.9vh, 26px); color: var(--muted); }
+#glass402 .o-join .f-row { justify-content: center; }
+#glass402 .g-app .o-join .f-row button { width: auto; min-height: 44px; margin: 0; padding-inline: 24px; }
+#glass402 .o-stage { grid-area: stage; margin: 0; min-height: 0; }
+#glass402 .o-people { grid-area: people; min-width: 0; }
+#glass402 .o-people p { margin: 0 0 8px; font-size: clamp(14px, 1.7vh, 22px); color: var(--muted); }
+#glass402 .o-people p b { font-size: 1.7em; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
+#glass402 .o-people ul { display: flex; flex-wrap: wrap; gap: 6px; max-height: clamp(76px, 15vh, 170px); margin: 0; padding: 0; overflow: hidden auto; list-style: none; scrollbar-width: none; }
+#glass402 .o-people ul:has(li:nth-child(26)) { padding-bottom: 14px; mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
+#glass402 .o-people li { padding: 6px 13px; border: 1px solid var(--rim); border-radius: 20px; background: color-mix(in srgb, var(--pane-solid) 74%, transparent); box-shadow: inset 0 1px 0 var(--rim-top); font-size: clamp(13px, 1.5vh, 18px); animation: o-pop .35s cubic-bezier(.2, 1.3, .4, 1) backwards; }
+#glass402 .o-people li[data-you=true] { border-color: var(--fire-rim); font-weight: 600; }
+#glass402 .o-people li[data-bot=true] { color: var(--muted); }
+#glass402 .o-people li small { margin-left: 7px; font-size: .86em; color: var(--muted); }
+#glass402 .o-do { grid-area: do; display: flex; align-items: center; gap: 12px 22px; min-width: 0; }
+#glass402 .g-app .o-do .g-action { flex: 1 1 240px; width: auto; max-width: 460px; min-height: 58px; margin: 0; font-size: 18px; font-weight: 600; }
+#glass402 .o-fill { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+#glass402 .o-fill span { margin-right: 4px; white-space: nowrap; }
+#glass402 .g-app .o-fill button { width: 48px; min-height: 44px; margin: 0; padding: 0; border-radius: 13px; color: var(--ink); font-size: 14px; font-weight: 550; font-variant-numeric: tabular-nums; }
+#glass402 .o-wait { margin: 0; font-size: 16px; line-height: 1.45; color: var(--muted); }
+#glass402 .o-wait b { font-weight: 600; color: var(--ink); }
+#glass402 .g-app .o-do .m-link { width: auto; min-height: 44px; margin: 0; padding: 8px 6px; color: var(--ink); white-space: nowrap; }
+@keyframes o-pop { from { opacity: 0; scale: .7; } }
+
+/* The game */
+#glass402 .o-show { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+#glass402 .o-head { position: relative; z-index: 2; justify-self: center; display: grid; justify-items: center; gap: 8px; text-align: center; animation: k-in .4s both; }
+#glass402 .o-head h2 { font-size: clamp(28px, 5.4vh, 84px); text-shadow: 0 2px 26px rgba(4, 7, 13, .75); }
+#glass402 .o-head p { margin: 0; text-wrap: balance; padding: 7px 18px; border-radius: 30px; background: rgba(5, 11, 20, .74); font-size: clamp(14px, 2vh, 28px); font-variant-numeric: tabular-nums; }
+#glass402 .o-head[data-result=in] p { color: #ffe2b0; box-shadow: 0 0 0 1px rgba(243, 203, 142, .6), 0 0 40px -6px rgba(226, 165, 82, .7); }
+#glass402 .o-head[data-result=out] p { box-shadow: 0 0 0 1px rgba(143, 192, 238, .5); }
+#glass402 .o-head small { padding: 4px 12px; border-radius: 20px; background: rgba(5, 11, 20, .6); font-size: 13px; color: #c3ccd8; }
+#glass402 .o-show .o-seats { position: relative; inset: auto; min-height: 0; }
+/* The price stands right under its card, however tall the window is. */
+#glass402 .o-show .o-seats > li { justify-content: center; } #glass402 .o-show .o-seats .b-ring { flex: 0 1 auto; width: 100%; aspect-ratio: 1 / 1.6; max-height: calc(100% - 78px); }
+#glass402 .o-show[data-how=mine] .o-seats .b-ring { flex: 1; aspect-ratio: auto; }
+#glass402 .o-seats > li { transition: opacity .5s, filter .5s; }
+#glass402 .o-seats > li[data-out=true] { opacity: .5; }
+#glass402 .o-seats .b-name small { border-color: rgba(143, 192, 238, .5); color: #dbe7f8; background: rgba(5, 11, 20, .7); }
+#glass402 .o-seats > li[data-out=false] .b-name small { border-color: #f3cb8e; color: #ffe2b0; }
+#glass402 .o-bars { display: flex; align-items: flex-end; justify-content: center; gap: clamp(1px, .3vw, 5px); height: clamp(52px, 11vh, 130px); width: min(900px, 100%); margin: 8px auto 0; padding: 0; list-style: none; position: relative; }
+#glass402 .o-bars li { flex: 1 1 0; max-width: 34px; height: calc(var(--share) * 100%); min-height: 4px; border-radius: 4px 4px 1px 1px; background: #3a4a60; transition: height .7s cubic-bezier(.2, .9, .3, 1), background .4s; }
+#glass402 .o-bars[data-ranked=true] li { background: color-mix(in srgb, var(--heat) 42%, #17202e); }
+#glass402 .o-bars[data-ranked=true] li[data-in=true] { background: var(--heat); }
+#glass402 .o-bars[data-ranked=true] li[data-you=true] { background: #fff; box-shadow: 0 0 18px 2px var(--heat); }
+
+/* Everybody's packs */
+#glass402 .o-wall { display: flex; width: 100%; box-sizing: border-box; flex-wrap: wrap; place-content: center; gap: 8px; padding-inline: calc((100% - var(--cols) * (var(--w) + 8px)) / 2 - 1px); margin: 10px 0 0; padding-block: 0; min-height: 0; list-style: none; overflow: hidden; }
+#glass402 .o-wall li { position: relative; width: var(--w); transition: opacity .6s .25s, filter .6s .25s; text-align: center; }
+#glass402 .o-wall li p { height: 24px; margin: 0; line-height: 24px; font-size: clamp(9px, calc(var(--w) * .2), 19px); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#glass402 .o-wall li p b:not(:empty) { display: inline-block; max-width: 100%; padding: 0 8px; border-radius: 12px; background: rgba(5, 11, 20, .74); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; vertical-align: top; } #glass402 .o-wall li p b { font-weight: 600; } #glass402 .o-wall li[data-up=false] p b { font-weight: 450; font-size: 13px; color: #c3ccd8; }
+#glass402 .o-wall li small { position: absolute; left: 50%; bottom: 31px; max-width: 96%; padding: 3px 9px; translate: -50% 0; border-radius: 12px; background: rgba(5, 11, 20, .82); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
+#glass402 .o-flip { position: relative; width: 100%; aspect-ratio: 1 / 1.62; transform: perspective(700px) rotateY(0); transform-style: preserve-3d; transition: transform .55s cubic-bezier(.3, .8, .3, 1); }
+#glass402 .o-wall li[data-up=true] .o-flip { transform: perspective(700px) rotateY(180deg); }
+#glass402 .o-flip > span { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+/* A small pack: brushed metal, a crimped edge at both ends, and the light of its price at the foot. */
+#glass402 .o-pack { display: grid; place-items: center; border-radius: 4px; overflow: hidden; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .2) 0 1px, rgba(0, 0, 0, .28) 1px 3px) top / 100% 9% no-repeat, repeating-linear-gradient(90deg, rgba(255, 255, 255, .2) 0 1px, rgba(0, 0, 0, .28) 1px 3px) bottom / 100% 9% no-repeat, radial-gradient(110% 60% at 50% 104%, var(--pack), transparent 74%), linear-gradient(104deg, #1c2532 8%, #55657a 34%, #232e3d 48%, #6b7c92 70%, #1b2430 94%); box-shadow: inset 0 0 0 1px rgba(220, 235, 255, .16), 0 6px 16px rgba(0, 3, 10, .5); }
+#glass402 .o-pack i { font-family: "Anybody Variable", sans-serif; font-style: normal; font-weight: 800; font-size: calc(var(--w) * .27); font-variation-settings: "wdth" 120; letter-spacing: -.03em; color: rgba(236, 244, 255, .9); text-shadow: 0 1px 0 rgba(0, 0, 0, .55), 0 -1px 0 rgba(255, 255, 255, .22); }
+#glass402 .o-alone { position: relative; height: min(100%, 62vh); aspect-ratio: 1 / 1.5; margin: auto; container-type: size; border-radius: 8px; } #glass402 .o-alone i { font-size: 27cqw; } #glass402 .f-over[data-flat=true] .o-stage { display: grid; place-items: center; }
+#glass402 .o-face { transform: rotateY(180deg); display: grid; place-items: center; filter: drop-shadow(0 0 calc(var(--w) * .1) color-mix(in srgb, var(--heat) 70%, transparent)); }
+#glass402 :is(.o-face, .o-pack) img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#glass402 .o-pack[data-real=true] { overflow: visible; border-radius: 0; background: none; box-shadow: none; filter: drop-shadow(0 6px 10px rgba(0, 3, 10, .55)); }
+/* A card lights up in its own colour as it turns, and its number comes right after it. */
+#glass402 .o-wall li::before { content: ''; position: absolute; z-index: -1; inset: -34% -34% 0; border-radius: 50%; background: radial-gradient(closest-side, var(--heat), transparent); opacity: 0; pointer-events: none; }
+#glass402 .o-wall li[data-up=true]::before { animation: o-flare .9s ease-out; }
+#glass402 .o-wall li[data-up=true] p b { display: inline-block; animation: k-in .3s .3s both; }
+@keyframes o-flare { 25% { opacity: .85; } 100% { opacity: 0; scale: 1.25; } }
+#glass402 .o-wall li[data-out=true] { opacity: .62; filter: brightness(.34) saturate(.3); }
+#glass402 .o-wall li[data-best=true] p b { color: #ffe2b0; }
+
+/* The end: one card in the spotlight and a pane next to it, like the end of every other pack. */
+#glass402 .o-done { display: grid; grid-template: 'head head' auto 'hero panel' minmax(0, 1fr) / minmax(0, 1fr) minmax(300px, 390px); gap: 1.6vh clamp(14px, 2.4vw, 60px); padding-right: clamp(0px, 1.6vw, 40px); }
+#glass402 .o-done .o-head { grid-area: head; } #glass402 .o-done .o-head h2 { font-size: clamp(28px, min(3.5vw, 7vh), 96px); white-space: nowrap; } #glass402 .o-done[data-won=true] .o-head h2 { color: #ffe2b0; }
+#glass402 .o-hero { grid-area: hero; display: flex; flex-direction: column; min-width: 0; min-height: 0; } #glass402 .o-hero .b-ring { position: relative; margin: 1vh 0; } #glass402 .o-hero .b-ring img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#glass402 .o-hero .b-card { flex-wrap: wrap; padding-bottom: 2vh; } #glass402 .o-hero .b-card b { font-size: 20px; } #glass402 .o-hero .b-card span { font-size: 14px; }
+#glass402 .o-done .k-result { grid-area: panel; position: relative; inset: auto; transform: none; align-self: center; width: auto; max-height: 100%; padding: 14px 20px 16px; box-sizing: border-box; overflow-y: auto; scrollbar-width: none; text-align: left; }
+#glass402 .o-rank { margin: 0 0 14px; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+#glass402 .o-rank li { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--edge); font-size: 15px; }
+#glass402 .o-rank li span { width: 34px; color: var(--muted); font-size: 14px; } #glass402 .o-rank li strong { flex: 1; min-width: 0; font-weight: 550; } #glass402 .o-rank li b { font-weight: 600; }
+#glass402 .o-rank li[data-first=true] { font-size: 19px; } #glass402 .o-rank li[data-first=true] :is(span, strong, b) { color: #ffe2b0; } #glass402 .o-rank li[data-you=true] strong { font-weight: 700; }
+#glass402 .o-mine { margin-bottom: 14px; } #glass402 .o-mine p { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 8px; font-size: 14px; font-variant-numeric: tabular-nums; } #glass402 .o-mine p strong { font-weight: 600; } #glass402 .o-mine p span { color: color-mix(in srgb, var(--ink) 80%, var(--muted)); }
+#glass402 .o-mine ul { display: flex; gap: 8px; margin: 0; padding: 2px 0; overflow: auto hidden; list-style: none; scrollbar-width: none; }
+#glass402 .o-mine li { flex: none; display: grid; justify-items: center; gap: 5px; } #glass402 .o-mine li img { height: clamp(84px, 15vh, 190px); border-radius: 5px; filter: drop-shadow(0 0 9px color-mix(in srgb, var(--heat) 55%, transparent)); } #glass402 .o-mine li b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#glass402 .o-done .k-actions .g-action { font-size: 17px; font-weight: 600; } #glass402 .o-done .o-wait { margin-top: 10px; font-size: 14px; text-align: center; } #glass402 .o-done .g-fine { margin: 10px 0 0; text-align: center; }
+
+/* The chat */
+#glass402 .o-chat { grid-area: chat; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px 14px 12px; border-radius: 26px; font-size: clamp(14px, 1.7vh, 21px); user-select: text; -webkit-user-select: text; }
+#glass402 .o-chat h3 { margin: 0 4px 8px; font-size: 15px; font-weight: 600; }
+#glass402 .o-chat ol { flex: 1; min-height: 0; margin: 0; padding: 0 4px; overflow: hidden auto; list-style: none; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; outline-offset: 2px; }
+#glass402 .o-chat li { position: relative; padding: 5px 0; line-height: 1.4; overflow-wrap: anywhere; animation: k-in .25s both; }
+#glass402 .o-chat li b { font-weight: 650; color: color-mix(in oklab, var(--accent) 46%, var(--ink)); margin-right: 3px; }
+#glass402 .o-chat li[data-who=you] b { color: var(--ink); }
+#glass402 .o-chat li small { margin-left: 6px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 10px; font-size: .78em; font-weight: 500; }
+#glass402 .o-chat .o-first { color: var(--muted); }
+#glass402 .g-app .o-chat button { width: auto; margin: 0; border-radius: 14px; color: var(--ink); font-size: 14px; }
+#glass402 .g-app .o-chat :is(.o-more, .o-rule button, .o-say button) { border: 1px solid var(--edge); background: transparent; }
+/* Only the host has it, and it stays out of sight until the pointer is on the message. On a phone a tap on the message does it. */
+#glass402 .g-app .o-chat .o-more { position: absolute; top: 2px; right: 0; min-height: 28px; padding: 0 10px; background: var(--pane-solid); opacity: 0; }
+#glass402 .g-app .o-chat :is(li:hover .o-more, .o-more:is(:focus-visible, [aria-expanded=true])) { opacity: 1; }
+#glass402 .o-rule { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; } #glass402 .g-app .o-rule button { min-height: 38px; padding: 6px 13px; }
+#glass402 .o-quick { display: flex; gap: 6px; margin: 8px 0; } #glass402 .g-app .o-quick button { flex: 1; min-width: 0; min-height: 42px; padding: 0; font-size: 17px; font-weight: 600; }
+#glass402 .o-say { display: flex; gap: 6px; padding: 5px; border: 1px solid var(--edge); border-radius: 18px; background: var(--deep); }
+#glass402 .o-say:focus-within { outline: 2px solid var(--fire-rim); outline-offset: 2px; }
+#glass402 .g-app .o-say input { flex: 1; min-width: 0; min-height: 44px; padding: 4px 6px 4px 11px; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 16px; box-sizing: border-box; }
+#glass402 .o-say input::placeholder { color: var(--muted); opacity: .95; }
+#glass402 .g-app .o-chat .o-say button { min-height: 44px; padding: 6px 16px; font-weight: 600; } #glass402 .g-app .o-chat .o-say button:not(:disabled) { border-color: var(--fire-rim); background: color-mix(in oklab, var(--fire-2) 42%, transparent); } #glass402 .g-app .o-say button:disabled { color: var(--muted); border-color: transparent; }
+#glass402 .o-no { margin: 0 4px 8px; font-size: 13.5px; line-height: 1.4; color: var(--ink); }
+
+/* On a big screen in a room everything grows, so it can be read from the back. */
+@media (min-width: 1700px) and (min-height: 900px) {
+  #glass402 .g-app .o-top button { min-height: 5vh; padding: 1vh 2.2vh; border-radius: 3vh; font-size: 1.6vh; }
+  #glass402 .o-top .g-wordmark { height: 4vh; }
+  #glass402 .o-chat { padding: 2vh; } #glass402 .o-chat h3 { font-size: 2vh; } #glass402 .g-app .o-quick button { min-height: 5.4vh; font-size: 2.3vh; } #glass402 .g-app .o-say input { min-height: 5.4vh; font-size: 1.9vh; } #glass402 .g-app .o-chat .o-say button { font-size: 1.7vh; }
+  #glass402 .g-app .o-join .f-row button { min-height: 5.2vh; padding-inline: 3vh; font-size: 1.8vh; }
+  #glass402 .o-fill { font-size: 1.8vh; } #glass402 .g-app .o-fill button { width: 6.4vh; min-height: 5.8vh; font-size: 1.9vh; } #glass402 .g-app .o-do .g-action { max-width: 60vh; min-height: 7vh; font-size: 2.3vh; border-radius: 2.2vh; } #glass402 .g-app .o-do .m-link, #glass402 .o-wait { font-size: 1.8vh; }
+  #glass402 .o-head small { font-size: 1.7vh; } #glass402 .o-seats .b-name { font-size: 2.3vh; } #glass402 .o-seats .b-name small { font-size: 1.6vh; } #glass402 .o-room .b-card { min-height: 5vh; font-size: 1.7vh; } #glass402 .o-room .b-card b { padding: .8vh 1.8vh; border-radius: 3vh; font-size: 2.3vh; } #glass402 .o-room .b-card span { border-radius: 3vh; font-size: 1.8vh; }
+  #glass402 .o-done { grid-template-columns: minmax(0, 1fr) minmax(390px, 56vh); } #glass402 .o-done .k-result { padding: 2.4vh 3vh; border-radius: 3vh; } #glass402 .o-rank li { padding: 1.3vh 0; font-size: 2vh; } #glass402 .o-rank li span { width: 5vh; font-size: 1.8vh; } #glass402 .o-rank li[data-first=true] { font-size: 2.7vh; } #glass402 .o-mine p { font-size: 1.8vh; } #glass402 .o-mine li b { font-size: 1.6vh; }
+  #glass402 .g-app .o-done .k-actions button { min-height: 6.4vh; font-size: 1.8vh; } #glass402 .g-app .o-done .k-actions .g-action { min-height: 7vh; font-size: 2.3vh; } #glass402 .g-app .o-done .k-actions small { font-size: 1.6vh; } #glass402#glass402 .g-app .o-done .g-fine, #glass402 .g-app .o-done .b-check { font-size: 1.5vh; }
+  #glass402 .b-ticks { font-size: 24vh; }
+}
+@media (max-width: 760px) {
+  #glass402 .o-room { grid-template: 'top' auto 'main' minmax(0, 1fr) 'chat' auto / minmax(0, 1fr); gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 12px calc(8px + env(safe-area-inset-bottom)); }
+  #glass402 .o-room:not([data-chat=true]) { grid-template-areas: 'top' 'main' 'main'; }
+  #glass402 .g-app .o-top button { padding-inline: 13px; } #glass402 .o-top .g-wordmark { height: 21px; }
+  #glass402 .o-chat { padding: 8px 10px 10px; border-radius: 22px; } #glass402 .o-chat h3 { display: none; }
+  /* The last few lines, like in a live stream. More of it while nothing is happening above. */
+  #glass402 .o-chat ol { flex: none; height: clamp(58px, 11vh, 104px); scrollbar-width: none; mask-image: linear-gradient(transparent, #000 16px); }
+  #glass402 .o-chat li { padding: 3px 0; }
+  #glass402 .o-quick { margin: 6px 0; } #glass402 .g-app .o-quick button { min-height: 44px; }
+  #glass402 .o-lobby { grid-template: 'join' auto 'stage' minmax(0, 1fr) 'people' auto 'do' auto / minmax(0, 1fr); gap: 10px; }
+  #glass402 .o-join { width: 100%; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; text-align: left; }
+  #glass402 .o-join .f-qr { width: 132px; border-radius: 14px; box-shadow: none; }
+  #glass402 .o-join h1 { font-size: 23px; } #glass402 .o-join p { margin: 5px 0 9px; font-size: 13.5px; line-height: 1.4; } #glass402 .o-join .f-row { justify-content: flex-start; } #glass402 .g-app .o-join .f-row button { padding-inline: 16px; }
+  /* A guest is already in: no need for the code, so the pack gets the room. */
+  #glass402 .o-room[data-host=false] .o-join > .f-qr { display: none; } #glass402 .o-room[data-host=false] .o-join { display: block; text-align: center; } #glass402 .o-room[data-host=false] .o-join h1 { display: none; } #glass402 .o-room[data-host=false] .o-join .f-row { display: none; } #glass402 .o-room[data-host=false] .o-join p { margin: 2px 0 0; font-size: 15px; color: var(--ink); }
+  #glass402 .o-people ul, #glass402 .o-people ul:has(li:nth-child(26)) { padding-bottom: 0; mask-image: none; } #glass402 .o-people ul { flex-wrap: nowrap; max-height: none; margin-inline: -12px; padding-inline: 12px; overflow: auto hidden; } #glass402 .o-people li { flex: none; } #glass402 .o-people p { margin-bottom: 6px; }
+  #glass402 .o-do { flex-wrap: wrap; justify-content: center; gap: 6px 14px; } #glass402 .g-app .o-do .g-action { flex: 1 1 100%; max-width: none; min-height: 54px; } #glass402 .o-fill { flex: 1 1 100%; } #glass402 .g-app .o-fill button { flex: 1; }
+  #glass402 .o-wait { text-align: center; } #glass402 .g-app .o-do .m-link { min-height: 40px; }
+  #glass402 .o-head p { padding: 6px 14px; line-height: 1.35; border-radius: 20px; }
+  #glass402 .o-show .o-seats { inset-block: auto; } #glass402 .o-show .o-seats:is([data-count="3"], [data-count="4"]) { gap: 26px 0; }
+  #glass402 .o-bars { height: 54px; }
+  #glass402 .o-wall { gap: 8px 5px; }
+  #glass402 .o-done { grid-template: 'head' auto 'hero' minmax(0, 1fr) 'panel' auto / minmax(0, 1fr); gap: 6px; padding: 0; } #glass402 .o-done .o-head h2 { font-size: min(6vw, 28px); } #glass402 .o-done .o-head h2 span { display: none; } #glass402 .o-done[data-won=true] .o-head h2 { font-size: min(9vw, 40px); }
+  #glass402 .o-hero .b-card { padding: 0 0 4px; flex-wrap: nowrap; } #glass402 .o-hero .b-card b { font-size: 16px; } #glass402 .o-hero .b-card span { font-size: 13px; }
+  #glass402 .o-done .k-result { width: 100%; padding: 8px 14px 10px; border-radius: 24px; } #glass402 .o-rank { margin-bottom: 8px; } #glass402 .o-rank li { padding: 6px 0; font-size: 14px; } #glass402 .o-rank li[data-first=true] { font-size: 16px; }
+  /* On a phone the winner and your own place are enough. */
+  #glass402 .o-rank li:not([data-first=true], [data-you=true], :nth-child(2)) { display: none; } #glass402 .o-rank:has([data-you=true]:nth-child(n + 3)) li:nth-child(2) { display: none; }
+  #glass402 .o-mine { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 8px; } #glass402 .o-mine p { flex: none; display: grid; gap: 2px; margin: 0; font-size: 13px; text-align: right; } #glass402 .o-mine ul { min-width: 0; } #glass402 .o-mine li { gap: 2px; } #glass402 .o-mine li img { height: 54px; border-radius: 3px; } #glass402 .o-mine li b { font-size: 12.5px; }
+  #glass402 .o-done .g-fine { margin-top: 2px; } #glass402 .o-done .o-wait { margin-top: 6px; font-size: 13px; } #glass402 .o-done .k-actions button { min-height: 46px; padding-block: 5px; }
+  /* The end needs the room for the card, so the quick buttons make way. */
+  #glass402 .o-room:has(.o-done) .o-quick { display: none; } #glass402 .o-room:has(.o-done) .o-chat ol { height: 56px; margin-bottom: 6px; }
+}
+@media (max-width: 760px) and (max-height: 700px) { #glass402 .o-people ul { display: none; } #glass402 .o-chat ol { height: 54px; } #glass402 .o-join .f-qr { width: 108px; } }
+/* A phone held sideways, or a very low window: the chat goes to the side and the lobby keeps to one row. */
+@media (min-width: 761px) and (max-height: 520px) { #glass402 .o-room { grid-template-columns: minmax(0, 1fr) 280px; } #glass402 .o-people { display: none; } #glass402 .o-quick { display: none; } #glass402 .o-chat h3 { display: none; } }
+@media (prefers-reduced-motion: reduce) { #glass402 :is(.o-people li, .o-head, .o-chat li, .o-wall li::before) { animation: none; } #glass402 .o-flip, #glass402 .o-bars li { transition: none; } }

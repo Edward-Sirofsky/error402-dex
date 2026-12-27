@@ -19,6 +19,7 @@ runs on unmodified Uniswap V2 contracts and a wrapped native test token, with te
 | `packages/sponsors` | Sponsored swaps on Avalanche: budgets, limits and the checks on payments and swaps |
 | `packages/spending` | Adds up what a wallet spent on real swaps and packs, which unlocks the third look |
 | `packages/packs`, `packages/battles` | Card pack data and demo openings; the rules and server of pack battles |
+| `packages/overload` | Overload: rooms for up to 64 players with a live chat, and its word filter |
 | `packages/gifts` | Gift links, shared pulls and their link previews |
 | `packages/agent-connector`, `packages/agent-wallet` | The tools for Claude and Codex; the practice wallet and its limits |
 | `packages/pair` | The sealed connection between the website and the 402 app |
@@ -163,6 +164,14 @@ Cards are drawn in the browser, so this is what a browser reported, and it does 
 Two to four players open the same packs, up to ten rounds; the highest total takes every card. Against bots everything happens in the browser. A private battle is joined by link and kept by the server for a week. Both are demos with cards that other people really pulled.
 
 Before anyone sits down, the server publishes a SHA-256 seal over its secret, the rounds and the full deck. The deal follows from that secret and a random number from each player's browser; a bot's number follows from the secret. “Check that it was fair” repeats the deal and compares, so a changed deck, secret or bot shows. It cannot show a server that shares its secret with one of the players, which has to be solved before real money. Players get a name automatically. The rules are in `packages/battles`.
+
+## Overload
+
+One link or QR code opens a room for up to 64 people. Everybody rips the same pack at the same second, the better half stays in, and it goes on until one is left. Everybody keeps the cards they open. Each player enters with two packs, and a game opens exactly as many as its players brought: what is left at the end belongs to the winner. Bots can fill the empty places, and whoever is late or full up watches.
+
+The rules and the server are in `packages/overload`. The deck is sealed before the first player comes in and dealt the same way as in a private battle, so everybody can check it afterwards. Rounds are handed out only seconds before they are shown. A room is deleted after a day.
+
+Every room has a live chat. The server cleans each message before anyone sees it: swear words become dots, and hate, threats, links, wallet addresses and recovery phrases are not posted at all. The host can delete messages and mute people. Nobody types a name; the room gives everyone one.
 
 ## Live testnet deployment
 

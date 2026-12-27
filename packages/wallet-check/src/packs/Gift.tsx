@@ -16,7 +16,7 @@ const SIZES = { friend: [1, 3, 5, 10, 15, MAX_FRIEND], room: [5, 10, 25, 50, 75,
 const packs = (n: number) => `${n} ${n === 1 ? 'pack' : 'packs'}`;
 const when = (at: number, now: number) => { const s = Math.max(0, (now - at) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`; };
 
-function CopyLink({ link, className }: { link: string; className: string }) {
+export function CopyLink({ link, className }: { link: string; className: string }) {
   const [copied, setCopied] = useState(false); useEffect(() => { if (!copied) return; const t = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(t); }, [copied]);
   return <button className={className} onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => document.getElementById('gift-link')?.focus())}>{copied ? 'Copied, now send it' : 'Copy link'}</button>;
 }

@@ -16,6 +16,12 @@ Pack ornaments (packs/relief) were made for error402 with an image generator.
 Sound recordings impact.mp3 and sparkle.mp3: Pixabay Content License.
 Card names, pictures and prices are supplied by Collector Crypt.
 
+Live chat filter
+obscenity (MIT). Copyright Joseph Liu.
+List of Dirty, Naughty, Obscene, and Otherwise Bad Words, by Shutterstock, Inc. and contributors, through naughty-words.
+Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/. Some entries are left out.
+@scure/bip39 (MIT). Copyright Patricio Palladino, Paul Miller.
+
 Solana and Avalanche
 Swap prices and routes: Jupiter (Solana) and KyberSwap (Avalanche). Charts: GeckoTerminal. Dollar prices: DefiLlama.
 @noble/curves and @noble/hashes (MIT). Copyright Paul Miller.
