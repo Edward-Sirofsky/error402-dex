@@ -1,6 +1,6 @@
 /* Rumble: a room over the whole page. The lobby is part of the page and has its colours; once the game runs, the lights go out. */
 html:has(.o-room) { overflow: hidden; }
-#glass402 .o-room { position: fixed; inset: 0 0 auto; z-index: 91; height: var(--tall, 100dvh); display: grid; grid-template: 'top top' auto 'main chat' minmax(0, 1fr) / minmax(0, 1fr) clamp(300px, 23vw, 470px); gap: 10px clamp(14px, 1.6vw, 30px); padding: calc(14px + env(safe-area-inset-top)) clamp(14px, 1.6vw, 30px) calc(14px + env(safe-area-inset-bottom)); box-sizing: border-box; cursor: default; touch-action: manipulation; user-select: none; -webkit-user-select: none; outline: 0; }
+#glass402 .o-room { position: fixed; inset: var(--push, 0) 0 auto; z-index: 91; height: var(--tall, 100dvh); display: grid; grid-template: 'top top' auto 'main chat' minmax(0, 1fr) / minmax(0, 1fr) clamp(300px, 23vw, 470px); gap: 10px clamp(14px, 1.6vw, 30px); padding: calc(14px + env(safe-area-inset-top)) clamp(14px, 1.6vw, 30px) calc(14px + env(safe-area-inset-bottom)); box-sizing: border-box; cursor: default; touch-action: manipulation; user-select: none; -webkit-user-select: none; outline: 0; }
 #glass402 .o-room:not([data-chat=true]) { grid-template-areas: 'top top' 'main main'; }
 #glass402 .o-top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
 #glass402 .o-top .g-wordmark { height: clamp(24px, 3.2vh, 40px); }
@@ -22,6 +22,7 @@ html:has(.o-room) { overflow: hidden; }
 #glass402 .o-join .f-qr { width: 100%; border-radius: 3vh; box-shadow: 0 0 10vh rgba(76, 149, 228, .28); }
 #glass402 .o-join h1 { font-size: clamp(26px, 4.6vh, 66px); }
 #glass402 .o-join p { margin: 1vh 0 1.6vh; font-size: clamp(14px, 1.9vh, 26px); color: var(--muted); }
+#glass402 .o-join small { display: block; margin: -1vh 0 1.6vh; font-size: clamp(13px, 1.6vh, 21px); line-height: 1.4; color: var(--muted); text-wrap: balance; }
 #glass402 .o-join .f-row { justify-content: center; }
 #glass402 .g-app .o-join .f-row button { width: auto; min-height: 44px; margin: 0; padding-inline: 24px; }
 #glass402 .o-stage { grid-area: stage; margin: 0; min-height: 0; }
@@ -45,7 +46,9 @@ html:has(.o-room) { overflow: hidden; }
 @keyframes o-pop { from { opacity: 0; scale: .7; } }
 
 /* The game */
-#glass402 .o-show { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+#glass402 .o-show { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; }
+/* The whole room or your own pack: whoever plays can change it at any time. */
+#glass402 .o-view { position: relative; z-index: 2; justify-self: center; width: max-content; margin: 10px 0 0; cursor: default; } #glass402 .g-app .o-view button { min-height: 40px; padding: 8px 20px; font-size: 14px; white-space: nowrap; }
 #glass402 .o-head { position: relative; z-index: 2; justify-self: center; display: grid; justify-items: center; gap: 8px; text-align: center; animation: k-in .4s both; }
 #glass402 .o-head h2 { font-size: clamp(28px, 5.4vh, 84px); text-shadow: 0 2px 26px rgba(4, 7, 13, .75); }
 #glass402 .o-head p { margin: 0; text-wrap: balance; padding: 7px 18px; border-radius: 30px; background: rgba(5, 11, 20, .74); font-size: clamp(14px, 2vh, 28px); font-variant-numeric: tabular-nums; }
@@ -67,9 +70,10 @@ html:has(.o-room) { overflow: hidden; }
 #glass402 .o-bars[data-ranked=true] li[data-you=true] { background: #fff; box-shadow: 0 0 18px 2px var(--heat); }
 
 /* Everybody's packs */
-#glass402 .o-wall { display: flex; width: 100%; box-sizing: border-box; flex-wrap: wrap; place-content: center; gap: 8px; padding-inline: calc((100% - var(--cols) * (var(--w) + 8px)) / 2 - 1px); margin: 10px 0 0; padding-block: 0; min-height: 0; list-style: none; overflow: hidden; }
+#glass402 .o-wall { display: flex; width: 100%; box-sizing: border-box; flex-wrap: wrap; place-content: center; gap: var(--gap); padding-inline: max(0px, calc((100% - var(--cols) * (var(--w) + var(--gap)) + var(--gap)) / 2 - 1px)); margin: 10px 0 0; padding-block: 0; min-height: 0; list-style: none; }
 #glass402 .o-wall li { position: relative; width: var(--w); transition: opacity .6s .25s, filter .6s .25s; text-align: center; }
-#glass402 .o-wall li p { height: 24px; margin: 0; line-height: 24px; font-size: clamp(9px, calc(var(--w) * .2), 19px); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#glass402 .o-wall li p { height: 24px; margin: 0; line-height: 24px; font-size: clamp(10.5px, calc(var(--w) * .2), 19px); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#glass402 .o-wall[data-tiny=true] li p { display: none; }
 #glass402 .o-wall li p b:not(:empty) { display: inline-block; max-width: 100%; padding: 0 8px; border-radius: 12px; background: rgba(5, 11, 20, .74); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; vertical-align: top; } #glass402 .o-wall li p b { font-weight: 600; } #glass402 .o-wall li[data-up=false] p b { font-weight: 450; font-size: 13px; color: #c3ccd8; }
 #glass402 .o-wall li small { position: absolute; left: 50%; bottom: 31px; max-width: 96%; padding: 3px 9px; translate: -50% 0; border-radius: 12px; background: rgba(5, 11, 20, .82); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
 #glass402 .o-flip { position: relative; width: 100%; aspect-ratio: 1 / 1.62; transform: perspective(700px) rotateY(0); transform-style: preserve-3d; transition: transform .55s cubic-bezier(.3, .8, .3, 1); }
@@ -82,12 +86,18 @@ html:has(.o-room) { overflow: hidden; }
 #glass402 .o-face { transform: rotateY(180deg); display: grid; place-items: center; filter: drop-shadow(0 0 calc(var(--w) * .1) color-mix(in srgb, var(--heat) 70%, transparent)); }
 #glass402 :is(.o-face, .o-pack) img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #glass402 .o-pack[data-real=true] { overflow: visible; border-radius: 0; background: none; box-shadow: none; filter: drop-shadow(0 6px 10px rgba(0, 3, 10, .55)); }
+/* Until its picture is there a card is a dark blank with a rim, never a hole. */
+#glass402 .o-face:not(:has(img[data-ready=true]))::after { content: ''; width: 92%; aspect-ratio: 1 / 1.62; border-radius: 6%; background: #141d2b; box-shadow: inset 0 0 0 1px rgba(200, 220, 245, .35); }
+/* Your own place in the room. */
+#glass402 .o-wall li[data-you=true] { z-index: 1; } #glass402 .o-wall li[data-you=true][data-tag=true]::after { content: 'You'; position: absolute; top: -5px; left: 50%; translate: -50% 0; padding: 1px 8px; border-radius: 9px; background: #fff; color: #0a1420; font-size: clamp(10px, calc(var(--w) * .14), 15px); font-weight: 700; line-height: 1.5; }
+#glass402 .o-wall li[data-you=true] { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 3px rgba(255, 255, 255, .45)); } #glass402 .o-wall li[data-you=true] p b:empty { display: none; }
 /* A card lights up in its own colour as it turns, and its number comes right after it. */
 #glass402 .o-wall li::before { content: ''; position: absolute; z-index: -1; inset: -34% -34% 0; border-radius: 50%; background: radial-gradient(closest-side, var(--heat), transparent); opacity: 0; pointer-events: none; }
 #glass402 .o-wall li[data-up=true]::before { animation: o-flare .9s ease-out; }
 #glass402 .o-wall li[data-up=true] p b { display: inline-block; animation: k-in .3s .3s both; }
 @keyframes o-flare { 25% { opacity: .85; } 100% { opacity: 0; scale: 1.25; } }
 #glass402 .o-wall li[data-out=true] { opacity: .62; filter: brightness(.34) saturate(.3); }
+#glass402 .o-wall li[data-you=true][data-out=true] { opacity: .92; filter: brightness(.62) saturate(.6); }
 #glass402 .o-wall li[data-best=true] p b { color: #ffe2b0; }
 
 /* The end: one card in the spotlight and a pane next to it, like the end of every other pack. */
@@ -153,6 +163,10 @@ html:has(.o-room) { overflow: hidden; }
   #glass402 .o-join { width: 100%; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; text-align: left; }
   #glass402 .o-join .f-qr { width: 132px; border-radius: 14px; box-shadow: none; }
   #glass402 .o-join h1 { font-size: 23px; } #glass402 .o-join p { margin: 5px 0 9px; font-size: 13.5px; line-height: 1.4; } #glass402 .o-join .f-row { justify-content: flex-start; } #glass402 .g-app .o-join .f-row button { padding-inline: 16px; }
+  /* The light runs right behind these lines on a phone. */
+  #glass402 .o-people p { width: max-content; padding: 2px 14px 3px; border-radius: 20px; background: color-mix(in srgb, var(--pane-solid) 80%, transparent); color: var(--ink); } #glass402 .o-fill { padding: 5px 5px 5px 14px; border-radius: 18px; box-sizing: border-box; background: color-mix(in srgb, var(--pane-solid) 80%, transparent); color: var(--ink); } #glass402 .o-wait { padding: 6px 14px; border-radius: 18px; background: color-mix(in srgb, var(--pane-solid) 80%, transparent); }
+  /* While the keyboard is open only what matters for talking stays: who is there, the packs and the start button. */
+  #glass402 .o-room[data-short=true] :is(.o-join, .o-people ul, .o-do .m-link, .o-done .k-result) { display: none; } #glass402 .o-room[data-short=true] .o-lobby { grid-template: 'stage' minmax(0, 1fr) 'people' auto 'do' auto / minmax(0, 1fr); }
   /* A guest is already in: no need for the code, so the pack gets the room. */
   #glass402 .o-room[data-host=false] .o-join > .f-qr { display: none; } #glass402 .o-room[data-host=false] .o-join { display: block; text-align: center; } #glass402 .o-room[data-host=false] .o-join h1 { display: none; } #glass402 .o-room[data-host=false] .o-join .f-row { display: none; } #glass402 .o-room[data-host=false] .o-join p { margin: 2px 0 0; font-size: 15px; color: var(--ink); }
   #glass402 .o-people ul, #glass402 .o-people ul:has(li:nth-child(26)) { padding-bottom: 0; mask-image: none; } #glass402 .o-people ul { flex-wrap: nowrap; max-height: none; margin-inline: -12px; padding-inline: 12px; overflow: auto hidden; } #glass402 .o-people li { flex: none; } #glass402 .o-people p { margin-bottom: 6px; }
@@ -161,7 +175,7 @@ html:has(.o-room) { overflow: hidden; }
   #glass402 .o-head p { padding: 6px 14px; line-height: 1.35; border-radius: 20px; }
   #glass402 .o-show .o-seats { inset-block: auto; } #glass402 .o-show .o-seats:is([data-count="3"], [data-count="4"]) { gap: 26px 0; }
   #glass402 .o-bars { height: 54px; }
-  #glass402 .o-wall { gap: 8px 5px; }
+  #glass402 .o-view { margin-top: 6px; } #glass402 .o-room .o-join small { margin: 0 0 8px; } #glass402 .o-room[data-host=false] .o-join small { margin: 3px 0 0; font-size: 13px; }
   #glass402 .o-done { grid-template: 'head' auto 'hero' minmax(0, 1fr) 'panel' auto / minmax(0, 1fr); gap: 6px; padding: 0; } #glass402 .o-done .o-head h2 { font-size: min(6vw, 28px); } #glass402 .o-done .o-head h2 span { display: none; } #glass402 .o-done[data-won=true] .o-head h2 { font-size: min(9vw, 40px); }
   #glass402 .o-hero .b-card { padding: 0 0 4px; flex-wrap: nowrap; } #glass402 .o-hero .b-card b { font-size: 16px; } #glass402 .o-hero .b-card span { font-size: 13px; }
   #glass402 .o-done .k-result { width: 100%; padding: 8px 14px 10px; border-radius: 24px; } #glass402 .o-rank { margin-bottom: 8px; } #glass402 .o-rank li { padding: 6px 0; font-size: 14px; } #glass402 .o-rank li[data-first=true] { font-size: 16px; }
@@ -172,7 +186,7 @@ html:has(.o-room) { overflow: hidden; }
   /* The end needs the room for the card, so the quick buttons make way. */
   #glass402 .o-room:has(.o-done) .o-quick { display: none; } #glass402 .o-room:has(.o-done) .o-chat ol { height: 56px; margin-bottom: 6px; }
 }
-@media (max-width: 760px) and (max-height: 700px) { #glass402 .o-people ul { display: none; } #glass402 .o-chat ol { height: 54px; } #glass402 .o-join .f-qr { width: 108px; } }
+@media (max-width: 760px) and (max-height: 700px) { #glass402 .o-people ul { display: none; } #glass402 .o-chat ol { height: 54px; } #glass402 .o-join .f-qr { width: 108px; } #glass402 .o-lobby { gap: 5px; } #glass402 .o-fill { padding-block: 2px; } #glass402 .g-app .o-do .m-link { min-height: 36px; padding-block: 4px; } }
 /* A phone held sideways, or a very low window: the chat goes to the side and the lobby keeps to one row. */
-@media (min-width: 761px) and (max-height: 520px) { #glass402 .o-room { grid-template-columns: minmax(0, 1fr) 280px; } #glass402 .o-people { display: none; } #glass402 .o-quick { display: none; } #glass402 .o-chat h3 { display: none; } }
+@media (min-width: 761px) and (max-height: 520px) { #glass402 .o-view { position: absolute; top: -54px; left: 206px; margin: 0; } #glass402 .g-app .o-view button { min-height: 34px; padding: 6px 15px; font-size: 13px; } #glass402 .o-join small { display: none; } #glass402 .o-room { grid-template-columns: minmax(0, 1fr) 280px; } #glass402 .o-people { display: none; } #glass402 .o-quick { display: none; } #glass402 .o-chat h3 { display: none; } }
 @media (prefers-reduced-motion: reduce) { #glass402 :is(.o-people li, .o-head, .o-chat li, .o-wall li::before) { animation: none; } #glass402 .o-flip, #glass402 .o-bars li { transition: none; } }

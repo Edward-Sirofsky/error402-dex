@@ -101,6 +101,14 @@ const SHOW: Record<Card['tier'], { rays: number; rings: number[]; rain: number; 
 };
 const EMBERS = 1200;
 
+const FLIPPED: ImageBitmapOptions = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+let turning: Promise<boolean> | null = null;
+/** Whether this browser turns a picture upside down while it unpacks it, the way the graphics card wants it. Older ones ignore that, so it is tried once on two pixels. */
+const turns = () => turning ??= (async () => {
+  if (typeof createImageBitmap !== 'function') return false; const page = document.createElement('canvas'); page.width = 1; page.height = 2; const ctx = page.getContext('2d', { willReadFrequently: true })!; ctx.fillStyle = '#f00'; ctx.fillRect(0, 0, 1, 1); ctx.fillStyle = '#00f'; ctx.fillRect(0, 1, 1, 1);
+  const file = await new Promise<Blob | null>(done => page.toBlob(done)); const bitmap = await createImageBitmap(file!, FLIPPED); ctx.drawImage(bitmap, 0, 0); bitmap.close(); return ctx.getImageData(0, 0, 1, 1).data[2]! > 128;
+})().catch(() => false);
+
 export class PackScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -230,25 +238,41 @@ export class PackScene {
       calm: this.calm, sound: this.sound, scene: this.scene, backScene: this.backScene, mood: this.mood, look: this.look,
       get view() { return me.view; }, get time() { return me.time; }, get fast() { return me.fast; }, set fast(on) { me.fast = on; },
       toWorld: (x, y) => this.toWorld(x, y), unit: () => this.unit(), sweep: () => this.sweep(), phase: phase => this.setPhase(phase),
-      press: async pack => { const plate = await loadPack(pack); return this.disposed ? null : this.press.press(pack, plate, 768); }, body: (pack, art) => this.create(pack, art, 0), removeBody: b => this.remove(b), slab: images => this.makeSlab(images), dropSlab: slab => this.drop(slab), fade: (slab, show) => this.fade(slab, show),
+      press: pack => this.pressed(pack), body: (pack, art) => this.create(pack, art, 0), removeBody: b => this.remove(b), slab: images => this.makeSlab(images), dropSlab: slab => this.drop(slab), fade: (slab, show) => this.fade(slab, show),
       tween: (d, f, e) => this.tween(d, f, e), halo: () => { const h = new THREE.Mesh(this.halo.geometry, this.halo.material.clone()); this.scene.add(h); return h; },
       burst: (x, y, count, speed, heat) => { this.slabPose.x = x; this.slabPose.y = y; this.burst(count, speed, heat); }, ember: (...a) => this.ember(...a),
       shine: (x, y, tier, rays, rain) => { Object.assign(this.slabPose, { x, y }); this.show.tier = tier; this.show.toRays = rays; this.show.rain = rain; this.show.flash = Math.max(this.show.flash, rays * 0.6); if (rays) this.ripple(); }, quiet: () => this.quiet(),
     };
   }
   /** A picture of this pack as it stands on the stage, for places that show dozens of them at once. */
-  async portrait(pack: PackFace): Promise<string> {
-    const kept = this.portraits.get(pack.code); if (kept) return kept;
-    const [plate] = await Promise.all([loadPack(pack), this.metalReady]); if (this.disposed) return '';
-    const r = this.renderer, w = 384, h = w * 1.5, art = this.press.press(pack, plate, 768), skin = this.metal(art.front, pack, 0), body = new THREE.Mesh(this.shape, skin), room = new THREE.Scene(), eye = new THREE.PerspectiveCamera(20, w / h, 0.1, 40), to = new THREE.WebGLRenderTarget(w, h, { samples: 4 });
+  portrait(pack: PackFace): Promise<string> {
+    let job = this.portraits.get(pack.code); if (!job) { job = this.takePortrait(pack); this.portraits.set(pack.code, job); job.then(url => { if (!url) this.portraits.delete(pack.code); }, () => this.portraits.delete(pack.code)); } return job;
+  }
+  /** Everything a room needs of this pack, made while people are still coming in. Nothing has to be made once the count is running. */
+  async prepare(pack: PackFace) {
+    await this.portrait(pack).catch(() => ''); if (this.disposed || this.spare?.code === pack.code) return;
+    const art = await this.pressed(pack); if (art) this.keep(pack.code, art);
+  }
+  /** A pack that was pressed ahead of time, for the next one who asks for it. */
+  private spare: { code: string; art: Pressed } | null = null;
+  private keep(code: string, art: Pressed) { this.spare?.art.dispose(); this.spare = { code, art }; }
+  private async pressed(pack: Face): Promise<Pressed | null> {
+    const plate = await loadPack(pack); if (this.disposed) return null;
+    if (this.spare?.code === pack.code) { const { art } = this.spare; this.spare = null; return art; } return this.press.press(pack, plate, 768);
+  }
+  private async takePortrait(pack: PackFace): Promise<string> {
+    await this.metalReady; const art = await this.pressed(pack); if (!art) return '';
+    const r = this.renderer, w = 384, h = w * 1.5, skin = this.metal(art.front, pack, 0), body = new THREE.Mesh(this.shape, skin), room = new THREE.Scene(), eye = new THREE.PerspectiveCamera(20, w / h, 0.1, 40), to = new THREE.WebGLRenderTarget(w, h, { samples: 4 });
     body.rotation.set(-0.05, -0.16, 0); room.add(body); eye.position.z = PACK_H * 1.04 / 2 / Math.tan(Math.PI / 18); skin.uniforms.uAmbient.value = 0.2; skin.uniforms.uSweep.value = 0.1;
+    r.setRenderTarget(to); const made = r.compileAsync(room, eye); r.setRenderTarget(null); await made.catch(() => undefined); if (this.disposed) return '';
     const clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha(), bytes = new Uint8Array(w * h * 4); r.setClearColor(0, 0); r.setRenderTarget(to); r.clear(); r.render(room, eye); r.setRenderTarget(null); r.setClearColor(clear, alpha);
-    await r.readRenderTargetPixelsAsync(to, 0, 0, w, h, bytes).catch(() => undefined); to.dispose(); skin.dispose(); art.dispose(); this.fresh = 60;
+    await r.readRenderTargetPixelsAsync(to, 0, 0, w, h, bytes).catch(() => undefined); to.dispose(); skin.dispose(); if (this.disposed) { art.dispose(); return ''; } this.keep(pack.code, art); this.fresh = 60;
     const page = document.createElement('canvas'); page.width = w; page.height = h; const ctx = page.getContext('2d')!, image = ctx.createImageData(w, h);
     for (let y = 0; y < h; y++) image.data.set(bytes.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
-    ctx.putImageData(image, 0, 0); const url = page.toDataURL('image/webp', 0.9); this.portraits.set(pack.code, url); return url;
+    ctx.putImageData(image, 0, 0);
+    return new Promise(done => page.toBlob(blob => { if (!blob) { done(''); return; } const read = new FileReader(); read.onload = () => done(String(read.result)); read.onerror = () => done(''); read.readAsDataURL(blob); }, 'image/webp', 0.9));
   }
-  private portraits = new Map<string, string>();
+  private portraits = new Map<string, Promise<string>>();
   /** Something lies over the page while the packs keep floating, so the page's own glass goes away. */
   setCover(on: boolean) { this.covered = on ? 1 : 0; this.fresh = 60; }
   setTheme(look: Look, now = false) { this.fresh = 120; const m = this.mood; m.toDark = look === 'light' ? 0 : 1; m.toEmber = look === 'ember' ? 1 : 0; if (now) { m.dark = m.toDark; m.ember = m.toEmber; } }
@@ -458,15 +482,24 @@ export class PackScene {
     });
     const empty = () => new Promise<HTMLImageElement>((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('The card picture did not load.')); i.src = NO_PICTURE; });
     const [front, back] = await Promise.all([!card.front && must ? empty() : must ? load(card.front).catch(empty) : load(card.front), card.back ? load(card.back).catch(() => null) : null]);
-    return { front, back };
+    await Promise.all([this.unpack(front), back && this.unpack(back)]); return { front, back };
   }
+  /** Card pictures on their way to the graphics card. They are unpacked in the background and sent one per frame, as several at once would hold up the page. */
+  private stock = new Map<HTMLImageElement, THREE.Texture>(); private queue: THREE.Texture[] = [];
+  private async unpack(image: HTMLImageElement) {
+    // Given the file instead of the picture, the browser unpacks it next to the page. The file is still in its cache from a moment ago.
+    if (image.src.startsWith('data:') || !await turns()) return; const bitmap = await fetch(image.src, { signal: AbortSignal.timeout(4000) }).then(r => r.ok ? r.blob() : Promise.reject(new Error())).then(file => createImageBitmap(file, FLIPPED)).catch(() => null); if (!bitmap) return; if (this.disposed) { bitmap.close(); return; }
+    const t = new THREE.Texture(bitmap as never); t.flipY = false; t.anisotropy = 8; t.needsUpdate = true; t.addEventListener('dispose', () => bitmap.close()); const twin = this.stock.get(image); if (twin) this.toss(twin);
+    this.stock.set(image, t); this.queue.push(t); if (this.stock.size > 24) { const [old, unused] = this.stock.entries().next().value!; this.stock.delete(old); this.toss(unused); }
+  }
+  private toss(t: THREE.Texture) { const i = this.queue.indexOf(t); if (i >= 0) this.queue.splice(i, 1); t.dispose(); }
   private buildSlab(images: { front: HTMLImageElement; back: HTMLImageElement | null }) { this.clearSlab(); this.slab = this.makeSlab(images); }
   private face(map: THREE.Texture | null, aspect: number) { return new THREE.ShaderMaterial({ transparent: true, vertexShader: cardVertex, fragmentShader: cardFragment, uniforms: { uRamp: { value: vec3s(DARK) }, uMap: { value: map }, uHot: { value: 0 }, uHeat: { value: 0 }, uRim: { value: 0 }, uSweep: { value: 2 }, uAspect: { value: aspect }, uShow: { value: 1 } } }); }
   private rim() { return new THREE.MeshBasicMaterial({ color: '#b9cbe0', transparent: true, opacity: 1 }); }
   /** `images` is null when the picture did not load: the card is then the same on both sides. */
   private makeSlab(images: { front: HTMLImageElement; back: HTMLImageElement | null } | null): Slab {
     const aspect = images ? clamp(images.front.naturalHeight / Math.max(1, images.front.naturalWidth), 0.6, 2) : 1.6, width = Math.min(1.66, 2.7 / aspect), height = width * aspect;
-    const texture = (source: TexImageSource) => { const t = new THREE.Texture(source as HTMLImageElement); t.anisotropy = 8; t.needsUpdate = true; return t; };
+    const texture = (source: TexImageSource) => { const sent = this.stock.get(source as HTMLImageElement); if (sent) { this.stock.delete(source as HTMLImageElement); return sent; } const t = new THREE.Texture(source as HTMLImageElement); t.anisotropy = 8; t.needsUpdate = true; return t; };
     const plain = cardBack(), textures = [texture(images?.front ?? plain), texture(images?.back ?? plain)];
     const front = this.face(textures[0], aspect), back = this.face(textures[1], aspect), plane = new THREE.PlaneGeometry(width, height), group = new THREE.Group();
     const a = new THREE.Mesh(plane, front), b = new THREE.Mesh(plane, back); a.position.z = 0.032; b.position.z = -0.032; b.rotation.y = Math.PI;
@@ -478,7 +511,7 @@ export class PackScene {
   private clearSlab() { if (this.slab) this.drop(this.slab); this.slab = null; this.retired.forEach(slab => this.drop(slab)); }
   private drop(slab: Slab) {
     this.retired.delete(slab); this.scene.remove(slab.group); slab.group.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
-    slab.textures.forEach(t => t.dispose()); slab.front.dispose(); slab.back.dispose(); slab.edge.dispose();
+    slab.textures.forEach(t => this.toss(t)); slab.front.dispose(); slab.back.dispose(); slab.edge.dispose();
   }
   private fade(slab: Slab, show: number) { slab.front.uniforms.uShow.value = slab.back.uniforms.uShow.value = show; slab.edge.opacity = show; }
   /** The finished card slips away to the side while the next pack is on its way. */
@@ -648,6 +681,7 @@ export class PackScene {
     if (this.disposed) return;
     this.frame = requestAnimationFrame(this.tick);
     const raw = (now - this.last) / 1000, dt = Math.min(0.05, raw); this.last = now; if (!this.ready) return;
+    const next = this.queue.shift(); if (next) this.renderer.initTexture(next);
     // Phones use the browser's own glass on this page, so there it is never prepared at all.
     if (this.host && !this.glass && this.still.matches) {
       const gl = this.renderer.getContext() as WebGL2RenderingContext, made = this.warm ??= warmGlass(gl);
@@ -790,6 +824,7 @@ export class PackScene {
 
   dispose() {
     this.arena?.dispose(); this.arena = null; this.disposed = true; cancelAnimationFrame(this.frame); document.removeEventListener('visibilitychange', this.visibility); ++this.run; this.tweens.clear();
+    this.stock.forEach(t => this.toss(t)); this.stock.clear(); this.spare?.art.dispose(); this.spare = null;
     this.clearSlab(); const all = [...this.bodies, ...this.leaving]; this.bodies = []; this.leaving = []; all.forEach(b => this.remove(b)); this.press.dispose(); this.shape.dispose(); this.flat.dispose(); this.shadeSkin.dispose(); this.samples.forEach(m => m.dispose()); this.fieldMap.dispose(); this.coldMap.dispose(); this.backdrop.dispose(); this.embers.points.geometry.dispose(); this.embers.points.material.dispose(); this.halo.geometry.dispose(); this.halo.material.dispose(); this.aura.geometry.dispose(); this.aura.material.dispose();
     this.panes?.dispose(); this.glass?.dispose(); this.warm?.drop(); this.panes = this.glass = this.warm = null; setGlass(wantsSolid() ? 'solid' : 'css');
     this.renderer.dispose(); this.renderer.forceContextLoss(); // browsers allow only a few 3D canvases at a time

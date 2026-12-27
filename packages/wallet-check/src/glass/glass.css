@@ -53,7 +53,7 @@
 @media(prefers-reduced-motion:no-preference){#glass402#glass402 .g-app :is(.g-action,.g-secondary,.g-connect,.n-button,.a-copy){transition:transform .22s cubic-bezier(.2,.8,.3,1);}#glass402#glass402 .g-app :is(.g-action,.g-secondary,.g-connect,.n-button,.a-copy):active:not(:disabled){transform:scale(.975);}}
 
 /* An opening is always dark, whichever theme the page is in. */
-#glass402#glass402 .k-opening{--rim:rgba(226,238,255,.13);--rim-top:rgba(236,244,255,.3);--clear:rgba(12,16,24,.62);--deep:rgba(4,7,13,.5);--pane-solid:#0f1218;--quiet:#d6d9e2;}
+#glass402#glass402 .k-opening{--rim:rgba(226,238,255,.13);--rim-top:rgba(236,244,255,.3);--clear:rgba(12,16,24,.62);--deep:rgba(4,7,13,.5);--pane-solid:#0f1218;--quiet:#d6d9e2;}#glass402#glass402 .daylight .k-opening{--lift:rgba(210,226,255,.07);}
 
 /* The last trades fade out before they reach the glowing edge of the pane. */
 @media(min-width:1051px) and (min-height:650px){#glass402#glass402 .g-app[data-page=trade] .g-trades{margin-bottom:10px;padding-bottom:0;scrollbar-width:none;mask-image:linear-gradient(#000 calc(100% - 20px),transparent);}}

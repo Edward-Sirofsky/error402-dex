@@ -24,7 +24,7 @@ async function ask<T = Answer>(id: string, query: string, body?: object): Promis
 
 export function useRoom({ on, link, sound }: { on: boolean; link?: string; sound: () => PackSound | null }) {
   const [room, setRoom] = useState<Room | null>(null), [chat, setChat] = useState<Message[]>([]), [here, setHere] = useState(!!link), [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [said, setSaid] = useState(''), [plays, setPlays] = useState(true);
-  const now = useRef<Room | null>(null), last = useRef(0), entered = useRef(''), sat = useRef(0), wants = useRef(true), sending = useRef(false);
+  const now = useRef<Room | null>(null), last = useRef(0), entered = useRef(''), sat = useRef(0), wants = useRef(true), sending = useRef(false), stir = useRef(0);
 
   /** Puts an answer together with what is already known: the rounds and messages it brings are only the new ones. */
   const take = useCallback((a: Answer) => {
@@ -32,6 +32,7 @@ export function useRoom({ on, link, sound }: { on: boolean; link?: string; sound
     if (same && (a.room.game < old.game || (a.room.game === old.game && a.room.now < old.now))) return; // overtaken by a newer answer
     const known: Round[] = same && old.game === a.room.game ? old.rounds : [], rounds = [...known.slice(0, a.room.from), ...a.room.rounds], next: Room = { ...a.room, from: 0, rounds: rounds.length < known.length ? known : rounds };
     if (same && next.state === 'waiting' && next.players.length > old.players.length && old.state === 'waiting') sound()?.join();
+    if (!same || a.chat.length || next.state !== old.state || next.players.length !== old.players.length) stir.current = Date.now();
     now.current = next; setRoom(next); if (!same) last.current = 0;
     const fresh = a.chat.filter(m => m.n > last.current); last.current = Math.max(last.current, ...a.chat.map(m => m.n));
     if (!same) setChat(a.chat); else if (fresh.length || a.gone.length) setChat(list => { const gone = new Set(a.gone), left = list.filter(m => !gone.has(m.n)); return fresh.length || left.length < list.length ? [...left, ...fresh].slice(-150) : list; });
@@ -56,7 +57,9 @@ export function useRoom({ on, link, sound }: { on: boolean; link?: string; sound
         // The next game in the same room: everybody who is still here and wants to play sits down again, with a new number.
         const fresh = now.current!; if (!gone && fresh.state === 'waiting' && fresh.me && !fresh.me.plays && wants.current && sat.current < fresh.game) { sat.current = fresh.game; take(await ask(id, '', { do: 'play', id, seed: newSeed() })); }
       } catch (error) { if (gone) return; const e = error as Refused; if (e.status === 404) { setProblem(e.message); return; } if (++misses > 2 && e.status === 0) setProblem(e.message); }
-      if (!gone) again(Math.min(10_000, (now.current?.every ?? 1500) * (1 + misses) * (0.85 + Math.random() * 0.3)));
+      // While people sit and wait and nothing happens, the page asks less often. Still often enough to hear of the start before the count.
+      const r2 = now.current, every = r2?.every ?? 1500, quiet = (r2?.state === 'waiting' || r2?.state === 'over') && Date.now() - stir.current > 20_000;
+      if (!gone) again(Math.min(10_000, (quiet ? Math.max(every, 4000) : every) * (1 + misses) * (0.85 + Math.random() * 0.3)));
     };
     again(now.current?.every ?? 1500); const back = () => { if (!document.hidden) again(0); }; document.addEventListener('visibilitychange', back);
     return () => { gone = true; clearTimeout(timer); document.removeEventListener('visibilitychange', back); };

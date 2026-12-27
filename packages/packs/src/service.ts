@@ -51,7 +51,8 @@ export function createPacksService({ fetch: get = fetch, now = Date.now, share =
     try { /* 'manual' leaves a redirect as a refused answer. Cloudflare Workers reject 'error'. */ response = await get(IMAGE_ORIGIN + id, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) }); } catch { throw new HttpError(502, 'The picture did not load.'); }
     const type = response.headers.get('content-type')?.split(';')[0]!.trim() ?? '';
     if (!response.ok || !/^image\/(webp|jpeg|png|avif)$/.test(type)) throw new HttpError(502, 'The picture did not load.');
-    const body = await response.arrayBuffer();
+    // A picture can also stop halfway. The page then asks once more.
+    const body = await response.arrayBuffer().catch(() => { throw new HttpError(502, 'The picture did not load.'); });
     if (body.byteLength > MAX_IMAGE_BYTES) throw new HttpError(502, 'The picture is too large.');
     return new Response(body, { headers: { 'content-type': type, 'cache-control': 'public, max-age=86400, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" } });
   }

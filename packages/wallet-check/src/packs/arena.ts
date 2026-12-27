@@ -66,6 +66,9 @@ export class Arena {
   price = 0;
 
   /** Nobody is playing on the stage itself, so the lights between the players are out. */
+  private veiled = false;
+  /** Whoever plays looks at the whole room instead of their own pack: this round goes on without being seen or heard. */
+  veil() { this.veiled = true; this.hands.fast = true; this.hands.quiet(); }
   private alone = false; private seen = 1; private tide = 0; private base: { heat: number; rise: number } | null = null;
   constructor(private hands: Hands) {
     this.wall = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: wallFragment, uniforms: {
@@ -73,7 +76,7 @@ export class Arena {
     this.wall.renderOrder = 1; this.wall.visible = false; hands.backScene.add(this.wall);
   }
   /** Every pack that is on show right now, for the light and the shadows. */
-  get bodies(): Body[] { return [...this.lanes.flatMap(l => l.pack ? [l.pack, ...l.fan] : l.fan), ...this.leaving.map(x => x.b)]; }
+  get bodies(): Body[] { return this.veiled ? [] : [...this.lanes.flatMap(l => l.pack ? [l.pack, ...l.fan] : l.fan), ...this.leaving.map(x => x.b)]; }
 
   private lane(): Lane {
     const field = new HeatField(), map = new THREE.DataTexture(field.bytes, GRID_W, GRID_H); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
@@ -128,7 +131,7 @@ export class Arena {
   /** The page makes way. The packs that lie ready glide to their places in round one. */
   async begin(areas: Rect[], first: Face) {
     // One player alone has nobody to push against: their pack burns over the same light as a single rip.
-    ++this.wish; this.fighting = true; this.alone = areas.length < 2; if (this.alone) { this.base ??= { heat: this.hands.mood.heat, rise: this.hands.mood.rise }; this.horizon(0.24, 0.42); } if (!this.arts.has(first.code)) { await this.ready([first]); if (this.gone || !this.fighting) return; }
+    ++this.wish; this.fighting = true; this.veiled = false; this.alone = areas.length < 2; if (this.alone) { this.base ??= { heat: this.hands.mood.heat, rise: this.hands.mood.rise }; this.horizon(0.24, 0.42); } if (!this.arts.has(first.code)) { await this.ready([first]); if (this.gone || !this.fighting) return; }
     this.hands.fast = false; this.hands.phase('battle'); this.count(areas.length); this.place(areas);
     for (const l of this.lanes) { l.heat = COLD; l.weight = 0; l.fan.forEach((b, i) => { if (i) this.throwOff(b); }); l.pack = l.fan[0] ?? null; l.fan = []; l.code = ''; if (!l.pack) { l.pack = this.hands.body(first, this.art(first)); l.pack.p.set(l.x, l.y + VIEW, 0); l.pack.rot.set(-0.7, 1.6, 0.35); l.pack.scale = this.packSize(l); } l.from = { p: l.pack.p.clone(), rot: l.pack.rot.clone(), scale: l.pack.scale }; }
     this.hands.sound.clear(); const from = this.hands.mood.immersive;
@@ -136,7 +139,7 @@ export class Arena {
   }
   /** The same dark room without any players in it: the page lays every card out itself, over the light that also burns under a single pack. */
   dim(price: number) {
-    ++this.wish; this.fighting = true; this.alone = true; const h = this.hands; h.fast = false; h.phase('battle'); this.count(0); this.base ??= { heat: h.mood.heat, rise: h.mood.rise }; const from = h.mood.immersive;
+    ++this.wish; this.fighting = true; this.alone = true; this.veiled = false; const h = this.hands; h.fast = false; h.phase('battle'); this.count(0); this.base ??= { heat: h.mood.heat, rise: h.mood.rise }; const from = h.mood.immersive;
     void h.tween(h.calm ? 0.2 : 0.7, k => { h.mood.immersive = from + (1 - from) * k; }, ease.linear); this.horizon(0.2 + 0.24 * price, 0.42);
   }
   /** How hot the light at the foot of the room is, and how far up it reaches. */
@@ -231,12 +234,12 @@ export class Arena {
         const drift = h.calm ? 0 : 0.05; b.p.x += (b.home.x + Math.sin(t * 0.5 + b.seed) * drift - b.p.x) * near; b.p.y += (b.home.y + Math.cos(t * 0.6 + b.seed) * drift - b.p.y) * near; b.p.z += (b.home.z - b.p.z) * near; b.scale += (b.toScale - b.scale) * near;
         b.rot.x += (h.look.y * 0.18 - b.rot.x) * near; b.rot.y += (h.look.x * 0.32 + (n % 2 ? -0.14 : 0.14) - b.rot.y) * near; b.rot.z += (b.lean - b.rot.z) * near; this.pose(b);
       }
-      if (l.pack) this.pose(l.pack);
+      if (l.pack) { this.pose(l.pack); if (this.veiled) l.pack.group.visible = false; }
       if (l.melting) {
         for (let n = Math.max(1, Math.round(this.pace)); n > 0; n--) l.field.step(dt); l.map.needsUpdate = true; l.pack?.skins.forEach(s => { s.uniforms.uInner.value = Math.min(1, 0.25 + l.field.melted * 2); });
-        if (!h.calm && l.pack) for (let i = l.field.fire ? Math.round(24 / this.lanes.length) : 3; i > 0; i--) { const e = l.field.edge(); if (!e) break; h.ember(l.x + (e.u - 0.5) * PACK_W * l.pack.scale, l.y + (e.v - 0.5) * PACK_H * l.pack.scale, 0.2, (Math.random() - 0.5) * 2, 0.6 + Math.random() * 2.2, Math.random(), 0.03 + Math.random() ** 4 * 0.12, 0.4 + Math.random() * 1.1); }
+        if (!h.calm && l.pack && !this.veiled) for (let i = l.field.fire ? Math.round(24 / this.lanes.length) : 3; i > 0; i--) { const e = l.field.edge(); if (!e) break; h.ember(l.x + (e.u - 0.5) * PACK_W * l.pack.scale, l.y + (e.v - 0.5) * PACK_H * l.pack.scale, 0.2, (Math.random() - 0.5) * 2, 0.6 + Math.random() * 2.2, Math.random(), 0.03 + Math.random() ** 4 * 0.12, 0.4 + Math.random() * 1.1); }
       }
-      const s = l.slab; l.halo.visible = !!s && s.group.visible;
+      const s = l.slab; if (s && this.veiled) s.group.visible = false; l.halo.visible = !!s && s.group.visible;
       if (s) {
         const inside = !!l.pack, size = (inside ? l.pack!.scale * INSIDE : this.slabSize(l)) * (1 - l.shrink * 0.72), old = s.group.scale.x, jolt = () => (Math.random() - 0.5) * l.tremble, float = h.calm || inside ? 0 : Math.sin(t * 1.1 + n * 1.7) * 0.05;
         s.group.scale.setScalar(inside || l.shrink ? size : old + (size - old) * near);

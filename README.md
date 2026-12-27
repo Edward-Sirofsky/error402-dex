@@ -167,7 +167,9 @@ Before anyone sits down, the server publishes a SHA-256 seal over its secret, th
 
 ## Rumble
 
-One link or QR code opens a room for up to 64 people. Everybody rips the same pack at the same second, the better half stays in, and it goes on until one is left. Everybody keeps the cards they open. Each player enters with two packs, and a game opens exactly as many as its players brought: what is left at the end belongs to the winner. Bots can fill the empty places, and whoever is late or full up watches.
+One link or QR code opens a room for up to 64 people. Everybody rips the same pack at the same second, the better half stays in, and it goes on until one is left. Everybody keeps the cards they open. Each player enters with two packs, and a game opens exactly as many as its players brought: what is left at the end belongs to the winner. Whoever goes out in round 1 has opened one pack, and their second one stays in the game. Bots can fill the empty places, and whoever is late or full up watches.
+
+The host sees everyone's packs while playing, like a streamer. Everybody else starts with their own pack and can change over at any time. A full room looks at thousands of card pictures, so there they come straight from the supplier's picture server.
 
 The rules and the server are in `packages/rumble`. The deck is sealed before the first player comes in and dealt the same way as in a private battle, so everybody can check it afterwards. Rounds are handed out only seconds before they are shown. A room is deleted after a day.
 

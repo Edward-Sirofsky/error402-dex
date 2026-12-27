@@ -3,7 +3,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { ENTRY, MODE, nameOf, type Room } from '../../rumble/src/rules';
-import { isPlaying, nth, RoomBoard, RoomTicket, RoomView } from '../src/packs/Room';
+import headers from '../public/_headers?raw';
+import { IMAGE_ORIGIN } from '../../packs/src/normalize';
+import { fitWall, howOf, isPlaying, nth, RoomBoard, RoomTicket, RoomView, seatsOf } from '../src/packs/Room';
 import { placeNow, roomToReturnTo, setPlace } from '../src/packs/room-link';
 import type { RoomDesk } from '../src/packs/useRoom';
 
@@ -30,6 +32,23 @@ describe('Rumble on the page', () => {
     expect(view(desk({ room: room(), host: true, chat: [{ n: 1, who: 3, text: 'hi' }] }))).toContain(`Moderate the message from ${nameOf(id, 3)}`);
   });
   it('explains a room that is closed or gone', () => { expect(text(view(desk({ room: room({ state: 'closed' }) })))).toContain('This room is closed'); expect(text(view(desk({ problem: 'This room does not exist any more.' })))).toContain('does not exist any more'); });
+  it('says before anybody joins what going out first costs', () => {
+    const line = 'If you go out in round 1, your second pack stays in the game.'; expect(text(renderToStaticMarkup(createElement(RoomBoard)))).toContain(line);
+    for (const host of [true, false]) expect(text(view(desk({ room: room(), host })))).toContain(line);
+  });
+  it('shows whoever plays their own pack or the whole room, and everybody the last four', () => {
+    const round = (n: number, win?: true) => ({ order: Array.from({ length: n }, (_, i) => n - i), cards: [], keep: n >> 1, ...(win ? { win } : {}) });
+    expect(howOf(round(16), 5, true)).toBe('all'); expect(howOf(round(16), 5, false)).toBe('mine'); expect(howOf(round(16), 0, false)).toBe('all'); expect(howOf(round(16), 17, false)).toBe('all');
+    for (const wide of [true, false]) { expect(howOf(round(4), 2, wide)).toBe('few'); expect(howOf(round(5, true), 5, wide)).toBe('all'); }
+    expect(seatsOf(round(16), 5, 'mine')).toEqual([11]); expect(seatsOf(round(3), 1, 'few')).toEqual([2, 1, 0]);
+  });
+  it('fits a whole room on every screen without cutting anything off', () => {
+    for (const [W, H] of [[366, 386], [336, 237], [366, 180], [520, 226], [1041, 649], [1500, 800], [2000, 1116], [780, 905]] as const) for (let n = 5; n <= 64; n++) {
+      const { cols, w, gap, tiny } = fitWall(n, W, H), rows = Math.ceil(n / cols), wide = cols * w + gap * (cols - 1), tall = rows * (w * 1.62 + (tiny ? 0 : 24)) + gap * (rows - 1);
+      expect(wide, `${n} in ${W}x${H}`).toBeLessThanOrEqual(W); expect(tall, `${n} in ${W}x${H}`).toBeLessThanOrEqual(H + 1); if (!tiny) expect(w).toBeGreaterThanOrEqual(36);
+    }
+  });
+  it('may load card pictures from the supplier, and no other new place', () => { const rule = headers.match(/img-src ([^;]+)/)![1]!.split(' '); expect(rule).toContain(IMAGE_ORIGIN); expect(rule).not.toContain('*'); expect(rule).not.toContain('https:'); expect(headers.match(/script-src ([^;]+)/)![1]).toBe("'self'"); });
   it('counts places the way people do', () => { expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 63, 64].map(nth)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '63rd', '64th']); });
   it('covers the page only while there is something to show', () => { expect(isPlaying(null)).toBe(false); expect(isPlaying(room())).toBe(false); expect(isPlaying(room({ state: 'running' }))).toBe(true); expect(isPlaying(room({ state: 'over' }))).toBe(true); });
   it('finds the way back after a reload, but not after leaving on purpose', () => {
