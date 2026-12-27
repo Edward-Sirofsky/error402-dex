@@ -1,8 +1,9 @@
 # Security
 
 The contracts in this repository run on the zkSYS **testnet** with test assets only and must not be used with real funds.
-The website can also swap on Solana and Avalanche and buy real card packs on Solana. Those parts move real money, are
-switched off until the operator turns them on, and have had an internal review but **no independent audit**.
+The website can also swap on Solana and Avalanche and buy real card packs on Solana. Those parts move real money and have
+had an internal review but **no independent audit**. In the public beta only Solana swaps are switched on, since
+27 December 2026. The 402 app in `apps/wallet` holds real keys; its [README](apps/wallet/README.md) says how.
 
 ## Reporting a problem
 
@@ -41,8 +42,8 @@ wallet opens (`packages/markets/src`).
 
 What this does not cover: a trial run shows what the network would do at that moment, not a guarantee for a few seconds later;
 a wallet extension or a computer that is already compromised, a fault at Jupiter, KyberSwap or
-Collector Crypt, the price or resale value of coins and cards, and how Collector Crypt draws cards. Real wallets, real
-purchases and real sales have only been tested with stand-ins and with trial runs on the real networks.
+Collector Crypt, the price or resale value of coins and cards, and how Collector Crypt draws cards. Apart from a few
+small Solana swaps, everything with real money has only been tested with stand-ins and with trial runs on the real networks.
 
 ## Issues found and fixed in the internal review (November 2026)
 
@@ -101,5 +102,5 @@ The DEX contracts are immutable; the existing tokens are not.
 - Where the browser has no Web Locks API, cross-tab protection falls back to re-reading storage.
 - Expiry is decided from the latest block without a confirmation-depth rule.
 - The public RPC is used for all reads (about 50–70 requests per visible tab per minute).
-- `npm audit` reports no known vulnerabilities (24 December 2026). Tests use Hardhat's in-process EVM with its usage
+- `npm audit` reports no known vulnerabilities (27 December 2026). Tests use Hardhat's in-process EVM with its usage
   analytics switched off, so running them contacts no server.

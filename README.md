@@ -1,9 +1,12 @@
 # error402 DEX
 
-A spot DEX on the zkSYS testnet (chain ID 57057): unmodified Uniswap V2 contracts, a wrapped native test token, and
-the trading website served at the public beta. The website can also swap on Solana and Avalanche and open real card packs
-on Solana. **Those parts use real money, are switched off until the operator turns them on, and have not been audited by
-an outside party.** Everything on zkSYS uses test assets only.
+Your agentic DEX, in open beta at [beta.error402.io](https://beta.error402.io). Swap on Solana, open demo card
+packs, battle, send gifts, and keep your coins in the 402 wallet for Android. Claude and Codex can prepare trades for you to
+approve, and trade by themselves with a practice wallet inside your limits.
+
+**Swaps on Solana use real money and have not been audited by an outside party.** Swaps on Avalanche, real card packs and
+sponsored swaps are built and stay switched off until the operator turns them on. The zkSYS testnet part (chain ID 57057)
+runs on unmodified Uniswap V2 contracts and a wrapped native test token, with test assets only.
 
 ## What is in this repository
 
@@ -18,6 +21,8 @@ an outside party.** Everything on zkSYS uses test assets only.
 | `packages/packs`, `packages/battles` | Card pack data and demo openings; the rules and server of pack battles |
 | `packages/gifts` | Gift links, shared pulls and their link previews |
 | `packages/agent-connector`, `packages/agent-wallet` | The tools for Claude and Codex; the practice wallet and its limits |
+| `packages/pair` | The sealed connection between the website and the 402 app |
+| `apps/wallet` | The 402 wallet for Android and iPhone |
 | `licenses/` | Licences of third-party components (see `THIRD_PARTY_NOTICES.md`) |
 
 The Factory, Pair and Router02 are the published Uniswap V2 build artifacts, loaded unchanged from
