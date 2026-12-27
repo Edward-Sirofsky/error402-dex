@@ -51,7 +51,7 @@ A person opens an agent wallet on the Agents page, sets limits, saves their own 
 
 **The money is practice money.** It is a number in a database, not a token. Openings replay real past pulls. Nothing is bought, owned or sent.
 
-Swaps are booked at live prices with a 0.3% fee; no order reaches any market. Prices come from Coinbase and DefiLlama. A coin is refused while the two differ by more than 5%, and a price older than two minutes is not used.
+Swaps are booked at live prices with a 0.2% fee, and none between USDC and USDT; no order reaches any market. Prices come from Coinbase and DefiLlama. A coin is refused while the two differ by more than 5%, and a price older than two minutes is not used.
 
 The rules are enforced by the server (`packages/agent-wallet/src/rules.ts`), not by the agent:
 

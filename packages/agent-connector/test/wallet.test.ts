@@ -32,14 +32,14 @@ it('buys, sells and sends by voice-sized requests', async () => {
   expect((await call('send_to_saved_wallet', { requestId: 'send-001', wallet: 'savings', percent: 80 })).data).toMatchObject({ sent: '$68', to: 'Savings' }); expect((await call('my_agent_wallet', {})).data).toMatchObject({ balance: '$9,967', practiceMoney: true });
 });
 it('swaps coins when told to, and only with one clear amount', async () => {
-  expect((await call('swap_coins', { requestId: 'swap-001', from: 'AVAX', to: 'USDT', amount: 10 })).data).toMatchObject({ done: true, paid: '10 AVAX', received: '59.82 USDT' }); expect((await call('my_agent_wallet', {})).data).toMatchObject({ coins: expect.arrayContaining([{ amount: '30 AVAX', worth: '$180' }, { amount: '59.82 USDT', worth: '$59.82' }]) });
+  expect((await call('swap_coins', { requestId: 'swap-001', from: 'AVAX', to: 'USDT', amount: 10 })).data).toMatchObject({ done: true, paid: '10 AVAX', received: '59.88 USDT' }); expect((await call('my_agent_wallet', {})).data).toMatchObject({ coins: expect.arrayContaining([{ amount: '30 AVAX', worth: '$180' }, { amount: '59.82 USDT', worth: '$59.82' }]) });
   expect((await call('send_to_saved_wallet', { requestId: 'send-sol', wallet: 'Savings', coin: 'SOL', amount: 1 })).data).toMatchObject({ sent: '1 SOL', left: '4 SOL' });
   expect((await call('swap_coins', { requestId: 'swap-002', from: 'AVAX', to: 'USDT' })).text).toMatch(/exactly one of/); expect((await call('swap_coins', { requestId: 'swap-003', from: 'AVAX', to: 'USDT', amount: 1, percent: 5 })).text).toMatch(/exactly one of/); expect((await call('swap_coins', { requestId: 'swap-004', from: 'AVAX', to: 'TSYS', amount: 1 })).error).toBe(true);
 });
 it('asks the owner above a limit, and brings back the answer', async () => {
   const waiting = (await call('swap_coins', { requestId: 'swap-big', from: 'USDC', to: 'SOL', amountUsd: 900 })); expect(waiting).toMatchObject({ error: false, data: { done: false, waitingForOwner: true, wanted: 'Swap 900 USDC for SOL, worth about $900', approveAt: 'https://beta.error402.io/#agents' } });
   const { asks } = (await change({ do: 'pause' })).wallet; expect(asks).toHaveLength(1); await change({ do: 'resume' }); await change({ do: 'approve', id: asks[0]!.id, text: asks[0]!.text });
-  expect((await call('owner_answer', { ask: waiting.data.ask })).data).toMatchObject({ done: true, approvedByOwner: true, paid: '900 USDC', received: '7.4775 SOL' }); expect((await call('owner_answer', { ask: 'q999' })).text).toMatch(/^Refused: There is no such request/);
+  expect((await call('owner_answer', { ask: waiting.data.ask })).data).toMatchObject({ done: true, approvedByOwner: true, paid: '900 USDC', received: '7.485 SOL' }); expect((await call('owner_answer', { ask: 'q999' })).text).toMatch(/^Refused: There is no such request/);
 });
 it('explains a refusal and accepts neither addresses nor both kinds of amount', async () => {
   expect((await call('send_to_saved_wallet', { requestId: 'send-005', wallet: '0x233440C6155E0aD350Ebcf33013BC9b52aD37793', amountUsd: 5 })).text).toMatch(/^Refused: There is no saved wallet/);

@@ -15,7 +15,7 @@ export class Never extends Error {}
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export type Side = { id: string; amount: bigint };
 /** Otherwise the same dollars could go back and forth until the goal is reached, at no cost. */
-const FREE = 'Free stablecoin swaps do not count.';
+const FREE = 'Stablecoin swaps have no fee, so they do not count.';
 
 /** A swap on Avalanche, if it came through error402: our fee is in it, or KyberSwap wrote down our name (that is how sponsored swaps look). */
 export function avalancheSwap({ tx, receipt }: Pick<Seen, 'tx' | 'receipt'>, wallet: string, receiver: string | null): { paid: Side; got: Side } {

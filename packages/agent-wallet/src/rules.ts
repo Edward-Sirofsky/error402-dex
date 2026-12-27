@@ -9,7 +9,7 @@ import { ASK_MS, DAY_STOPS, MAX_AGENTS, MAX_ASKS, MAX_SAVED, PACK_STOPS, START_C
 export { Refusal };
 /** Possible, but over a limit. The service turns this into a question for the owner. */
 export class OverLimit extends Refusal { constructor(readonly ask: Pick<Ask, 'text' | 'why' | 'needs' | 'wanted'>) { super(`${ask.why}.`); } }
-const DAY_MS = 86_400_000, OFFER_MS = 72 * 3_600_000, MAX_CARDS = 200, FEE = 0.003, MAX_TRADES = 50;
+const DAY_MS = 86_400_000, OFFER_MS = 72 * 3_600_000, MAX_CARDS = 200, MAX_TRADES = 50;
 /** A few coins to start with, so that the first "swap my AVAX" has something to swap. */
 export const START_COINS: WalletDoc['coins'] = { AVAX: 40 * UNIT, SOL: 5 * UNIT };
 const plain = (text: string) => text.normalize('NFKC').trim().replace(/\s+/g, ' ');
@@ -104,19 +104,21 @@ function take(doc: WalletDoc, coin: Coin, part: CoinPart, prices: Prices | null)
   return units;
 }
 
+/** The same as on the real site: nothing between two stablecoins, 0.2% for the largest coins. Every coin here is one of the two. */
+const feeOf = (from: Coin, to: Coin) => [from, to].every(c => c === 'USDC' || c === 'USDT') ? 0 : 0.002;
 export function swap(doc: WalletDoc, by: string, from: Coin, to: Coin, part: CoinPart, prices: Prices | null, now: number, /** What the owner said yes to, in cents. */ allowed = 0) {
   awake(doc);
   if (from === to) throw new Refusal('Choose two different coins.');
   const paid = priceOf(prices, from), got = priceOf(prices, to), units = take(doc, from, part, prices), value = Math.round(units / UNIT * paid * 100), day = doc.trades.filter(at => at > now - DAY_MS);
   if (day.length >= MAX_TRADES) throw new Refusal(`The agent wallet already made ${MAX_TRADES} swaps in the last 24 hours. That is the most in one day.`);
-  const out = whole(to, units * paid / got * (1 - FEE)); if (!Number.isSafeInteger(out) || out < 1) throw new Refusal('That amount is too small to swap.');
+  const out = whole(to, units * paid / got * (1 - feeOf(from, to))); if (!Number.isSafeInteger(out) || out < 1) throw new Refusal('That amount is too small to swap.');
   if (value > doc.limits.perTrade * 100 && value > allowed * 1.05) {
     if (allowed) throw new Refusal(`The price moved: this swap is worth ${usd(value)} now. Let your agent ask again.`);
     throw new OverLimit({ text: `Swap ${coinAmount(from, units)} for ${to}, worth about ${usd(value)}`, why: `Over the ${usd(doc.limits.perTrade * 100)} limit per trade`, needs: { perTrade: value / 100 }, wanted: { do: 'swap', from, to, units, value } });
   }
   add(doc, from, -units); add(doc, to, out); doc.trades = [...day, now];
   note(doc, { at: now, by, kind: 'swapped', text: `Swapped ${coinAmount(from, units)} for ${coinAmount(to, out)}` });
-  return { done: true, practiceMoney: true, paid: coinAmount(from, units), received: coinAmount(to, out), price: `1 ${from} = ${coinAmount(to, Math.round(paid / got * UNIT))}`, feeIncluded: usd(Math.round(value * FEE)), nowHolding: { [from]: coinAmount(from, holds(doc, from)), [to]: coinAmount(to, holds(doc, to)) } };
+  return { done: true, practiceMoney: true, paid: coinAmount(from, units), received: coinAmount(to, out), price: `1 ${from} = ${coinAmount(to, Math.round(paid / got * UNIT))}`, feeIncluded: usd(Math.round(value * feeOf(from, to))), nowHolding: { [from]: coinAmount(from, holds(doc, from)), [to]: coinAmount(to, holds(doc, to)) } };
 }
 
 export type Part = { amountUsd: number } | { percent: number; of: 'last_sale' | 'balance' };

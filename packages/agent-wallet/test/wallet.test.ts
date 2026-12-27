@@ -63,14 +63,15 @@ describe('swaps', () => {
   const held = async (coin: string) => coin === 'USDC' ? (await look()).balance / 100 : ((await look()).coins.find(c => c.coin === coin)?.units ?? 0) / UNIT;
   it('swaps AVAX for USDT at the live price, less the fee', async () => {
     const claude = await connect(); expect(await held('AVAX')).toBe(40);
-    expect(await claude.swap(id(), 'AVAX', 'USDT', { amount: 10 })).toMatchObject({ done: true, practiceMoney: true, paid: '10 AVAX', received: '59.84 USDT', price: '1 AVAX = 6 USDT', feeIncluded: '$0.18', nowHolding: { AVAX: '30 AVAX' } });
-    expect(await held('USDT')).toBeCloseTo(10 * 6 / 0.9996 * 0.997, 6); expect((await look()).activity[0]).toMatchObject({ by: 'Claude', kind: 'swapped', text: 'Swapped 10 AVAX for 59.84 USDT' });
+    expect(await claude.swap(id(), 'AVAX', 'USDT', { amount: 10 })).toMatchObject({ done: true, practiceMoney: true, paid: '10 AVAX', received: '59.9 USDT', price: '1 AVAX = 6 USDT', feeIncluded: '$0.12', nowHolding: { AVAX: '30 AVAX' } });
+    expect(await held('USDT')).toBeCloseTo(10 * 6 / 0.9996 * 0.998, 6); expect((await look()).activity[0]).toMatchObject({ by: 'Claude', kind: 'swapped', text: 'Swapped 10 AVAX for 59.9 USDT' });
   });
   it('uses the dollar balance as USDC, in whole cents, and takes shares and dollar amounts', async () => {
-    const claude = await connect(); await claude.swap(id(), 'USDC', 'BTC', { amountUsd: 100 }); expect((await look()).balance).toBe(990_000); expect(await held('BTC')).toBeCloseTo(100 / 90_000 * 0.997, 7);
-    await claude.swap(id(), 'AVAX', 'USDC', { percent: 100 }); expect((await look()).balance).toBe(990_000 + Math.floor(24_000 * 0.997)); expect((await look()).coins.map(c => c.coin)).not.toContain('AVAX');
+    const claude = await connect(); await claude.swap(id(), 'USDC', 'BTC', { amountUsd: 100 }); expect((await look()).balance).toBe(990_000); expect(await held('BTC')).toBeCloseTo(100 / 90_000 * 0.998, 7);
+    await claude.swap(id(), 'AVAX', 'USDC', { percent: 100 }); expect((await look()).balance).toBe(990_000 + Math.floor(24_000 * 0.998)); expect((await look()).coins.map(c => c.coin)).not.toContain('AVAX');
     await claude.swap(id(), 'SOL', 'DOGE', { amountUsd: 60 }); expect(await held('SOL')).toBe(4.5); expect((await look()).coins.every(c => Number.isSafeInteger(c.units))).toBe(true);
   });
+  it('takes no fee between two stablecoins', async () => { const claude = await connect(); expect(await claude.swap(id(), 'USDC', 'USDT', { amount: 100 })).toMatchObject({ feeIncluded: '$0' }); expect(await held('USDT')).toBeCloseTo(100 / 0.9996, 4); });
   it('never makes money by swapping back and forth', async () => { const claude = await connect(); let last = (await look()).balance; for (let i = 0; i < 6; i++) { await claude.swap(id(), 'USDC', 'DOGE', { amount: 0.37 + i }); await claude.swap(id(), 'DOGE', 'USDC', { percent: 100 }); const next = (await look()).balance; expect(next).toBeLessThan(last); last = next; } });
   it('refuses above the trade limit, what it does not hold, the same coin and missing prices', async () => {
     const claude = await connect(), before = await look(); expect(await claude.swap(id(), 'USDC', 'SOL', { amountUsd: 501 })).toMatchObject({ done: false, why: 'Over the $500 limit per trade' }); await refused(claude.swap(id(), 'AVAX', 'USDT', { amount: 41 }), /holds 40 AVAX/); await refused(claude.swap(id(), 'BTC', 'USDT', { amount: 1 }), /no BTC in the agent wallet. It holds AVAX, SOL, USDC/); await refused(claude.swap(id(), 'SOL', 'SOL', { amount: 1 }), /two different/); await refused(claude.swap(id(), 'SOL', 'ETH', { amount: 1 }), /no reliable price for ETH/);
@@ -131,7 +132,7 @@ describe('asking the owner', () => {
   it('swaps at the new price, but not when it became worth much more', async () => {
     await post({ do: 'refill' }, { signer: null }); const claude = await connect(); await claude.swap(id(), 'USDC', 'SOL', { amountUsd: 480 }); const big = await claude.swap(id(), 'SOL', 'USDC', { amount: 8 }), ask = (await look()).asks[0]!; expect(big).toMatchObject({ waitingForOwner: true, wanted: 'Swap 8 SOL for USDC, worth about $960' });
     prices = { ...prices, SOL: 150 }; expect((await post({ do: 'approve', id: ask.id, text: ask.text })).error).toMatch(/price moved/); expect((await look()).asks).toHaveLength(1); prices = { ...prices, SOL: 118 }; clock += 1;
-    expect((await post({ do: 'approve', id: ask.id, text: ask.text })).code).toBe(200); expect(await claude.answer(ask.id)).toMatchObject({ done: true, paid: '8 SOL', received: '941.16 USDC' });
+    expect((await post({ do: 'approve', id: ask.id, text: ask.text })).code).toBe(200); expect(await claude.answer(ask.id)).toMatchObject({ done: true, paid: '8 SOL', received: '942.11 USDC' });
   });
   it('does nothing while paused, also after a yes, and never asks for what cannot work', async () => {
     const { claude, ask } = await want(); await post({ do: 'pause' }, { signer: null }); expect((await post({ do: 'approve', id: ask.id, text: ask.text })).error).toMatch(/paused/); await post({ do: 'resume' });

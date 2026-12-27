@@ -26,7 +26,7 @@ describe('swaps on Avalanche for agents', () => {
   });
   it('takes more for smaller coins and nothing between two stablecoins', async () => {
     expect((await priceSwap({ from: 'AVAX', to: 'JOE', amount: '1' }, live, tools)).answer.error402Fee).toBe('0.3%, already included'); expect(asked.at(-1)!.fee).toMatchObject({ bps: 30 });
-    expect((await priceSwap({ from: 'USDC', to: 'USDT', amount: '50' }, live, tools)).answer.error402Fee).toBe('free, sponsored by error402'); expect(asked.at(-1)!.fee).toBeNull(); expect((await priceSwap({ from: 'USDC', to: 'USDT', amount: '50' }, CLOSED, tools)).answer.error402Fee).toBe('none');
+    expect((await priceSwap({ from: 'USDC', to: 'USDT', amount: '50' }, live, tools)).answer.error402Fee).toBe('no fee, sponsored by error402'); expect(asked.at(-1)!.fee).toBeNull(); expect((await priceSwap({ from: 'USDC', to: 'USDT', amount: '50' }, CLOSED, tools)).answer.error402Fee).toBe('none');
   });
   it('says so when swaps are not switched on', async () => { const { quote } = await priceSwap({ from: 'AVAX', to: 'USDC', amount: '1' }, CLOSED, tools); expect(swapReady(quote, 'https://beta.error402.io', CLOSED)).toMatchObject({ open: false, next: expect.stringContaining('not switched on') }); });
   it('understands what people say, and dollar amounts', async () => {
@@ -46,7 +46,7 @@ describe('swaps on Avalanche for agents', () => {
     const endpoint = createAgentEndpoint({ hosts: ['beta.error402.io'], live: () => live }), client = new Client({ name: 'avalanche-test', version: '1.0.0' }); vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
     await client.connect(new StreamableHTTPClientTransport(new URL('https://beta.error402.io/mcp'), { fetch: async (url, init) => { const request = new Request(url, init); request.headers.set('host', 'beta.error402.io'); return (await endpoint(request))!; } }));
     const { tools: all } = await client.listTools(); for (const name of ['find_coin', 'quote_swap', 'prepare_swap']) expect(all.find(t => t.name === name)?.annotations, name).toMatchObject({ readOnlyHint: true, destructiveHint: false }); expect(client.getInstructions()).toContain('prepare_swap');
-    expect((await client.callTool({ name: 'get_dex_capabilities', arguments: {} })).structuredContent).toMatchObject({ avalanche: { realCoins: true, swapsOpen: true, error402Fee: { betweenStablecoins: 'free, sponsored by error402', topCoins: '0.1%', otherCoins: '0.3%' } }, signingEnabled: false });
+    expect((await client.callTool({ name: 'get_dex_capabilities', arguments: {} })).structuredContent).toMatchObject({ avalanche: { realCoins: true, swapsOpen: true, error402Fee: { betweenStablecoins: 'no fee, sponsored by error402', topCoins: '0.1%', otherCoins: '0.3%' } }, signingEnabled: false });
     const failed = await client.callTool({ name: 'prepare_swap', arguments: { from: 'AVAX', to: 'USDC', amount: '1' } }); expect(failed.isError).toBe(true); expect((failed.content as { text: string }[])[0]!.text).toMatch(/Nothing was sent\.$/);
     expect((await client.callTool({ name: 'prepare_swap', arguments: { from: 'AVAX', to: 'USDC', amount: '1', recipient: FAKE.id } })).isError).toBe(true); await client.close();
   });

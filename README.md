@@ -79,7 +79,7 @@ Nothing is on sale until the operator sets these. Without them the hosted websit
 | `LIVE_SWAPS` | `solana`, `avalanche` or `solana,avalanche` |
 | `LIVE_PACKS` | `devnet`, `mainnet` or both |
 | `PACKS_BLOCKED` | Country codes where packs are not sold, such as `GB,NL` |
-| `AVALANCHE_FEE` | The same with two levels, such as `<address>:10:30`: 0.1% for the largest coins and 0.3% for all others. Swaps between two stablecoins are always free. `packages/markets/src/fees.ts` lists the coins. |
+| `AVALANCHE_FEE` | The same with two levels, such as `<address>:20:40`: 0.2% for the largest coins and 0.4% for all others. Swaps between two stablecoins never have a fee. `packages/markets/src/fees.ts` lists the coins. |
 | `SOLANA_FEE` | The same for Solana. The receiver is an ordinary Solana wallet, and the whole fee goes to it. It needs an account for USDC, USDT and SOL first: open `#fee-accounts` on the dev server and approve once. Pairs without one of those three coins have no fee. |
 | `LIVE_SPONSORS` | `avalanche` opens sponsored swaps. It needs `LIVE_SWAPS`, `AVALANCHE_FEE` and the database. |
 | `KYBERSWAP_KEY` | Optional partner key for prices on Avalanche. It stays on the server, and pages then ask the server for prices. |
@@ -96,7 +96,7 @@ the main networks**. `npx tsx packages/markets/live/check.ts` checks real routes
 The third look opens after $10,000 of real swaps, card packs or both, counted over every wallet that was connected in that
 browser. The page only reports a transaction. The server reads it from the network, or a pack from the card shop, and
 counts it once: it must have worked, belong to that wallet and be less than a week old. A coin only has a price when it is
-on a list of checked coins. Free stablecoin swaps, practice money, demo packs and test networks never count. The lock is decoration, so nothing of
+on a list of checked coins. Stablecoin swaps, practice money, demo packs and test networks never count. The lock is decoration, so nothing of
 value may ever depend on it.
 
 ## The 402 app

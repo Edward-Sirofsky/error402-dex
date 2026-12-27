@@ -42,7 +42,7 @@ export function createSponsors({ settings, open, get = fetch, now = Date.now, ex
   const sql = async () => { if (ready) return ready; const db = await open(); for (const table of TABLES) await db.run(table, []); return ready = db; };
   const terms = (): { top: number; other: number; receiver: string | null; example: boolean } | null => {
     const set = settings(), fee = readLive(set).fees.avalanche; if (sponsorsOpen(set) && fee) return { ...fee, example: false };
-    return example && !fee ? { top: 10, other: 30, receiver: null, example: true } : null;
+    return example && !fee ? { top: 20, other: 40, receiver: null, example: true } : null;
   };
   const on = () => { const t = terms(); if (!t) throw new HttpError(503, 'Sponsored swaps are not switched on yet.'); return t; };
   const real = () => { const t = on(); if (!t.receiver) throw new HttpError(409, 'This is an example on this computer. Requests open once the fee wallet is set.'); return { ...t, receiver: t.receiver }; };

@@ -17,7 +17,7 @@ export function TotalFee({ quote, bps, sponsor, native, router, connected }: { q
   const whole = ours !== null && network !== null ? ours + network : null, pay = sponsor ? network : whole, open = amount === null && !connected;
   const text = (v: number | null) => v === null ? null : v === 0 ? '$0' : cents(v), who = quote.feeBps > 0 && quote.ourFeeBps !== quote.feeBps ? quote.ourFeeBps ? `error402 and ${router}` : router : 'error402';
   return <details className="s-fee"><summary><span>Total fee</span><span>{sponsor && bps > 0 && <s>{text(whole ?? ours) ?? `${bps / 100}%`}</s>}{text(pay) ?? (sponsor ? 'Network fee only' : bps ? open && ours !== null ? `${cents(ours)} + network` : `${bps / 100}% + network` : 'Network fee only')}</span></summary>
-    {sponsor === HOUSE && <p><span>error402</span><span>Free, sponsored by error402</span></p>}
+    {sponsor === HOUSE && <p><span>error402</span><span>No fee, sponsored by error402</span></p>}
     {bps > 0 && <p><span>{who}, {bps / 100}%</span><span>{sponsor ? `Paid by ${sponsor.name}` : text(ours) ?? 'Included'}</span></p>}
     <p><span>{quote.chain === 'solana' ? 'Solana' : 'Avalanche'} network</span><span>{free ? 'Paid for you' : amount === null ? 'Shown once connected' : `About ${amount.toLocaleString('en-US', { maximumSignificantDigits: 2 })} ${native.symbol}`}</span></p></details>;
 }
