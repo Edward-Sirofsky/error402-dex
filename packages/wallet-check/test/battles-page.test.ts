@@ -7,8 +7,11 @@ import { botBattle, check, face, toDeck, type BattlePack } from '../../battles/s
 import type { Pack, Pull } from '../../packs/src/types';
 import { fresh, SCENES, SPARE } from '../src/AgentDemo';
 import { CollectionBoard, CollectionBox, offer, owned, type Saved } from '../src/packs/Collection';
+import box from '../src/live/box.css?raw';
 import battle from '../src/packs/Battle.tsx?raw';
-import { mine, worth } from '../src/packs/useBattles';
+import arena from '../src/packs/battle.css?raw';
+import { BattleTicket } from '../src/packs/Battle';
+import { kinds, mine, worth, type Battles } from '../src/packs/useBattles';
 
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const card = (id: string, value: number, more: Partial<Saved> = {}): Saved => ({ id, name: `Card ${id}`, grade: 'PSA 9', value, tier: 'common', front: `${id}.png`, back: null, at: '', wallet: '', rip: id, rate: 85, ...more });
@@ -18,6 +21,21 @@ describe('pack battles on the page', () => {
   it('seats the visitor first against bots, adds up what is won and can be checked', async () => {
     const { battle: b, decks: used } = await botBattle('You', 3, [face(pack), face(pack)], decks);
     expect(mine(b)).toBe(0); expect(b.seats.map(s => s.bot)).toEqual([false, true, true]); expect(worth(b)).toBe(b.deal!.cards.flat().reduce((sum, c) => sum + c.value, 0)); expect(await check(b, used)).toBe(true);
+  });
+  const some = (code: string, category: string, edition: string, price: number) => ({ code, category, edition, price, buyback: 85, average: price }) as unknown as Pack;
+  const all = [some('p_50', 'Pokémon', 'Elite', 50), some('p_500', 'Pokémon', 'PSA 10', 500), some('p_500h', 'Pokémon', 'Hyper', 500), some('o_50', 'One Piece', 'Elite', 50)], [fifty, ten, hyper, piece] = all as [Pack, Pack, Pack, Pack];
+  const ticket = (rounds: Pack[]) => renderToStaticMarkup(createElement(BattleTicket, { b: { live: null, rounds, kinds: kinds(rounds, all), size: 2, friends: false, busy: false, problem: '' } as unknown as Battles, shown: all.slice(0, 3) }));
+  it('chooses no packs for anybody, and cannot start without one', () => {
+    const html = ticket([]); expect(text(html)).toContain('Tap a price to add a pack.'); expect(html).not.toContain('Take one away'); expect(html).toMatch(/<button class="g-action" disabled="">Pick your packs<\/button>/); expect(text(html)).toContain('$0');
+    expect(ticket([fifty])).toMatch(/<button class="g-action">Start the battle<\/button>/);
+  });
+  it('shows how many there are of each pack, and names only what could be mixed up', () => {
+    expect(kinds([fifty, ten, fifty], all).map(k => [k.count, k.name])).toEqual([[2, ''], [1, 'PSA 10']]);
+    expect(kinds([hyper, fifty, piece], all).map(k => [k.count, k.name])).toEqual([[1, 'Pokémon Hyper'], [1, 'Pokémon'], [1, 'One Piece']]); expect(kinds([], all)).toEqual([]);
+    const html = ticket([fifty, ten, fifty]); expect(html).toContain('2 × Pokémon Elite $50. Take one away'); expect(text(html)).toContain('$600'); expect(text(html)).toContain('6 cards');
+  });
+  it('shares no style names with the box under the swap button, which would draw the seats at the wrong size', () => {
+    const names = (css: string) => new Set(css.match(/\.b-[a-z-]+/g)), theirs = names(box); expect(theirs.size).toBeGreaterThan(8); expect([...names(arena)].filter(n => theirs.has(n))).toEqual([]);
   });
   it('asks nobody for a name, and says what a loss means next to the button', () => { expect(battle).not.toMatch(/placeholder="[^"]*name/i); expect(battle).not.toContain('maxLength'); expect(battle).toContain('If you lose, you keep nothing.'); });
 });

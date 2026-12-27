@@ -89,7 +89,7 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
   const pack = shown.find(p => p.code === code) ?? shown[Math.min(1, shown.length - 1)];
   const pulls = useLive<Pull[]>(pack ? `pulls?pack=${pack.code}` : null, 60_000);
   const inside = useLive<Card[]>(pack && board === 'inside' ? `cards?pack=${pack.code}&tier=${tier}` : null);
-  const noise = useCallback(() => sound.current, []), b = useBattles({ on: battling, link: link?.battle, packs, pack, sound: noise }), g = useGifts({ on: gifting, sound: noise }), visit = useVisit(link), { gifts: free, keep: keepFree, open: openFree, seen: seenFree } = useFree();
+  const noise = useCallback(() => sound.current, []), b = useBattles({ on: battling, link: link?.battle, packs, sound: noise }), g = useGifts({ on: gifting, sound: noise }), visit = useVisit(link), { gifts: free, keep: keepFree, open: openFree, seen: seenFree } = useFree();
   useEffect(() => { if (visit.gift) keepFree(visit.gift); }, [visit.gift, keepFree]);
   /** Free packs of the kind on screen. They go before anything that costs money. */
   const present = free.find(f => f.pack.code === pack?.code);

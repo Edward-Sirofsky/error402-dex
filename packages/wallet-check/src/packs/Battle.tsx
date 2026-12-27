@@ -23,7 +23,7 @@ export function Seats({ b, scene }: { b: Battles; scene: PackScene | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `code` stands for the rounds and the seats
   }, [scene, code, b.fight]);
   return <ol className="b-lobby" ref={root} data-count={size} aria-label="Players">{seats.map((s, i) => <li key={i} data-free={!s}>
-    <div className="b-ring">{!s && <span>{open ? 'Waiting for a friend' : 'Free seat'}</span>}{s && !scene && rounds[0] && <span>{rounds.length} × {label(rounds[0])}</span>}</div>
+    <div className="b-ring">{!s && <span>{open ? 'Waiting for a friend' : 'Free seat'}</span>}{s?.you && !rounds.length && <span>Pick your packs</span>}{s && !scene && rounds[0] && <span>{rounds.length} × {label(rounds[0])}</span>}</div>
     {s && <p className="b-name"><strong>{s.you ? 'You' : s.name}</strong>{s.bot && <small>Bot</small>}</p>}</li>)}</ol>;
 }
 
@@ -55,13 +55,13 @@ export function BattleTicket({ b, shown }: { b: Battles; shown: Pack[] }) {
     <div className="k-scroll">
       <div className="g-sides" role="group" aria-label="Play against"><button aria-pressed={!friends} onClick={() => b.setFriends(false)}>Against bots</button><button aria-pressed={friends} onClick={() => b.setFriends(true)}>Against friends</button></div>
       <div className="b-line"><span id="b-players">Players</span><div className="b-pick" role="group" aria-labelledby="b-players">{Array.from({ length: MAX_SEATS - MIN_SEATS + 1 }, (_, i) => i + MIN_SEATS).map(n => <button key={n} aria-pressed={size === n} onClick={() => b.setSize(n)}>{n}</button>)}</div></div>
-      <p className="b-label">Add a pack for each round</p>
-      <div className="k-editions b-prices">{shown.map(p => <button key={p.code} style={warm(p.price)} aria-label={`Add a round with ${p.category} ${label(p)}`} onClick={() => b.add(p.code)}><i/>{money(p.price)}{shown.filter(o => o.price === p.price).length > 1 && <small>{p.edition}</small>}</button>)}</div>
-      <ol className="b-rounds" aria-label="Rounds">{rounds.map((p, i) => <li key={i} style={warm(p.price)}><button aria-label={`Remove round ${i + 1}, ${p.category} ${label(p)}`} title={`${p.category} ${label(p)}`} onClick={() => b.remove(i)}><small>{i + 1}</small>{money(p.price)}<span aria-hidden="true">×</span></button></li>)}{!rounds.length && <li className="k-note">No rounds yet. Tap a price above.</li>}</ol>
+      <p className="b-label" id="b-packs">Pick your packs</p>
+      <div className="k-editions b-prices" role="group" aria-labelledby="b-packs">{shown.map(p => <button key={p.code} style={warm(p.price)} aria-label={`Add a ${p.category} ${label(p)} pack`} onClick={() => b.add(p.code)}><i/>{money(p.price)}{shown.filter(o => o.price === p.price).length > 1 && <small>{p.edition}</small>}</button>)}</div>
+      <ul className="b-rounds" aria-label="Your packs">{b.kinds.map(({ pack: p, count, name }) => <li key={p.code} style={warm(p.price)}><button aria-label={`${count} × ${p.category} ${label(p)}. Take one away`} title={`${p.category} ${label(p)}`} onClick={() => b.remove(p.code)}><small>{count}×</small>{name && `${name} `}{money(p.price)}<span aria-hidden="true">−</span></button></li>)}{!rounds.length && <li className="k-note">Tap a price to add a pack. Tap it again for one more.</li>}</ul>
       <div className="g-fields b-stakes"><div className="g-field"><label>Each player opens</label><div className="g-amountrow"><output>{money(pays)}</output></div><small>{rounds.length} {rounds.length === 1 ? 'pack' : 'packs'}</small></div>
-        <div className="g-field"><label>Winner takes</label><div className="g-amountrow"><output>{rounds.length * size} cards</output></div><small>{rounds.length ? `Usually about ${money(Math.round(usual))}` : 'Every card'}</small></div></div>
+        <div className="g-field"><label>Winner takes</label><div className="g-amountrow"><output>{rounds.length ? `${rounds.length * size} cards` : 'Every card'}</output></div><small>{rounds.length ? `Usually about ${money(Math.round(usual))}` : 'From all players'}</small></div></div>
     </div>
-    <div className="k-buy">{note}<button className="g-action" disabled={b.busy || !rounds.length} onClick={() => void b.start()}>{b.arriving ? 'Joining the battle…' : b.busy ? 'Dealing the cards…' : friends ? 'Create the battle' : 'Start the battle'}</button></div>
+    <div className="k-buy">{note}<button className="g-action" disabled={b.busy || !rounds.length} onClick={() => void b.start()}>{b.arriving ? 'Joining the battle…' : b.busy ? 'Dealing the cards…' : !rounds.length ? 'Pick your packs' : friends ? 'Create the battle' : 'Start the battle'}</button></div>
   </aside>;
 }
 

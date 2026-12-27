@@ -24,8 +24,8 @@
 #glass402 [data-state=done] .b-coin{top:27px;}
 #glass402 [data-state=done] .b-to{transform:none;}
 #glass402 [data-state=done] .b-from{opacity:0;}
-#glass402 .b-ring{position:absolute;inset:-7px;width:62px;height:62px;overflow:visible;fill:none;stroke-width:3.6;stroke-linecap:butt;}
-#glass402 .b-ring g{transform-origin:32px 32px;}
+#glass402 .b-loop{position:absolute;inset:-7px;width:62px;height:62px;overflow:visible;fill:none;stroke-width:3.6;stroke-linecap:butt;}
+#glass402 .b-loop g{transform-origin:32px 32px;}
 #glass402 .b-cold{stroke:var(--mark-cold);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--mark-cold) 70%,transparent));}
 #glass402 .b-hot{stroke:var(--mark-hot);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--mark-hot) 70%,transparent));}
 #glass402 .b-warm{position:absolute;inset:0;z-index:0;opacity:.004;pointer-events:none;}

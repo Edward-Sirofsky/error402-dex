@@ -44,7 +44,7 @@ function play(el: HTMLElement): Animation[] {
     el.animate([{ transform: 'none' }, { transform: 'scale(1.035)', offset: .25, easing: 'cubic-bezier(.3,0,.2,1)' }, { transform: 'none' }], { duration: 520, delay: meet, easing: 'cubic-bezier(.1,.8,.3,1)' }),
   ]; return moves.filter(m => m !== undefined);
 }
-const Ring = () => <><svg className="b-ring" viewBox="0 0 64 64"><g className="b-cold"><circle cx="32" cy="32" r="29" pathLength="360" strokeDasharray="164 196" transform="rotate(150 32 32)"/></g><g className="b-hot"><circle cx="32" cy="32" r="29" pathLength="360" strokeDasharray="164 196" transform="rotate(-30 32 32)"/></g></svg><svg className="b-tick" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10"/><path d="m6.6 11.3 3 3 5.8-6.2" pathLength="1" strokeDasharray="1"/></svg></>;
+const Ring = () => <><svg className="b-loop" viewBox="0 0 64 64"><g className="b-cold"><circle cx="32" cy="32" r="29" pathLength="360" strokeDasharray="164 196" transform="rotate(150 32 32)"/></g><g className="b-hot"><circle cx="32" cy="32" r="29" pathLength="360" strokeDasharray="164 196" transform="rotate(-30 32 32)"/></g></svg><svg className="b-tick" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10"/><path d="m6.6 11.3 3 3 5.8-6.2" pathLength="1" strokeDasharray="1"/></svg></>;
 
 export function SwapBox({ slides, trip, step, done, look }: { slides: Slide[]; trip: Trip | null; step: Step | null; done: Moment | null; look: string }) {
   const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), light = useRef<BoxLight | null | undefined>(undefined), now = useRef(look), [turn, setTurn] = useState(0), still = useRef(false); now.current = look;

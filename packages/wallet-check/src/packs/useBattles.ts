@@ -37,14 +37,18 @@ async function ask(path: string, id: string | null, body?: object): Promise<Answ
 export const loadDecks = async (id: string) => (await ask(`?id=${id}&decks=1`, id)).decks;
 async function history(code: string): Promise<Pull[]> { const r = await fetch(`/api/packs/pulls?pack=${code}`).catch(() => null), body = await r?.json().catch(() => null) as { data?: Pull[] } | null; if (!r?.ok || !body?.data) throw new Error('The pack data did not load. Try again in a moment.'); return body.data; }
 
-export function useBattles({ on, link, packs, pack, sound }: { on: boolean; link?: string; packs: Pack[]; pack?: Pack; sound: () => PackSound | null }) {
-  const [friends, setFriends] = useState(!!link), [size, setSize] = useState(2), [codes, setCodes] = useState<string[]>([]);
+/** The chosen packs, each kind once with how many there are of it, in the order they were first chosen. `name` says only what is needed to tell them apart. */
+export function kinds(rounds: Pack[], packs: Pack[]): { pack: Pack; count: number; name: string }[] {
+  const mixed = new Set(rounds.map(r => r.category)).size > 1;
+  return [...new Map(rounds.map(r => [r.code, r])).values()].map(pack => ({ pack, count: rounds.filter(r => r.code === pack.code).length,
+    name: [mixed && pack.category, packs.some(o => o.code !== pack.code && o.category === pack.category && o.price === pack.price) && pack.edition].filter(Boolean).join(' ') }));
+}
+export function useBattles({ on, link, packs, sound }: { on: boolean; link?: string; packs: Pack[]; sound: () => PackSound | null }) {
+  const [friends, setFriends] = useState(!!link), [size, setSize] = useState(2), [codes, setCodes] = useState<string[]>([]); // nobody's packs are chosen for them
   const [live, setLive] = useState<Battle | null>(null), [fight, setFight] = useState<Fight | null>(null), [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
   const [record, setRecord] = useState<Record_>(() => { const r = recall(PAST, local, none); return Array.isArray(r.past) ? r : none; });
   const shown = useRef(''), waiting = useRef(0), entered = useRef<string | null>(null), unseen = useRef<Battle | null>(null), stock = useRef(new Map<string, { at: number; pulls: Promise<Pull[]> }>());
   const rounds = useMemo(() => codes.map(c => packs.find(p => p.code === c)).filter(p => !!p), [codes, packs]);
-  // The pack somebody was looking at is the obvious first choice.
-  useEffect(() => { if (on && pack && !codes.length && !live) setCodes([pack.code, pack.code, pack.code]); }, [on, pack, codes.length, live]);
 
   /** Shows the newest state of a private battle and starts it once it has been dealt. */
   const take = useCallback((b: Battle) => {
@@ -103,9 +107,10 @@ export function useBattles({ on, link, packs, pack, sound }: { on: boolean; link
   return {
     /** Opening a friend's link: on the way to their battle. */
     arriving: !!link && !live && busy,
-    friends, setFriends: (f: boolean) => { setFriends(f); setProblem(''); }, size, setSize, rounds, live, fight, busy, problem, record, start, finish,
-    add: (code: string) => { setProblem(''); if (codes.length < MAX_ROUNDS) setCodes([...codes, code]); else setProblem(`A battle has up to ${MAX_ROUNDS} rounds.`); },
-    remove: (at: number) => setCodes(codes.filter((_, i) => i !== at)),
+    friends, setFriends: (f: boolean) => { setFriends(f); setProblem(''); }, size, setSize, rounds, kinds: kinds(rounds, packs), live, fight, busy, problem, record, start, finish,
+    add: (code: string) => { setProblem(''); if (codes.length < MAX_ROUNDS) setCodes([...codes, code]); else setProblem(`Each player opens up to ${MAX_ROUNDS} packs.`); },
+    /** Takes one pack of this kind away, the one added last. */
+    remove: (code: string) => { setProblem(''); const at = codes.lastIndexOf(code); setCodes(codes.filter((_, i) => i !== at)); },
     join: () => run(async () => take((await ask('', null, { do: 'join', id: live!.id, seed: newSeed() })).battle)),
     bots: () => run(async () => { take((await ask('', live!.id, { do: 'bots', id: live!.id })).battle); }),
     leave: () => run(async () => { if (live && mine(live) >= 0 && live.state === 'waiting') await ask('', live.id, { do: 'leave', id: live.id }).catch(() => undefined); drop(); }),
