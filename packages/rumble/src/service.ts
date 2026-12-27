@@ -1,4 +1,4 @@
-// The rooms of Overload. Somebody makes a room and sends its link; whoever opens it is in. The server deals, keeps the time
+// The rooms of Rumble. Somebody makes a room and sends its link; whoever opens it is in. The server deals, keeps the time
 // and passes the chat along. No accounts, no names to fill in and no money: a person is a random key that only their browser holds.
 import type { Sql } from '../../agent-wallet/src/store.js';
 import { face, newSeed, SEED, type BattleCard, type BattlePack } from '../../battles/src/engine.js';
@@ -22,10 +22,10 @@ type State = { doc: Doc; version: number; started: boolean; people: Person[]; ch
 class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
 const TABLES = [
-  'CREATE TABLE IF NOT EXISTS overload_rooms (id TEXT PRIMARY KEY, version INTEGER NOT NULL, started INTEGER NOT NULL, doc TEXT NOT NULL, deck TEXT NOT NULL, made INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS rumble_rooms (id TEXT PRIMARY KEY, version INTEGER NOT NULL, started INTEGER NOT NULL, doc TEXT NOT NULL, deck TEXT NOT NULL, made INTEGER NOT NULL)',
   // A row per person, so that a whole room can sit down in the same second.
-  'CREATE TABLE IF NOT EXISTS overload_people (room TEXT NOT NULL, n INTEGER NOT NULL, bot INTEGER NOT NULL, plays INTEGER NOT NULL, seed TEXT NOT NULL, key TEXT NOT NULL, said INTEGER NOT NULL, muted INTEGER NOT NULL, PRIMARY KEY (room, n))',
-  'CREATE TABLE IF NOT EXISTS overload_chat (room TEXT NOT NULL, n INTEGER NOT NULL, who INTEGER NOT NULL, text TEXT NOT NULL, hidden INTEGER NOT NULL, PRIMARY KEY (room, n))',
+  'CREATE TABLE IF NOT EXISTS rumble_people (room TEXT NOT NULL, n INTEGER NOT NULL, bot INTEGER NOT NULL, plays INTEGER NOT NULL, seed TEXT NOT NULL, key TEXT NOT NULL, said INTEGER NOT NULL, muted INTEGER NOT NULL, PRIMARY KEY (room, n))',
+  'CREATE TABLE IF NOT EXISTS rumble_chat (room TEXT NOT NULL, n INTEGER NOT NULL, who INTEGER NOT NULL, text TEXT NOT NULL, hidden INTEGER NOT NULL, PRIMARY KEY (room, n))',
 ];
 const token = (bytes: number) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fingerprint = async (text: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -40,9 +40,9 @@ export function createRooms({ open, packs, now = Date.now }: { open: () => Sql |
   async function load(id: string): Promise<State> {
     if (!ROOM_ID.test(id)) throw new HttpError(404, 'This room link is not complete.');
     const row = await (await sql()).first(`SELECT doc, version, started,
-      (SELECT json_group_array(json_array(n, plays, bot, key, muted)) FROM (SELECT * FROM overload_people WHERE room = r.id ORDER BY n)) AS people,
-      (SELECT json_group_array(json_array(n, who, text, hidden)) FROM (SELECT * FROM overload_chat WHERE room = r.id ORDER BY n DESC LIMIT ${LATEST})) AS chat
-      FROM overload_rooms r WHERE id = ?`, [id]);
+      (SELECT json_group_array(json_array(n, plays, bot, key, muted)) FROM (SELECT * FROM rumble_people WHERE room = r.id ORDER BY n)) AS people,
+      (SELECT json_group_array(json_array(n, who, text, hidden)) FROM (SELECT * FROM rumble_chat WHERE room = r.id ORDER BY n DESC LIMIT ${LATEST})) AS chat
+      FROM rumble_rooms r WHERE id = ?`, [id]);
     if (!row) throw new HttpError(404, 'This room does not exist any more.');
     return { doc: parse<Doc>(row.doc), version: Number(row.version), started: Number(row.started) > 0,
       people: parse<[number, number, number, string, number][]>(row.people).map(([n, plays, bot, key, muted]) => ({ n, plays: !!plays, bot: !!bot, key, muted: !!muted })),
@@ -83,13 +83,13 @@ export function createRooms({ open, packs, now = Date.now }: { open: () => Sql |
   /** Sits down if there is room and nothing has started, and watches otherwise. All in one step, so two people never get the same number. */
   async function add(room: string, bot: boolean, number: string, key: string, plays: boolean, most: number): Promise<boolean> {
     const db = await sql();
-    return await db.run(`INSERT INTO overload_people (room, n, bot, plays, seed, key, said, muted)
-      SELECT ?, COALESCE(MAX(n), 0) + 1, ?, CASE WHEN ? = 1 AND COALESCE(SUM(plays), 0) < ? AND (SELECT started FROM overload_rooms WHERE id = ?) = 0 THEN 1 ELSE 0 END, ?, ?, 0, 0
-      FROM overload_people WHERE room = ? HAVING COUNT(*) < ?`, [room, +bot, +plays, most, room, number, key, room, MAX_PEOPLE]) === 1;
+    return await db.run(`INSERT INTO rumble_people (room, n, bot, plays, seed, key, said, muted)
+      SELECT ?, COALESCE(MAX(n), 0) + 1, ?, CASE WHEN ? = 1 AND COALESCE(SUM(plays), 0) < ? AND (SELECT started FROM rumble_rooms WHERE id = ?) = 0 THEN 1 ELSE 0 END, ?, ?, 0, 0
+      FROM rumble_people WHERE room = ? HAVING COUNT(*) < ?`, [room, +bot, +plays, most, room, number, key, room, MAX_PEOPLE]) === 1;
   }
   const host = (s: State, me: string) => { const p = s.people.find(x => me && x.key === me); if (p?.n !== 1) throw new HttpError(403, 'Only the person who made this room can do that.'); return p; };
   const waiting = (s: State) => { const state = stateOf(s); if (state === 'closed') throw new HttpError(410, 'This room is closed. Make a new one.'); if (state !== 'waiting') throw new HttpError(409, 'This room has already started.'); };
-  const saveDoc = async (doc: Doc, version: number, started: number, cards?: BattleCard[]) => await (await sql()).run(`UPDATE overload_rooms SET doc = ?, started = ?, version = version + 1${cards ? ', deck = ?' : ''} WHERE id = ? AND version = ?`, [JSON.stringify(doc), started, ...(cards ? [JSON.stringify(cards)] : []), doc.id, version]) === 1;
+  const saveDoc = async (doc: Doc, version: number, started: number, cards?: BattleCard[]) => await (await sql()).run(`UPDATE rumble_rooms SET doc = ?, started = ?, version = version + 1${cards ? ', deck = ?' : ''} WHERE id = ? AND version = ?`, [JSON.stringify(doc), started, ...(cards ? [JSON.stringify(cards)] : []), doc.id, version]) === 1;
 
   async function act(body: Record<string, unknown>, me: string): Promise<object> {
     const id = String(body.id ?? ''), db = await sql();
@@ -97,8 +97,8 @@ export function createRooms({ open, packs, now = Date.now }: { open: () => Sql |
       case 'make': {
         const number = seed(body.seed), made = await deck(String(body.pack ?? '')), key = token(32), mine = await fingerprint(key);
         const doc: Doc = { v: 1, id: token(9), game: 1, made: now(), closed: false, pack: made.pack, most: made.most, secret: made.secret, promise: made.promise, startsAt: 0 };
-        const old = [now() - KEEP_MS]; for (const table of ['overload_people', 'overload_chat']) await db.run(`DELETE FROM ${table} WHERE room IN (SELECT id FROM overload_rooms WHERE made < ?)`, old); await db.run('DELETE FROM overload_rooms WHERE made < ?', old);
-        await db.run('INSERT INTO overload_rooms (id, version, started, doc, deck, made) VALUES (?, 1, 0, ?, ?, ?)', [doc.id, JSON.stringify(doc), JSON.stringify(made.cards), doc.made]);
+        const old = [now() - KEEP_MS]; for (const table of ['rumble_people', 'rumble_chat']) await db.run(`DELETE FROM ${table} WHERE room IN (SELECT id FROM rumble_rooms WHERE made < ?)`, old); await db.run('DELETE FROM rumble_rooms WHERE made < ?', old);
+        await db.run('INSERT INTO rumble_rooms (id, version, started, doc, deck, made) VALUES (?, 1, 0, ?, ?, ?)', [doc.id, JSON.stringify(doc), JSON.stringify(made.cards), doc.made]);
         await add(doc.id, false, number, mine, body.plays !== false, made.most); return { ...view(await after(doc.id), mine), key };
       }
       case 'join': {
@@ -110,8 +110,8 @@ export function createRooms({ open, packs, now = Date.now }: { open: () => Sql |
       // Changing between playing and watching. After a game everybody who is still here sits down again with a new number.
       case 'play': case 'watch': {
         const s = await load(id); waiting(s); if (!s.people.some(p => me && p.key === me)) throw new HttpError(403, 'Open the room link again.');
-        if (body.do === 'watch') await db.run('UPDATE overload_people SET plays = 0 WHERE room = ? AND key = ? AND (SELECT started FROM overload_rooms WHERE id = ?) = 0', [id, me, id]);
-        else if (await db.run('UPDATE overload_people SET plays = 1, seed = ? WHERE room = ? AND key = ? AND (SELECT started FROM overload_rooms WHERE id = ?) = 0 AND (plays = 1 OR (SELECT COUNT(*) FROM overload_people WHERE room = ? AND plays = 1) < ?)', [seed(body.seed), id, me, id, id, s.doc.most]) !== 1) throw new HttpError(409, 'Every seat is taken. You can watch.');
+        if (body.do === 'watch') await db.run('UPDATE rumble_people SET plays = 0 WHERE room = ? AND key = ? AND (SELECT started FROM rumble_rooms WHERE id = ?) = 0', [id, me, id]);
+        else if (await db.run('UPDATE rumble_people SET plays = 1, seed = ? WHERE room = ? AND key = ? AND (SELECT started FROM rumble_rooms WHERE id = ?) = 0 AND (plays = 1 OR (SELECT COUNT(*) FROM rumble_people WHERE room = ? AND plays = 1) < ?)', [seed(body.seed), id, me, id, id, s.doc.most]) !== 1) throw new HttpError(409, 'Every seat is taken. You can watch.');
         return view(await after(id), me);
       }
       case 'bots': {
@@ -122,22 +122,22 @@ export function createRooms({ open, packs, now = Date.now }: { open: () => Sql |
       case 'start': {
         const s = await load(id); host(s, me); waiting(s); if (s.people.filter(p => p.plays).length < MIN_PLAYERS) throw new HttpError(409, 'It takes at least two. Send the link, or fill the room with bots.');
         // From here on nobody can sit down or stand up, so the players that are read next are final.
-        if (await db.run('UPDATE overload_rooms SET started = ? WHERE id = ? AND started = 0', [now(), id]) !== 1) throw new HttpError(409, 'This room has already started.');
+        if (await db.run('UPDATE rumble_rooms SET started = ? WHERE id = ? AND started = 0', [now(), id]) !== 1) throw new HttpError(409, 'This room has already started.');
         try {
-          const row = await db.first('SELECT doc, version, deck, (SELECT json_group_array(json_array(n, bot, seed)) FROM (SELECT n, bot, seed FROM overload_people WHERE room = r.id AND plays = 1 ORDER BY n)) AS people FROM overload_rooms r WHERE id = ?', [id]);
+          const row = await db.first('SELECT doc, version, deck, (SELECT json_group_array(json_array(n, bot, seed)) FROM (SELECT n, bot, seed FROM rumble_people WHERE room = r.id AND plays = 1 ORDER BY n)) AS people FROM rumble_rooms r WHERE id = ?', [id]);
           const doc = parse<Doc>(row!.doc), players = await Promise.all(parse<[number, number, string][]>(row!.people).map(async ([n, bot, number]) => ({ n, bot: !!bot, seed: bot ? await botNumber(doc.secret, n) : number })));
           doc.rounds = await play(doc.secret, players, parse<BattleCard[]>(row!.deck)); doc.players = players; doc.startsAt = now() + LEAD_MS;
           if (!await saveDoc(doc, Number(row!.version), now())) throw new HttpError(503, 'This room is busy. Try again in a moment.');
-        } catch (error) { await db.run('UPDATE overload_rooms SET started = 0 WHERE id = ?', [id]); throw error; }
+        } catch (error) { await db.run('UPDATE rumble_rooms SET started = 0 WHERE id = ?', [id]); throw error; }
         return view(await after(id), me);
       }
       case 'again': {
         const s = await load(id); host(s, me); if (stateOf(s) !== 'over') throw new HttpError(409, 'This game is still going.');
         const made = await deck(typeof body.pack === 'string' ? body.pack : s.doc.pack.code), doc: Doc = { v: 1, id, game: s.doc.game + 1, made: now(), closed: false, pack: made.pack, most: made.most, secret: made.secret, promise: made.promise, startsAt: 0 };
         // Everybody has to add a new number, as the new secret was made after the old ones were known. Their page does that by itself.
-        await db.run('DELETE FROM overload_people WHERE room = ? AND bot = 1', [id]); await db.run("UPDATE overload_people SET plays = 0, seed = '' WHERE room = ?", [id]);
+        await db.run('DELETE FROM rumble_people WHERE room = ? AND bot = 1', [id]); await db.run("UPDATE rumble_people SET plays = 0, seed = '' WHERE room = ?", [id]);
         if (!await saveDoc(doc, s.version, 0, made.cards)) throw new HttpError(409, 'The next game is already being set up.');
-        await db.run('UPDATE overload_rooms SET made = ? WHERE id = ?', [doc.made, id]);
+        await db.run('UPDATE rumble_rooms SET made = ? WHERE id = ?', [doc.made, id]);
         return view(await after(id), me);
       }
       case 'close': { const s = await load(id); host(s, me); if (!await saveDoc({ ...s.doc, closed: true }, s.version, now())) throw new HttpError(503, 'This room is busy. Try again in a moment.'); return view(await after(id), me); }
@@ -145,14 +145,14 @@ export function createRooms({ open, packs, now = Date.now }: { open: () => Sql |
         const s = await shared(id), who = s.people.find(p => me && p.key === me) ?? (await after(id)).people.find(p => me && p.key === me);
         if (!who) throw new HttpError(403, 'Open the room link again to chat.'); if (stateOf(s) === 'closed') throw new HttpError(410, 'This room is closed.');
         const said = clean(typeof body.text === 'string' ? body.text.slice(0, 600) : ''); if (said.text === undefined) throw new HttpError(422, said.why);
-        if (await db.run('UPDATE overload_people SET said = ? WHERE room = ? AND n = ? AND muted = 0 AND said <= ?', [now(), id, who.n, now() - PAUSE_MS]) !== 1) throw (await load(id)).people.find(p => p.n === who.n)?.muted ? new HttpError(403, 'The host has muted you.') : new HttpError(429, 'One message at a time. Wait a second.');
-        await db.run('INSERT INTO overload_chat (room, n, who, text, hidden) SELECT ?, COALESCE(MAX(n), 0) + 1, ?, ?, 0 FROM overload_chat WHERE room = ?', [id, who.n, said.text, id]);
+        if (await db.run('UPDATE rumble_people SET said = ? WHERE room = ? AND n = ? AND muted = 0 AND said <= ?', [now(), id, who.n, now() - PAUSE_MS]) !== 1) throw (await load(id)).people.find(p => p.n === who.n)?.muted ? new HttpError(403, 'The host has muted you.') : new HttpError(429, 'One message at a time. Wait a second.');
+        await db.run('INSERT INTO rumble_chat (room, n, who, text, hidden) SELECT ?, COALESCE(MAX(n), 0) + 1, ?, ?, 0 FROM rumble_chat WHERE room = ?', [id, who.n, said.text, id]);
         return view(await after(id), me);
       }
-      case 'hide': { host(await load(id), me); await db.run('UPDATE overload_chat SET hidden = 1 WHERE room = ? AND n = ?', [id, Number(body.n) || 0]); return view(await after(id), me); }
+      case 'hide': { host(await load(id), me); await db.run('UPDATE rumble_chat SET hidden = 1 WHERE room = ? AND n = ?', [id, Number(body.n) || 0]); return view(await after(id), me); }
       case 'mute': {
         const n = Number(body.who) || 0; host(await load(id), me); if (n === 1) throw new HttpError(400, 'You cannot mute yourself.');
-        await db.run('UPDATE overload_people SET muted = 1 WHERE room = ? AND n = ?', [id, n]); await db.run('UPDATE overload_chat SET hidden = 1 WHERE room = ? AND who = ?', [id, n]); return view(await after(id), me);
+        await db.run('UPDATE rumble_people SET muted = 1 WHERE room = ? AND n = ?', [id, n]); await db.run('UPDATE rumble_chat SET hidden = 1 WHERE room = ? AND who = ?', [id, n]); return view(await after(id), me);
       }
       default: throw new HttpError(400, 'Unknown request.');
     }
@@ -169,7 +169,7 @@ export function createRooms({ open, packs, now = Date.now }: { open: () => Sql |
         const id = url.searchParams.get('id') ?? '';
         if (url.searchParams.has('proof')) {
           const s = await load(id); if (stateOf(s) !== 'over') throw new HttpError(409, 'The deck is shown once the game is over.');
-          const row = await (await sql()).first('SELECT deck FROM overload_rooms WHERE id = ?', [id]); return json({ secret: s.doc.secret, players: s.doc.players!, deck: parse<BattleCard[]>(row?.deck) } satisfies Proof);
+          const row = await (await sql()).first('SELECT deck FROM rumble_rooms WHERE id = ?', [id]); return json({ secret: s.doc.secret, players: s.doc.players!, deck: parse<BattleCard[]>(row?.deck) } satisfies Proof);
         }
         return json(view(await shared(id), me, { game: ask('game'), rounds: ask('rounds'), chat: ask('chat') }));
       }

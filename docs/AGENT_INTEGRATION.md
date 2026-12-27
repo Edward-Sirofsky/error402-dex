@@ -9,7 +9,7 @@ The Agents page shows the steps for each app. `/agent-setup.html` is the longer 
 
 ## Hosting the web version
 
-The public site is static files on Cloudflare Pages. `/mcp`, `/api/packs`, `/api/coins`, `/api/wallet`, `/api/battles` and `/api/overload` run in a small Worker next to them, `packages/wallet-check/hosting/worker.ts`, which `npm run build` bundles into `dist/_worker.js`. `public/_routes.json` sends only those addresses to it. It needs no key, secret or environment variable. Agent wallets, private battles and Overload rooms also need a D1 database bound as `DB`; without it `/api/wallet`, `/api/battles` and `/api/overload` answer 503 and everything else works. The tables are created on first use.
+The public site is static files on Cloudflare Pages. `/mcp`, `/api/packs`, `/api/coins`, `/api/wallet`, `/api/battles` and `/api/rumble` run in a small Worker next to them, `packages/wallet-check/hosting/worker.ts`, which `npm run build` bundles into `dist/_worker.js`. `public/_routes.json` sends only those addresses to it. It needs no key, secret or environment variable. Agent wallets, private battles and Rumble rooms also need a D1 database bound as `DB`; without it `/api/wallet`, `/api/battles` and `/api/rumble` answer 503 and everything else works. The tables are created on first use.
 
 `HOSTS` in that file is the list of names the agent endpoint answers to. Requests for another host, or from another website, get 403. One visitor can make 90 agent calls a minute in each copy of the Worker; for a public launch, add a Cloudflare rate-limiting rule as well. Review links always lead to the beta address, or to a loopback address when run locally.
 

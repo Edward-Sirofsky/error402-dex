@@ -1,7 +1,7 @@
-// One room of Overload as this browser sees it: who is in, what the clock says, the rounds as they are handed out, and the chat.
+// One room of Rumble as this browser sees it: who is in, what the clock says, the rounds as they are handed out, and the chat.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { newSeed } from '../../../battles/src/engine';
-import { check, ROOM_API, roomUrl, type Message, type Proof, type Room, type Round } from '../../../overload/src/rules';
+import { check, ROOM_API, roomUrl, type Message, type Proof, type Room, type Round } from '../../../rumble/src/rules';
 import { setClock } from './clock';
 import { placeNow, setPlace } from './room-link';
 import type { PackSound } from './sound';

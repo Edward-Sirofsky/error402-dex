@@ -1,4 +1,4 @@
-/* Overload: a room over the whole page. The lobby is part of the page and has its colours; once the game runs, the lights go out. */
+/* Rumble: a room over the whole page. The lobby is part of the page and has its colours; once the game runs, the lights go out. */
 html:has(.o-room) { overflow: hidden; }
 #glass402 .o-room { position: fixed; inset: 0 0 auto; z-index: 91; height: var(--tall, 100dvh); display: grid; grid-template: 'top top' auto 'main chat' minmax(0, 1fr) / minmax(0, 1fr) clamp(300px, 23vw, 470px); gap: 10px clamp(14px, 1.6vw, 30px); padding: calc(14px + env(safe-area-inset-top)) clamp(14px, 1.6vw, 30px) calc(14px + env(safe-area-inset-bottom)); box-sizing: border-box; cursor: default; touch-action: manipulation; user-select: none; -webkit-user-select: none; outline: 0; }
 #glass402 .o-room:not([data-chat=true]) { grid-template-areas: 'top top' 'main main'; }

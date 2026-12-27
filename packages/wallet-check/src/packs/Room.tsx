@@ -1,8 +1,8 @@
-// A room of Overload, over the whole page: the lobby with its code, every round, the winner, and the chat next to all of it.
+// A room of Rumble, over the whole page: the lobby with its code, every round, the winner, and the chat next to all of it.
 // The same view works on a phone, on a desktop and on a big screen at an event. The clock is the server's, so everybody rips together.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefCallback } from 'react';
 import { cents, type BattleCard } from '../../../battles/src/engine';
-import { cardsOf, ENTRY, FILL, MAX_TEXT, MODE, nameOf, placeOf, RANK_MS, ROUND_MS, winnerOf, type Room, type Round } from '../../../overload/src/rules';
+import { cardsOf, ENTRY, FILL, MAX_TEXT, MODE, nameOf, placeOf, RANK_MS, ROUND_MS, winnerOf, type Room, type Round } from '../../../rumble/src/rules';
 import { shortName } from '../../../gifts/src/gift';
 import { sellBack } from '../../../packs/src/demo';
 import { TIERS } from '../../../packs/src/types';

@@ -1,0 +1,7 @@
+{
+  "name": "@error402/rumble",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Rumble: a whole room opens the same pack at the same second, the better half stays in, until one is left. With live chat. Demo cards only"
+}

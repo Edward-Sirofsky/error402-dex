@@ -35,7 +35,7 @@ import {currentHead} from '../../dex/src/chain-head';
 import {readAgentHandoff} from '../../dex/src/agent-handoff';
 import {readRipLink} from '../../packs/src/handoff';
 import {readBattleLink} from '../../battles/src/engine';
-import {readRoomLink} from '../../overload/src/rules';
+import {readRoomLink} from '../../rumble/src/rules';
 import {roomToReturnTo} from './packs/room-link';
 import {readSharePath} from '../../gifts/src/gift';
 import {getAddress,encodeFunctionData,type Address,type Hex,type Abi,parseAbi} from 'viem';
@@ -72,7 +72,7 @@ function storedLocks():{locks:PendingRecord[];ok:boolean}{try{return {locks:read
 /** A gift and a shared pull have a real address, /gift/… and /rip/…, so that apps can show a preview. Everything else is a # link. */
 const linkInAddress=()=>{if(typeof window==='undefined')return '';const share=readSharePath(window.location.pathname);return share?share.gift?`#gift=${share.gift}`:share.pull?`#pull=${share.pull}`:'#gift=':window.location.hash};
 /** Everything that opens the Packs page: an agent's filled-in rip, a private battle, a gift or a shared pull. */
-const readPacksLink=(hash:string):ReturnType<typeof readRipLink>&{battle?:string;room?:string;gift?:string;pull?:string}=>{if(hash.startsWith('#overload=')){const room=readRoomLink(hash);return room?{open:true,room}:{open:true,error:'That room link is not complete. Ask for it again.'}}if(hash==='#gift=')return {open:true,error:'That link is not complete. Ask for it again.'};if(hash.startsWith('#gift='))return {open:true,gift:hash.slice(6)};if(hash.startsWith('#pull='))return {open:true,pull:hash.slice(6)};if(!hash.startsWith('#battle='))return readRipLink(hash);const battle=readBattleLink(hash);return battle?{open:true,battle}:{open:true,error:'That battle link is not complete. Ask your friend to send it again.'}};
+const readPacksLink=(hash:string):ReturnType<typeof readRipLink>&{battle?:string;room?:string;gift?:string;pull?:string}=>{if(hash.startsWith('#rumble=')){const room=readRoomLink(hash);return room?{open:true,room}:{open:true,error:'That room link is not complete. Ask for it again.'}}if(hash==='#gift=')return {open:true,error:'That link is not complete. Ask for it again.'};if(hash.startsWith('#gift='))return {open:true,gift:hash.slice(6)};if(hash.startsWith('#pull='))return {open:true,pull:hash.slice(6)};if(!hash.startsWith('#battle='))return readRipLink(hash);const battle=readBattleLink(hash);return battle?{open:true,battle}:{open:true,error:'That battle link is not complete. Ask your friend to send it again.'}};
 
 export function ZkSysApp({onNetwork,start='trade'}:{onNetwork:(network:NetworkId)=>void;start?:'trade'|'pools'}){
  const [agentHandoff,setAgentHandoff]=useState(()=>readAgentHandoff(linkInAddress())),[rip,setRip]=useState(()=>{const link=readPacksLink(linkInAddress()),room=link.open?undefined:roomToReturnTo();return {...(room?{open:true,room}:link),id:0}});

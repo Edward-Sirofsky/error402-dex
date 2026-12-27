@@ -1,8 +1,8 @@
-// The Overload page around the game: what it says, that its link opens the right room, and that its styles stay its own.
+// The Rumble page around the game: what it says, that its link opens the right room, and that its styles stay its own.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { ENTRY, MODE, nameOf, type Room } from '../../overload/src/rules';
+import { ENTRY, MODE, nameOf, type Room } from '../../rumble/src/rules';
 import { isPlaying, nth, RoomBoard, RoomTicket, RoomView } from '../src/packs/Room';
 import { placeNow, roomToReturnTo, setPlace } from '../src/packs/room-link';
 import type { RoomDesk } from '../src/packs/useRoom';
@@ -11,10 +11,10 @@ vi.stubGlobal('matchMedia', () => ({ matches: false }));
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ');
 const pack = { code: 'pokemon_50', category: 'Pokémon', edition: 'Elite', price: 50, buyback: 85 }, id = 'Abcdefgh1234';
 const room = (more: Partial<Room> = {}): Room => ({ id, game: 1, pack, most: 64, promise: 'ab'.repeat(32), state: 'waiting', players: [1, 2, 3], bots: [3], watching: 2, me: { n: 2, plays: true, muted: false }, startsAt: 0, now: 0, closesAt: 1, length: 0, from: 0, rounds: [], every: 1500, ...more });
-const desk = (more: Partial<RoomDesk> = {}): RoomDesk => ({ room: null, chat: [], busy: false, problem: '', said: '', plays: true, setPlays: () => {}, arriving: false, here: true, enter: () => {}, leave: () => {}, link: `https://beta.error402.io/#overload=${id}`, host: false, ...Object.fromEntries(['make', 'play', 'watch', 'bots', 'start', 'again', 'close', 'hide', 'mute', 'say', 'check'].map(k => [k, async () => true])), ...more }) as RoomDesk;
+const desk = (more: Partial<RoomDesk> = {}): RoomDesk => ({ room: null, chat: [], busy: false, problem: '', said: '', plays: true, setPlays: () => {}, arriving: false, here: true, enter: () => {}, leave: () => {}, link: `https://beta.error402.io/#rumble=${id}`, host: false, ...Object.fromEntries(['make', 'play', 'watch', 'bots', 'start', 'again', 'close', 'hide', 'mute', 'say', 'check'].map(k => [k, async () => true])), ...more }) as RoomDesk;
 const view = (o: RoomDesk) => renderToStaticMarkup(createElement(RoomView, { o, scene: null, sound: null, box: () => {}, onWon: () => {} }));
 
-describe('Overload on the page', () => {
+describe('Rumble on the page', () => {
   it('says what it costs and that nobody pays, without asking for a name', () => {
     const html = renderToStaticMarkup(createElement(RoomTicket, { o: desk(), shown: [pack], pack, onPack: () => {} })), said = text(html);
     expect(said).toContain(MODE); expect(said).toContain('nobody pays'); expect(said).toContain(`${ENTRY} packs`); expect(said).toContain(`$${50 * ENTRY} each`); expect(html).not.toMatch(/type="text"|placeholder/);

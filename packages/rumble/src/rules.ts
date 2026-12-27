@@ -1,4 +1,4 @@
-// The rules of Overload. A whole room opens the same pack at the same second. The better half stays in, everybody else
+// The rules of Rumble. A whole room opens the same pack at the same second. The better half stays in, everybody else
 // is out, and it goes on until one is left. Everyone keeps every card they opened.
 //
 // Everybody enters with the same two packs, and that pays for the whole thing to the last one: the rounds of a room of 64
@@ -12,8 +12,8 @@ import { cents, commit, SEED, type BattleCard, type BattlePack } from '../../bat
 import type { Pull } from '../../packs/src/types.js';
 
 /** What the mode is called everywhere on the site. */
-export const MODE = 'Overload';
-export const ROOM_API = '/api/overload';
+export const MODE = 'Rumble';
+export const ROOM_API = '/api/rumble';
 export const MIN_PLAYERS = 2, MAX_PLAYERS = 64;
 /** Packs each player enters with. */
 export const ENTRY = 2;
@@ -114,7 +114,8 @@ export function nameOf(room: string, n: number): string {
   const at = (start + n * 275) % all, lap = Math.floor((n - 1) / all); return `${FIRST[at % FIRST.length]} ${SECOND[Math.floor(at / FIRST.length)]}${lap ? ` ${lap + 1}` : ''}`;
 }
 
-/** `#overload=<id>` in the address opens a room. */
+/** `#rumble=<id>` in the address opens a room. */
 export const ROOM_ID = /^[A-Za-z0-9_-]{12}$/;
-export const roomUrl = (id: string, site: string) => `${site}#overload=${id}`;
-export function readRoomLink(hash: string): string | null { const id = hash.startsWith('#overload=') ? hash.slice(10) : ''; return ROOM_ID.test(id) ? id : null; }
+const LINK = '#rumble=';
+export const roomUrl = (id: string, site: string) => `${site}${LINK}${id}`;
+export function readRoomLink(hash: string): string | null { const id = hash.startsWith(LINK) ? hash.slice(LINK.length) : ''; return ROOM_ID.test(id) ? id : null; }

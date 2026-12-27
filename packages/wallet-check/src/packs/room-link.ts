@@ -1,5 +1,5 @@
-// Which Overload room this tab is in, so that a reload in the middle of a game leads straight back to the same seat.
-import { ROOM_ID } from '../../../overload/src/rules';
+// Which Rumble room this tab is in, so that a reload in the middle of a game leads straight back to the same seat.
+import { ROOM_ID } from '../../../rumble/src/rules';
 
 const PLACE = 'error402-room';
 type Place = { id: string; inside: boolean };

@@ -50,7 +50,7 @@ describe('the rules', () => {
     expect(await check({ promise, pack, rounds: [{ ...rounds[0]!, order: [...rounds[0]!.order].reverse() }, ...rounds.slice(1)] }, proof)).toBe(false);
   });
   it('gives everybody in a room their own name', () => { for (const id of ['abcdefghijkl', 'Zz9_-xYq12Lm']) expect(new Set(Array.from({ length: 756 }, (_, i) => nameOf(id, i + 1))).size).toBe(756); expect(nameOf('abcdefghijkl', 757)).toMatch(/ 2$/); });
-  it('reads its own links only', () => { expect(readRoomLink(new URL(roomUrl('abcdefghijkl', 'https://x.io/')).hash)).toBe('abcdefghijkl'); for (const bad of ['', '#overload=', '#overload=abc', '#overload=abcdefghijkl<', '#battle=abcdefghijkl']) expect(readRoomLink(bad)).toBeNull(); });
+  it('reads its own links only', () => { expect(readRoomLink(new URL(roomUrl('abcdefghijkl', 'https://x.io/')).hash)).toBe('abcdefghijkl'); for (const bad of ['', '#rumble=', '#rumble=abc', '#rumble=abcdefghijkl<', '#battle=abcdefghijkl']) expect(readRoomLink(bad)).toBeNull(); });
 });
 
 type View = { room: Room; chat: Message[]; gone: number[]; key?: string; error?: string };
@@ -126,7 +126,7 @@ describe('the server', () => {
   });
   it('closes rooms nobody starts and deletes old ones with their chat', async () => {
     const d = await desk(), { id, host } = await d.open(); await d.call(host, { do: 'say', id, text: 'hello' }); d.pass(WAIT_MS + 1); expect((await d.see(id)).room.state).toBe('closed'); expect((await d.join(id)).status).toBe(410); expect((await d.call(host, { do: 'start', id })).status).toBe(410);
-    d.pass(KEEP_MS); await d.open(); expect((await d.see(id)).status).toBe(404); expect(await d.db.first('SELECT COUNT(*) AS n FROM overload_chat', [])).toEqual({ n: 0 }); expect(await d.db.first('SELECT COUNT(*) AS n FROM overload_people', [])).toEqual({ n: 1 });
+    d.pass(KEEP_MS); await d.open(); expect((await d.see(id)).status).toBe(404); expect(await d.db.first('SELECT COUNT(*) AS n FROM rumble_chat', [])).toEqual({ n: 0 }); expect(await d.db.first('SELECT COUNT(*) AS n FROM rumble_people', [])).toEqual({ n: 1 });
     const mine = await d.open(); expect((await d.call(mine.host, { do: 'close', id: mine.id })).room.state).toBe('closed');
   });
   it('refuses other websites and unreadable requests', async () => {

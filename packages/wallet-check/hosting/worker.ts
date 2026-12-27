@@ -8,8 +8,8 @@ import { createWallets, WALLET_API, type Wallets } from '../../agent-wallet/src/
 import { COIN_API, coinsApi, createPrices } from '../../agent-wallet/src/coins.js';
 import { createStore, d1 } from '../../agent-wallet/src/store.js';
 import { BATTLE_API, createBattles } from '../../battles/src/service.js';
-import { ROOM_API } from '../../overload/src/rules.js';
-import { createRooms } from '../../overload/src/service.js';
+import { ROOM_API } from '../../rumble/src/rules.js';
+import { createRooms } from '../../rumble/src/service.js';
 import { GIFT_API, OPENED_API, readSharePath, RIP_API } from '../../gifts/src/gift.js';
 import { appPreview, giftPreview, pullPreview, withPreview } from '../../gifts/src/preview.js';
 import { createGifts, type Gifts } from '../../gifts/src/service.js';

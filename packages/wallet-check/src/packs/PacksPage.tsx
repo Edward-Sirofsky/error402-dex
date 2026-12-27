@@ -1,7 +1,7 @@
 // The Packs page: choose a pack, look at real odds and real prizes, and play demo openings.
 // A demo replays cards somebody really pulled, chosen at random from recent history, and cannot spend money.
 // Real packs only appear on Solana while they are switched on. See shop.ts and Checkout.tsx.
-import { MODE } from '../../../overload/src/rules';
+import { MODE } from '../../../rumble/src/rules';
 import { isPlaying, RoomBoard, RoomTicket, RoomView } from './Room';
 import { useRoom } from './useRoom';
 import type { Look } from '../look';
