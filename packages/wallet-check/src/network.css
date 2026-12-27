@@ -53,3 +53,8 @@
 /* Brand blue is too dark to read as text on near-black, so text and icons use its lighter shade there. */
 #glass402 .g-app.sapphire:not(.daylight) :is(a,.coin,.a-mark,.g-token-stack b,.g-wallet-icon){color:var(--link);}
 #glass402 .g-nav button:has(.f-present){position:relative;}#glass402#glass402 .g-nav .f-present{position:absolute;top:8px;left:calc(50% + 19px);box-sizing:border-box;width:7px;min-width:0;height:7px;min-height:0;margin:0;padding:0;border-radius:50%;background:#ffb547;box-shadow:0 0 9px rgba(255,170,60,.85);pointer-events:none;}
+/* While packs are on their way, everything already has the size it will have, so nothing jumps when they arrive. */
+#glass402 .g-empty.k-coming{min-height:calc(100svh - 190px);box-sizing:border-box;}
+#glass402 .k-side>.k-ticket[data-coming=true]{flex:1 1 auto;}@media(max-width:760px){#glass402 .k-side>.k-ticket[data-coming=true]{min-height:70svh;}#glass402 .g-markets[data-coming=true]{min-height:64px;box-sizing:border-box;}}
+/* Our server has not said yet whether this network is open. */
+#glass402 .n-badge[data-waits=true]{visibility:hidden;}

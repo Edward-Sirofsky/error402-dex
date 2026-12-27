@@ -64,7 +64,7 @@ export function SolanaApp({ onNetwork, start = 'packs' }: { onNetwork: (network:
       <div className="g-header-actions"><GetApp/><LookPicker look={look} onChange={setLook}/>
         <button className="g-connect" aria-haspopup="dialog" onClick={() => setSheet(true)}>{wallet ? brief(wallet.address) : 'Connect wallet'}</button></div>
     </header>
-    {page === 'packs' && <Suspense fallback={<p className="g-empty">Loading packs…</p>}><PacksPage look={look} real={{ on: 'devnet', open: live.packs.devnet, wallet: wallet?.chain === 'solana' ? wallet : null, connect: () => setSheet(true) }}/></Suspense>}
+    {page === 'packs' && <Suspense fallback={<p className="g-empty k-coming">Loading packs…</p>}><PacksPage look={look} real={{ on: 'devnet', open: live.packs.devnet, wallet: wallet?.chain === 'solana' ? wallet : null, connect: () => setSheet(true) }}/></Suspense>}
     {page === 'short' && <ShortMarkets/>}
     {page === 'trade' && <div className="g-layout g-solana-layout">
       <aside className="g-markets" aria-label="Solana markets"><p className="g-label">Markets</p><button className="market" aria-pressed="true"><span className="coin">E</span><span><strong>ERR / USDC</strong><small>Pool not connected</small></span></button><div className="g-marketfoot">One ecosystem.<br/>Separate networks.<p>zkSYS test assets do not transfer when you switch.</p></div></aside>

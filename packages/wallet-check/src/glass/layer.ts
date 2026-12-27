@@ -106,30 +106,36 @@ void main(){
 }`;
 
 type Program = { it: WebGLProgram; at: (name: string) => WebGLUniformLocation | null };
+const PASSES = { light: lightPass, shrink: shrinkPass, blur: blurPass, back: backPass, glass: glassPass }, NAMES = Object.keys(PASSES) as (keyof typeof PASSES)[];
+/** Programs the graphics card is still preparing. Any question about them, except "is it done", would hold up the whole page. */
+export type Warming = { made: Record<keyof typeof PASSES, WebGLProgram>; done: () => boolean; drop: () => void };
+/** On a first visit a graphics card can need more than a second for this. So it is asked early, and the page does not wait for it. */
+export function warmGlass(gl: WebGL2RenderingContext): Warming {
+  const ask = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null, made = {} as Warming['made'];
+  for (const name of NAMES) {
+    const it = made[name] = gl.createProgram()!;
+    for (const [kind, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, PASSES[name]]] as const) { const s = gl.createShader(kind)!; gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(it, s); gl.deleteShader(s); }
+    gl.bindAttribLocation(it, 0, 'at'); gl.linkProgram(it);
+  }
+  return { made, done: () => !ask || gl.isContextLost() || NAMES.every(n => gl.getProgramParameter(made[n], ask.COMPLETION_STATUS_KHR)), drop: () => NAMES.forEach(n => gl.deleteProgram(made[n])) };
+}
 type Target = { map: WebGLTexture; frame: WebGLFramebuffer; w: number; h: number };
 
 export class GlassLayer {
-  private programs: Record<'light' | 'shrink' | 'blur' | 'back' | 'glass', Program>;
+  private programs: Record<keyof typeof PASSES, Program>;
   private sharp: Target | null = null; private soft: Target | null = null; private spare: Target | null = null; private captured: WebGLTexture | null = null;
   private corners: WebGLBuffer; private shape: WebGLVertexArrayObject; private gamma = 0;
   private w = 1; private h = 1; private dpr = 1; private detail = 1;
 
   /** Throws when this browser cannot do it; the page then uses its plain CSS glass. */
-  constructor(private gl: WebGL2RenderingContext) {
+  constructor(private gl: WebGL2RenderingContext, warm: Warming = warmGlass(gl)) {
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('No smooth colour buffers');
-    const make = (fragment: string): Program => {
-      const it = gl.createProgram()!;
-      for (const [kind, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
-        const s = gl.createShader(kind)!; gl.shaderSource(s, source); gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s) ?? 'Shader failed');
-        gl.attachShader(it, s); gl.deleteShader(s);
-      }
-      gl.bindAttribLocation(it, 0, 'at'); gl.linkProgram(it);
-      if (!gl.getProgramParameter(it, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(it) ?? 'Program failed');
+    const make = (it: WebGLProgram): Program => {
+      if (!gl.getProgramParameter(it, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(it) || (gl.getAttachedShaders(it) ?? []).map(s => gl.getShaderInfoLog(s)).join(' ') || 'Program failed');
       const known = new Map<string, WebGLUniformLocation | null>();
       return { it, at: name => { if (!known.has(name)) known.set(name, gl.getUniformLocation(it, name)); return known.get(name)!; } };
     };
-    this.programs = { light: make(lightPass), shrink: make(shrinkPass), blur: make(blurPass), back: make(backPass), glass: make(glassPass) };
+    this.programs = { light: make(warm.made.light), shrink: make(warm.made.shrink), blur: make(warm.made.blur), back: make(warm.made.back), glass: make(warm.made.glass) };
     this.shape = gl.createVertexArray()!; this.corners = gl.createBuffer()!;
     gl.bindVertexArray(this.shape); gl.bindBuffer(gl.ARRAY_BUFFER, this.corners); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
   }

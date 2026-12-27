@@ -161,7 +161,7 @@ describe('words and links', () => {
     const { readFile } = await import('node:fs/promises'), html = await readFile(new URL('../../wallet-check/index.html', import.meta.url), 'utf8');
     const shared: Shared = { id: 'Abcdefgh1234', made: 1, pack: PACKS[0]!, card: { ...history('p_50')[1]!, name: '"><script>alert(1)</script> $& PSA 9' }, gift: false, note: '' }, out = withPreview(html, pullPreview(shared, SITE));
     expect(out).toContain('<meta name="twitter:image" content="https://beta.error402.io/api/rips/Abcdefgh1234.jpg">'); expect(out).toContain('<meta property="og:url" content="https://beta.error402.io/rip/Abcdefgh1234">'); expect(out).toContain('<link rel="canonical" href="https://beta.error402.io/rip/Abcdefgh1234">'); expect(out).toContain('summary_large_image');
-    expect(out).not.toContain('<script>alert'); expect(out).toContain('$&#38;'); expect(out.match(/<script/g)).toHaveLength(1); expect(out).not.toContain('social-preview');
+    expect(out).not.toContain('<script>alert'); expect(out).toContain('$&#38;'); expect(out.match(/<script/g)).toEqual(html.match(/<script/g)); expect(out).not.toContain('social-preview');
     const gift: Gift = { id: 'Abcdefgh1234', state: 'open', pack: PACKS[0]!, note: 'Launch night', size: 5, opened: 0, made: 1, ends: 2 }; expect(withPreview(html, giftPreview(gift, SITE))).toContain('You got a $50 Pokémon pack');
   });
 });

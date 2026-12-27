@@ -55,10 +55,16 @@ export type BoxLight = { work: (power: number) => void; /** `at`: seconds since 
 export function boxLight(canvas: HTMLCanvasElement, shade: () => Shade, edge: number): BoxLight | null {
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'low-power' }); if (!gl) return null;
   const program = gl.createProgram()!; for (const [kind, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) { const s = gl.createShader(kind)!; gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(program, s); }
-  gl.linkProgram(program); if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { gl.getExtension('WEBGL_lose_context')?.loseContext(); return null; }
-  gl.useProgram(program); gl.bindVertexArray(gl.createVertexArray()); const at = (name: string) => gl.getUniformLocation(program, name), u = Object.fromEntries(['uRamp', 'uSize', 'uTime', 'uDpr', 'uDark', 'uWork', 'uPull', 'uHit', 'uEdge'].map(n => [n, at(n)]));
+  gl.linkProgram(program); const ask = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null; let u: Record<string, WebGLUniformLocation | null> | null = null;
+  // The graphics card prepares this while the page is already in use. Asking for the result too early would hold up everything.
+  const prepared = (): boolean => {
+    if (u) return true; if (ask && !gl.getProgramParameter(program, ask.COMPLETION_STATUS_KHR)) return false;
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { over = true; return false; }
+    gl.useProgram(program); gl.bindVertexArray(gl.createVertexArray()); u = Object.fromEntries(['uRamp', 'uSize', 'uTime', 'uDpr', 'uDark', 'uWork', 'uPull', 'uHit', 'uEdge'].map(n => [n, gl.getUniformLocation(program, n)])); return true;
+  };
   let frame = 0, last = 0, clock = 0, work = 0, wanted = 0, met = -1, over = false, coins: (() => number) | null = null;
   const draw = (now: number) => {
+    if (!prepared() || !u) { frame = over ? 0 : requestAnimationFrame(draw); return; }
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016); last = now; clock += dt * (0.7 + work * 0.5); work += (wanted - work) * (1 - Math.exp(-dt * 7)); if (coins) met = coins();
     const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(2.5, devicePixelRatio || 1), pw = Math.round(w * dpr), ph = Math.round(h * dpr); if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
     const pull = met < 0 ? 0 : Math.min(1, met / MEET) ** 2.4, hit = met < MEET ? -1 : met - MEET, now2 = shade();

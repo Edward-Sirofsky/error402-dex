@@ -1,15 +1,15 @@
 // The parts every screen is made of.
 import { Canvas, Path as Stroke } from '@shopify/react-native-skia';
-import { useEffect, useMemo, useRef, useState, type ReactNode, Fragment, useLayoutEffect, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, useLayoutEffect, useSyncExternalStore } from 'react';
 import { ActivityIndicator, BackHandler, Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
-import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnUI, SlideInDown, SlideOutDown, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Coin } from '../../../../packages/markets/src/types';
 import type { Net } from '../net/networks';
 import type { Feeling } from './beats';
 import { feel } from './feel';
 import { Icon, NetIcon, type IconName } from './icons';
-import { Felt, Glass, Scrolled, Settled, Tile, Tiles, useHeldLight, type Kind } from './light';
+import { Felt, Glass, Level, Scrolled, Settled, Tile, Tiles, useCovered, useHeldLight, useMoving, type Kind } from './light';
 import { FONT, useColours, type Colours } from './theme';
 
 export const buzz = (kind: 'good' | 'bad'): void => feel(kind);
@@ -68,14 +68,17 @@ export function CoinIcon({ coin, size = 40, net }: { coin: Coin; size?: number; 
 
 /** A page that scrolls, with the glass on it following along. */
 export function Page({ children, bottom = 24, refresh, center }: { children: ReactNode; bottom?: number; refresh?: React.ReactElement<never>; center?: boolean }) {
-  const at = useSharedValue(0), on = useAnimatedScrollHandler(e => { at.value = e.contentOffset.y; }), pad = useSafeAreaInsets();
-  return <Scrolled.Provider value={at}><Animated.ScrollView onScroll={on} scrollEventThrottle={16} refreshControl={refresh} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[{ paddingHorizontal: 18, paddingBottom: bottom + pad.bottom, gap: 14 }, center && { flexGrow: 1, justifyContent: 'center' }]}>{children}</Animated.ScrollView></Scrolled.Provider>;
+  const { moving, rest, grip } = useMoving(), at = useSharedValue(0), shown = useSharedValue(0), scroll = useMemo(() => ({ at, shown }), [at, shown]), held = useSharedValue(false), on = useAnimatedScrollHandler({ onBeginDrag: () => { held.value = true; grip(); }, onEndDrag: () => { held.value = false; rest(); }, onScroll: e => { if (Math.abs(at.value - e.contentOffset.y) < .1) return; at.value = e.contentOffset.y; if (!held.value) rest(); } }), pad = useSafeAreaInsets();
+  // A page that goes away under the finger lets go of the light as well.
+  useEffect(() => () => { runOnUI(() => { 'worklet'; if (held.value) rest(); })(); }, [held, rest]);
+  useAnimatedReaction(() => moving.value, (now, was) => { if (now) cancelAnimation(shown); else if (was && Math.abs(shown.value - at.value) > .5) shown.value = withTiming(at.value, { duration: 460, easing: Easing.out(Easing.cubic) }); });
+  return <Scrolled.Provider value={scroll}><Animated.ScrollView onScroll={on} scrollEventThrottle={16} refreshControl={refresh} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[{ paddingHorizontal: 18, paddingBottom: bottom + pad.bottom, gap: 14 }, center && { flexGrow: 1, justifyContent: 'center' }]}>{children}</Animated.ScrollView></Scrolled.Provider>;
 }
 type SheetProps = { title: string; onClose: () => void; onBack?: () => void; children: ReactNode; full?: boolean; /** Stays at the bottom while the rest scrolls. */ fixed?: ReactNode };
 /** Sheets are drawn above everything else, also when a page deep inside the app opens one, so the menu never covers them. */
 const sheets = { open: new Map<string, ReactNode>(), list: [] as [string, ReactNode][], hear: new Set<() => void>() }, told = () => { sheets.list = [...sheets.open]; for (const f of sheets.hear) f(); }, listen = (f: () => void) => { sheets.hear.add(f); return () => { sheets.hear.delete(f); }; };
 let sheetCount = 0;
-export function Sheets() { const list = useSyncExternalStore(listen, () => sheets.list); return <>{list.map(([id, sheet]) => <Fragment key={id}>{sheet}</Fragment>)}</>; }
+export function Sheets() { const list = useSyncExternalStore(listen, () => sheets.list); useCovered(list.findLastIndex(([, sheet]) => (sheet as React.ReactElement<SheetProps>).props.full !== false) + 1); return <>{list.map(([id, sheet], i) => <Level.Provider key={id} value={i + 1}>{sheet}</Level.Provider>)}</>; }
 export const useSheetOpen = (): boolean => useSyncExternalStore(listen, () => sheets.list.length > 0);
 export function Sheet(props: SheetProps) {
   const [id] = useState(() => `s${++sheetCount}`); useLayoutEffect(() => { sheets.open.set(id, <Panel {...props}/>); told(); }); useLayoutEffect(() => () => { sheets.open.delete(id); told(); }, [id]); return null;
@@ -88,7 +91,7 @@ function Panel({ title, onClose, onBack, children, full = true, fixed }: SheetPr
   const first = useRef(true); useEffect(() => { const t = setTimeout(() => feel('step'), first.current ? 210 : 40); first.current = false; return () => clearTimeout(t); }, [title]);
   const below = Math.max(10, pad.bottom);
   return <View style={StyleSheet.absoluteFill} accessibilityViewIsModal><Settled.Provider value={there}><Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(200)} style={[StyleSheet.absoluteFill, { backgroundColor: c.veil }]}><Pressable accessibilityLabel="Close" style={{ flex: 1 }} onPress={onClose}/></Animated.View>
-    <Animated.View entering={SlideInDown.duration(400).easing(Easing.bezier(.16, 1, .3, 1).factory())} exiting={SlideOutDown.duration(230).easing(Easing.in(Easing.cubic))} style={[{ position: 'absolute', overflow: 'hidden' }, full ? { left: 0, right: 0, bottom: 0, top: pad.top + 10, borderTopLeftRadius: 36, borderTopRightRadius: 36 } : { left: 9, right: 9, bottom: below, maxHeight: '86%', borderRadius: 36 }]}>
+    <Animated.View entering={SlideInDown.duration(400).easing(Easing.bezier(.16, 1, .3, 1).factory())} exiting={SlideOutDown.duration(230).easing(Easing.in(Easing.cubic))} style={[{ position: 'absolute' }, full ? { left: 0, right: 0, bottom: 0, top: pad.top + 10 } : { left: 9, right: 9, bottom: below, maxHeight: '86%', borderRadius: 36, overflow: 'hidden' }]}>
       <Glass kind={full ? 'sheet' : 'float'} round={36} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: full ? -44 : 0 }}/>
       <Inside full={full}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 18, paddingTop: 17, paddingBottom: 13 }}>{onBack && <Flat icon="back" label="Back" onPress={onBack}/>}<View style={{ flex: 1 }}><Txt size={20} weight="bold" accessibilityRole="header" lines={1} style={{ letterSpacing: -.3 }}>{title}</Txt></View><Flat icon="close" label="Close" onPress={onClose}/></View>

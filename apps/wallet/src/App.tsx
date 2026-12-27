@@ -10,11 +10,15 @@ import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChainId, Coin } from '../../../packages/markets/src/types';
 import { log, settleOpen } from './state/log';
+import { loadLive } from './net/switch';
 import { forgetMoney, refreshAll } from './state/money';
 import { link } from './state/linked';
 import { session, start } from './state/session';
 import { useSpent } from './state/spent';
 import type { Net } from './net/networks';
+import { readCode } from './net/request';
+import { SITES } from './net/site';
+import { store } from './state/store';
 import { Activity } from './screens/Activity';
 import { Approve } from './screens/Approve';
 import { Asked } from './screens/Asked';
@@ -30,7 +34,7 @@ import { Site, type Place } from './screens/Site';
 import { Swap } from './screens/Swap';
 import { Ball, Icon, Mark, Name, type IconName } from './ui/icons';
 import { gloss, Round, Sheets, Touch, Txt, useSheetOpen } from './ui/kit';
-import { Glass, LightProvider } from './ui/light';
+import { Behind, Glass, LightProvider } from './ui/light';
 import { useColours } from './ui/theme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -45,16 +49,22 @@ function Nav({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
     {width > 0 && <Animated.View style={[{ position: 'absolute', top: 0, bottom: 0, width: width / TABS.length, borderRadius: 28 }, gloss(c, true), pill]}/>}
     {TABS.map(t => <Touch key={t.id} role="tab" selected={t.id === tab} label={t.title} onPress={() => onTab(t.id)} style={{ flex: 1 }}><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 }}><Icon name={t.icon} size={21} color={t.id === tab ? c.ink : c.muted}/><Txt size={12} weight="semi" tone={t.id === tab ? 'ink' : 'muted'} maxFontSizeMultiplier={1.1}>{t.title}</Txt></View></Touch>)}</View></Glass></View></Animated.View>;
 }
-/** A link that was already used is not used again after the wallet was locked. */
+/** A link that opened the app. It waits here until the wallet is open, also when it arrives while the app is locked. */
+const arrived = store<{ url: string | null }>({ url: null });
+/** The link the app was started with counts once. */
 let used: string | null = null;
 const Dot = ({ color }: { color: string }) => <View style={{ position: 'absolute', right: 9, top: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: color }}/>;
 function Open({ onPose }: { onPose: (pose: Tab) => void }) {
   const c = useColours(), pad = useSafeAreaInsets(), { look, fresh } = session.use(), { list } = log.use(), waiting = list.some(e => e.state === 'waiting'), { at } = link.state.use(), { fresh: earned } = useSpent(), [place, setPlace] = useState<Place | null>(null), [path, setPath] = useState<{ path: string; n: number } | null>(null), [full, setFull] = useState(false), [tab, setTab] = useState<Tab>('home'), [over, setOver] = useState<Over>(() => fresh ? { name: 'words', first: true } : null), [seed, setSeed] = useState<{ chain: ChainId; coin: Coin; n: number } | null>(null), [typing, setTyping] = useState(false);
   const go = (t: Tab) => { if (t !== 'swap') setSeed(null); if (t === 'packs' || t === 'agents') setPlace(t); else setFull(false); setTab(t); }, site = tab === 'packs' || tab === 'agents';
   useEffect(() => { onPose(tab); }, [tab]);
-  // A connection code can also arrive as a link, when the website is open in this phone's own browser.
-  useEffect(() => { const come = (url: string | null) => { if (url && /^error402wallet:\/\/connect/i.test(url)) setOver({ name: 'scan', code: url }); }; void Linking.getInitialURL().then(url => { if (url && url !== used) { used = url; come(url); } }, () => {}); const s = Linking.addEventListener('url', e => come(e.url)); return () => s.remove(); }, []);
-  useEffect(() => { void refreshAll(); void settleOpen(); const t = setInterval(() => { if (AppState.currentState === 'active') void refreshAll(); }, 45_000), s = AppState.addEventListener('change', x => { if (x === 'active') void refreshAll(); }); return () => { clearInterval(t); s.remove(); }; }, []);
+  // A gift, or a connection code when the website is open in this phone's own browser. A new owner still sees their words first.
+  const { url } = arrived.use();
+  useEffect(() => {
+    if (!url) return; arrived.set({ url: null }); if (/^error402wallet:\/\/connect/i.test(url)) { setOver({ name: 'scan', code: url }); return; }
+    const code = readCode(url.split(/[?#]/)[0]!, SITES); if (code.kind !== 'site') return; setPath({ path: code.path, n: Date.now() }); go('packs'); setOver(o => o?.name === 'words' ? o : null);
+  }, [url]);
+  useEffect(() => { void loadLive(); void refreshAll(); void settleOpen(); const t = setInterval(() => { if (AppState.currentState === 'active') void refreshAll(); }, 45_000), s = AppState.addEventListener('change', x => { if (x === 'active') void refreshAll(); }); return () => { clearInterval(t); s.remove(); }; }, []);
   useEffect(() => { const s = BackHandler.addEventListener('hardwareBackPress', () => { if (tab === 'home' || full) return false; go('home'); return true; }); return () => s.remove(); }, [tab, full]);
   const close = () => { setOver(null); session.set({ fresh: false }); };
   return <Animated.View entering={FadeIn.duration(260)} style={{ flex: 1 }}>
@@ -74,13 +84,14 @@ function Open({ onPose }: { onPose: (pose: Tab) => void }) {
 function Shell() {
   const c = useColours(), sheet = useSheetOpen(), s = session.use(), [way, setWay] = useState<'welcome' | 'new' | 'old'>('welcome'), [tab, setTab] = useState<Tab>('home');
   useEffect(() => { void start(); }, []);
+  useEffect(() => { void Linking.getInitialURL().then(url => { if (url && url !== used) { used = url; arrived.set({ url }); } }, () => {}); const s = Linking.addEventListener('url', e => arrived.set({ url: e.url })); return () => s.remove(); }, []);
   useEffect(() => { void SystemUI.setBackgroundColorAsync(c.bg).catch(() => {}); }, [c.bg]);
   useEffect(() => { if (s.phase !== 'loading' || s.broken) void SplashScreen.hideAsync().catch(() => {}); if (s.phase === 'locked') forgetMoney(); if (s.phase !== 'welcome') setWay('welcome'); }, [s.phase, s.broken]);
   const pose = s.phase === 'open' ? tab : s.phase === 'locked' ? 'lock' : 'welcome';
   return <View style={{ flex: 1, backgroundColor: c.bg }}><StatusBar style={c.dark ? 'light' : 'dark'}/><LightProvider pose={pose === 'packs' || pose === 'agents' ? 'site' : pose} still={s.covered}>
     {/* Somebody who has the screen read out loud should not end up on the page behind an open sheet. */}
-    <View style={{ flex: 1 }} aria-hidden={sheet} importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'}>{s.broken ? <View style={{ flex: 1, justifyContent: 'center', padding: 28, gap: 12 }}><Txt size={26} weight="wide">Your wallet did not open</Txt><Txt tone="quiet">{s.broken}</Txt><Txt tone="quiet">Close the app and open it again. Your coins are safe as long as you have your recovery words.</Txt></View>
-      : s.phase === 'welcome' ? way === 'new' ? <Create onBack={() => setWay('welcome')}/> : way === 'old' ? <Restore onBack={() => setWay('welcome')}/> : <Welcome onNew={() => setWay('new')} onOld={() => setWay('old')}/> : s.phase === 'locked' ? <Lock/> : s.phase === 'open' ? <Open onPose={setTab}/> : null}</View>
+    <Behind aria-hidden={sheet} importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'}>{s.broken ? <View style={{ flex: 1, justifyContent: 'center', padding: 28, gap: 12 }}><Txt size={26} weight="wide">Your wallet did not open</Txt><Txt tone="quiet">{s.broken}</Txt><Txt tone="quiet">Close the app and open it again. Your coins are safe as long as you have your recovery words.</Txt></View>
+      : s.phase === 'welcome' ? way === 'new' ? <Create onBack={() => setWay('welcome')}/> : way === 'old' ? <Restore onBack={() => setWay('welcome')}/> : <Welcome onNew={() => setWay('new')} onOld={() => setWay('old')}/> : s.phase === 'locked' ? <Lock/> : s.phase === 'open' ? <Open onPose={setTab}/> : null}</Behind>
     {s.ask && <Approve key={s.ask.why} ask={s.ask}/>}<Sheets/>
     {s.covered && s.phase !== 'welcome' && !s.ask && <Animated.View exiting={FadeOut.duration(160)} style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center' }]}><Mark size={96} dark={c.dark}/></Animated.View>}
   </LightProvider></View>;

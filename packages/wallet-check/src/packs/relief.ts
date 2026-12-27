@@ -128,11 +128,19 @@ export class Press {
     const h = w * 1.5, a = this.target(w, h, true), b = this.target(w, h, true); bin.push(a, b);
     this.draw(this.blur, { uFrom: from, uStep: new THREE.Vector2(spread, 0) }, a); this.draw(this.blur, { uFrom: a.texture, uStep: new THREE.Vector2(0, spread / 1.5) }, b); return b.texture;
   }
+  /** Lets the graphics card get ready for the pressing by itself. Drawing before that works too, but then the page waits for it. */
+  prepare(): Promise<void> {
+    const paper = this.target(4, 4, true), all = new THREE.Group().add(...[this.blur, this.height, this.slope].map(m => new THREE.Mesh(this.quad.geometry, m)));
+    this.renderer.setRenderTarget(paper); const done = this.renderer.compileAsync(all, this.camera); this.renderer.setRenderTarget(null);
+    return done.then(() => paper.dispose(), () => paper.dispose());
+  }
+  /** Every pack has the same back, so it is pressed once. True if that was now. */
+  pressBack(pack: Face): boolean { if (this.reverse) return false; this.reverse = this.side(pack, null, 768, true); return true; }
   /** `width` in pixels: as large as the pack will ever be drawn. */
   press(pack: Face, plate: THREE.Texture | null, width: number): Pressed {
-    this.reverse ??= this.side(pack, null, 768, true);
+    this.pressBack(pack);
     const front = this.side(pack, plate, width, false); plate?.dispose(); // frees its copy on the graphics card; the picture itself stays ready
-    return { front, back: this.reverse, dispose: front.dispose };
+    return { front, back: this.reverse!, dispose: front.dispose };
   }
   private side(pack: Face, plate: THREE.Texture | null, w: number, behind: boolean): Side {
     const h = w * 1.5, texel = new THREE.Vector2(1 / w, 1 / h), bin: THREE.WebGLRenderTarget[] = [], r = this.renderer;

@@ -292,7 +292,7 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
   return <>
     <canvas ref={canvas} className="k-canvas" data-over={away} aria-hidden="true" hidden={flat}/>{flat && <div className="g-glow" aria-hidden="true"/>}
     <div className="k-packs" data-away={away} data-tall={collection || (tall && way === 'rip')} data-battle={battling} inert={away || !!sharing || !!checkout}>
-      <aside className="g-markets" aria-label="Pack categories"><p className="g-label">Card packs</p>
+      <aside className="g-markets" aria-label="Pack categories" data-coming={!list.value && !list.error}><p className="g-label">Card packs</p>
         {categories.map(name => { const from = packs.filter(p => p.category === name), low = Math.min(...from.map(p => p.price)); return <button className="market" key={name} aria-pressed={name === category} onClick={() => { setCategory(name); setCode(''); setNotice(''); }}>
           <span className="coin" aria-hidden="true">{name[0]}</span><span><strong>{name}</strong><small>From {money(low)}</small></span></button>; })}
         {!list.value && <p className="k-note">Loading packs…</p>}
@@ -316,7 +316,7 @@ export default function PacksPage({ look, wallet, link, real, elsewhere }: { loo
         </div>
       </section>}
 
-      <div className="k-side">{battling ? <BattleTicket b={b} shown={shown}/> : gifting ? <GiftTicket g={g} shown={shown} pack={pack} onPack={setCode}/> : <aside className="g-ticket k-ticket" aria-label="Rip packs">
+      <div className="k-side">{battling ? <BattleTicket b={b} shown={shown}/> : gifting ? <GiftTicket g={g} shown={shown} pack={pack} onPack={setCode}/> : <aside className="g-ticket k-ticket" aria-label="Rip packs" data-coming={!list.value && !list.error}>
         <div className="g-ticketheading"><h3>Rip</h3>{selling ? <span className="k-money" role="group" aria-label="Real or demo packs"><button aria-pressed={!demo} onClick={() => { setDemo(false); setNotice(''); setProblem(''); }}>{real!.on === 'devnet' ? 'Test money' : 'Real'}</button><button aria-pressed={demo} onClick={() => { setDemo(true); setNotice(''); setProblem(''); }}>Demo</button></span> : <span>Demo, replays real pulls</span>}</div>
         {free.some(f => f !== present) && <div className="k-waiting" role="status"><strong>🎁 Free packs for you</strong><ul>{free.filter(f => f !== present).map(f => <li key={f.id}><span>{freeLeft(f)} × {money(f.pack.price)} {f.pack.category}</span><button className="g-secondary" onClick={() => { setCategory(f.pack.category); setCode(f.pack.code); setNotice(''); }}>Show</button></li>)}</ul></div>}
         {shop.waiting.length > 0 && <div className="k-waiting" role="status"><strong>Waiting to open</strong><ul>{shop.waiting.map(w => <li key={w.memo}><span>{money(w.price)} {w.category}</span><button className="g-secondary" disabled={!!shop.step || !!opening} onClick={() => void openWaiting(w)}>{shop.step === 'opening' ? 'Opening…' : 'Open'}</button></li>)}</ul></div>}

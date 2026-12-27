@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { useLive } from './live/switch';
+import { useAnswered, useLive } from './live/switch';
 import { networks, type NetworkId } from './network';
 
 const all = Object.keys(networks) as NetworkId[];
@@ -15,10 +15,10 @@ export function NetworkSelector({ network, onChange, disabled = false }: {
   network: NetworkId; onChange: (network: NetworkId) => void; disabled?: boolean;
 }) {
   // The test network for packs is only listed where test packs can be bought.
-  const live = useLive(), ids = all.filter(id => id !== 'solana-devnet' || id === network || live.packs.devnet || import.meta.env.DEV);
+  const live = useLive(), answered = useAnswered(), ids = all.filter(id => id !== 'solana-devnet' || id === network || live.packs.devnet || import.meta.env.DEV);
   const [open, setOpen] = useState(false), [at, setAt] = useState(ids.indexOf(network)), id = useId();
   const box = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null), list = useRef<HTMLUListElement>(null);
-  const current = networks[network], badge = (id: NetworkId) => { const n = networks[id]; return 'chain' in n && !live.swaps[n.chain] ? 'Soon' : n.badge; };
+  const current = networks[network], waits = (id: NetworkId) => !answered && 'chain' in networks[id], badge = (id: NetworkId) => { const n = networks[id]; return 'chain' in n && answered && !live.swaps[n.chain] ? 'Soon' : n.badge; };
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   useEffect(() => {
     if (!open) return;
@@ -37,15 +37,15 @@ export function NetworkSelector({ network, onChange, disabled = false }: {
     else if (event.key === 'Tab') setOpen(false);
   };
   return <div className="g-network" ref={box}>
-    <button ref={button} type="button" className="n-button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={`Network: ${current.name}, ${badge(network)}`}
+    <button ref={button} type="button" className="n-button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={`Network: ${current.name}${waits(network) ? '' : `, ${badge(network)}`}`}
       title={disabled ? 'Resolve the current wallet request before changing networks.' : undefined} onClick={() => open ? hide() : show()} onKeyDown={event => { if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); show(); } }}>
-      <ChainIcon family={current.family}/><span className="n-name">{current.name}</span><span className="n-badge">{badge(network)}</span>
+      <ChainIcon family={current.family}/><span className="n-name">{current.name}</span><span className="n-badge" data-waits={waits(network)}>{badge(network)}</span>
       <svg className="n-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
     </button>
     {open && <div className="n-menu"><p>Network</p>
       <ul ref={list} role="listbox" tabIndex={-1} aria-label="Network" aria-activedescendant={`${id}-${ids[at]}`} onKeyDown={keys}>
         {ids.map((key, i) => { const option = networks[key]; return <li key={key} id={`${id}-${key}`} role="option" aria-selected={key === network} data-at={i === at} onPointerMove={() => setAt(i)} onClick={() => choose(key)}>
-          <ChainIcon family={option.family}/><span><strong>{option.name}</strong><small>{option.about}</small></span><span className="n-badge">{badge(key)}</span></li>; })}
+          <ChainIcon family={option.family}/><span><strong>{option.name}</strong><small>{option.about}</small></span><span className="n-badge" data-waits={waits(key)}>{badge(key)}</span></li>; })}
       </ul><small className="n-note">Balances and transactions stay on their own network.</small></div>}
   </div>;
 }

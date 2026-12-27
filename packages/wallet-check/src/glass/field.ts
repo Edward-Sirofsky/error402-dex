@@ -21,7 +21,7 @@ const BARE = '.market, .g-pool-row, .g-periods button, .k-tabs button, .g-sides 
 type Item = Pane & { el: HTMLElement; bare: boolean; clips: Element[]; born: number; still: boolean; off: boolean };
 
 export class GlassField {
-  private items = new Map<HTMLElement, Item>(); private order: Item[] = []; private stale = true; private moved = true;
+  private items = new Map<HTMLElement, Item>(); private order: Item[] = []; private stale = true; private moved = true; private begun = false;
   private pointer = { x: -1e4, y: -1e4, down: false, at: null as Element | null }; private watcher: MutationObserver; private sizes: ResizeObserver;
   /** True while something is still moving and needs every frame. */
   busy = false;
@@ -47,16 +47,16 @@ export class GlassField {
       let kind: Kind = 'panel'; for (const [rule, k] of RULES) if (el.matches(rule)) kind = k;
       const css = getComputedStyle(el); if (css.visibility === 'hidden') continue;
       const old = this.items.get(el), tone = /rgb\((\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(el.style.getPropertyValue('--heat'));
-      // The glass waits for a panel that comes in late, so it never stands there empty.
+      // The glass waits for a panel that comes in late, so it never stands there empty. What was on the page before the glass is there at once.
       let late = 0; if (!old) for (let up: Element | null = el; up && up !== this.root; up = up.parentElement) { const c = up === el ? css : getComputedStyle(up); if (c.animationName === 'k-in') late = Math.max(late, parseFloat(c.animationDelay) * 1000 || 0); }
       const clips: Element[] = []; for (let up = el.parentElement; up && up !== this.root; up = up.parentElement) if (getComputedStyle(up).overflow !== 'visible') clips.push(up);
-      const item: Item = Object.assign(old ?? { el, x: 0, y: 0, w: 0, h: 0, hover: 0, press: 0, alpha: 0, cx: 0, cy: 0, clip: [0, 0, 0, 0] as Pane['clip'], born: now + late, still: true }, {
+      const item: Item = Object.assign(old ?? { el, x: 0, y: 0, w: 0, h: 0, hover: 0, press: 0, alpha: 0, cx: 0, cy: 0, clip: [0, 0, 0, 0] as Pane['clip'], born: this.begun || late ? now + late : -1e6, still: true }, {
         kind, clips, bare: kind === 'tile' && el.matches(BARE), radius: css.borderTopLeftRadius.endsWith('%') ? 999 : parseFloat(css.borderTopLeftRadius) || 0,
         off: (el as HTMLButtonElement).disabled === true || el.hasAttribute('data-soon'), tone: tone ? [1, 2, 3].map(i => (+tone[i] / 255) ** 2.2) as Pane['tone'] : null }) as Item;
       next.set(el, item); this.sizes.observe(el);
     }
     // Page order puts a button on top of its panel. The arrow between two fields is the one thing that overlaps what follows it.
-    const last = (g: Item) => g.el.matches('.g-downarrow'); this.items = next; this.order = [...next.values()].sort((a, b) => +last(a) - +last(b)); this.moved = true;
+    const last = (g: Item) => g.el.matches('.g-downarrow'); this.begun = true; this.items = next; this.order = [...next.values()].sort((a, b) => +last(a) - +last(b)); this.moved = true;
   }
 
   /** Where every pane is now, measured from the top left of the canvas. fade: how visible the page's own panes are. */

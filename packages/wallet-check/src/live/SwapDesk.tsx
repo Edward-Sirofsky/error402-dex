@@ -18,7 +18,7 @@ import { calm, PLAYED, SwapBox, type Moment, type Slide, type Trip } from './Swa
 import { sponsorLink } from './sponsor-link';
 import { holdFee, keepRequest, releaseFee, reportSwap, useOffer } from './sponsors';
 import { SponsorSheet } from './SponsorSheet';
-import { loadLive } from './switch';
+import { loadLive, useAnswered } from './switch';
 
 const STABLE = new Set(['USDC', 'USDT', 'USDt', 'PYUSD', 'USDS', 'USD1', 'EURC', 'DAI']);
 /** A coin was pressed on the left. Coins that people pay with go on the paying side and all others on the receiving side, so the ticket always follows the press. */
@@ -83,7 +83,7 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
   const [coins, setCoins] = useState<Coin[]>(engine.first), [listError, setListError] = useState(''), [from, setFrom] = useState(engine.start[0]), [to, setTo] = useState(engine.start[1]), [text, setText] = useState('');
   const [slip, setSlip] = useState<number | null>(null), [custom, setCustom] = useState(''), [settings, setSettings] = useState(false), [picking, setPicking] = useState<'from' | 'to' | null>(null), [pane, setPane] = useState<'swap' | 'chart'>('swap'), [sure, setSure] = useState(false);
   const [step, setStep] = useState<Step | null>(null), [problem, setProblem] = useState(''), [news, setNews] = useState(''), [done, setDone] = useState<Moment | null>(null), [trip, setTrip] = useState<Trip | null>(null), [fresh, setFresh] = useState(false), [seen, setSeen] = useState(''), details = useRef<HTMLDivElement>(null), folding = useRef<{ timer?: ReturnType<typeof setTimeout>; fold?: Animation }>({});
-  const [told, setHeld] = useState<Balances | null>(null), [moved, setMoved] = useState<Moved | null>(null), held = told && counted(told, moved), [heldError, setHeldError] = useState(''), [tick, setTick] = useState(0), busy = step !== null, open = live.swaps[engine.chain], address = wallet?.address;
+  const [told, setHeld] = useState<Balances | null>(null), [moved, setMoved] = useState<Moved | null>(null), held = told && counted(told, moved), [heldError, setHeldError] = useState(''), [tick, setTick] = useState(0), busy = step !== null, answered = useAnswered(), open = live.swaps[engine.chain], address = wallet?.address;
   const [linked, setLinked] = useState(''), [sponsoring, setSponsoring] = useState(false), mounted = useRef(true); useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const { offer, load: loadOffer } = useOffer(engine.chain === 'avalanche', address), extra = useRef<Coin[]>([]); extra.current = offer.sponsors.map(s => s.coin); const sponsored = extra.current.map(c => c.id).join();
   const chosenNow = useRef<Coin[]>([]); chosenNow.current = [from, to];
@@ -156,10 +156,10 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
     } catch (error) { if (hold && !(error instanceof SwapError && error.sent)) { releaseFee(hold); setTimeout(loadOffer, 600); } if (mounted.current) setProblem(error instanceof SwapError ? error.message : 'Something went wrong before anything was sent. Try again.'); }
     finally { if (mounted.current) { setStep(null); setTrip(null); setTick(n => n + 1); for (const ms of [4000, 12_000]) setTimeout(() => { if (mounted.current) setTick(n => n + 1); }, ms); earlier.look(); retry(); } }
   }
-  const main = !open ? { text: 'Swaps open soon', off: true } : busy ? { text: STEPS[step!], off: true } : fresh ? { text: 'Done', off: true } : !wallet ? { text: 'Connect wallet', off: false, run: onConnect } : earlier.first ? { text: 'Checking your last swap…', off: true }
+  const main = !open ? { text: answered ? 'Swaps open soon' : wallet ? 'Enter an amount' : 'Connect wallet', off: true } : busy ? { text: STEPS[step!], off: true } : fresh ? { text: 'Done', off: true } : !wallet ? { text: 'Connect wallet', off: false, run: onConnect } : earlier.first ? { text: 'Checking your last swap…', off: true }
     : !text.trim() ? { text: 'Enter an amount', off: true } : entered.error ? { text: 'Check the amount', off: true } : short ? { text: `Not enough ${from.symbol}`, off: true } : noPrice ? { text: 'No price', off: true } : !quote || quote.rough ? { text: 'Getting the best price…', off: true }
     : quote.problem ? { text: 'Cannot swap yet', off: true } : noFee ? { text: 'Not enough AVAX for the fee', off: true } : steep && !sure ? { text: 'Confirm the loss first', off: true } : { text: `Swap ${from.symbol} for ${to.symbol}`, off: false, run: swap };
-  const hint = fresh ? '' : problem || news || entered.error || noPrice || (quote?.problem ?? '') || heldError || (!open ? 'You can look at live prices already. Swapping is not switched on yet.' : '');
+  const hint = fresh ? '' : problem || news || entered.error || noPrice || (quote?.problem ?? '') || heldError || (!open && answered ? 'You can look at live prices already. Swapping is not switched on yet.' : '');
   const paid = !!payer && !!quote && !main.off;
   const tagged = new Set(offer.sponsors.filter(s => s.left > 0 && s.room > 0).map(s => s.coin.id)), boss = !!address && !!offer.receiver && address.toLowerCase() === offer.receiver.toLowerCase();
   const free = (s: Sponsor) => { reset(); setSeen(''); setFrom(s.coin.id === engine.start[0].id ? engine.start[1] : engine.start[0]); setTo(coins.find(c => c.id === s.coin.id) ?? s.coin); };

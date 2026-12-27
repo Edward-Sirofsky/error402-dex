@@ -1,6 +1,6 @@
 {
   "name": "@error402/wallet",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "description": "402: a self-custody wallet for Bitcoin, Ethereum, Solana and Avalanche on Android and iPhone",
   "main": "index.ts",

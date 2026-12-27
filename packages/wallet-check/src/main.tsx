@@ -415,7 +415,7 @@ export function ZkSysApp({onNetwork,start='trade'}:{onNetwork:(network:NetworkId
    </div></div>
   </header>
   <div className="g-eyebrow"><span>{page==='packs'?'Demo openings · Live supplier data · Buying is not switched on':'Testnet beta · Test assets only · Experimental contracts'}</span></div>
-  {page==='packs'&&<Suspense fallback={<p className="g-empty">Loading packs…</p>}><PacksPage key={rip.id} look={look} wallet={connection?.address} link={rip}/></Suspense>}
+  {page==='packs'&&<Suspense fallback={<p className="g-empty k-coming">Loading packs…</p>}><PacksPage key={rip.id} look={look} wallet={connection?.address} link={rip}/></Suspense>}
   {page==='trade'&&<div className={`g-layout mobile-${mobilePane}`}>
    <aside className="g-markets" aria-label="Markets"><p className="g-label">Markets</p>{([1,2] as const).map(i=><button className="market" key={i} aria-pressed={market===i} disabled={busy} onClick={()=>selectMarket(i)}><span className="coin">{i===1?'Z':'$'}</span><span><strong>{assets[i].symbol}</strong><small>Pair with TSYS</small></span></button>)}<div className="g-marketfoot">Your wallet.<br/>Your next move.<p>{external('https://faucet-zk.tanenbaum.io/','Get test gas ↗')}</p></div></aside>
    <div className="g-mobile-switch" aria-label="Trade view"><button aria-pressed={mobilePane==='swap'} onClick={()=>setMobilePane('swap')}>Swap</button><button aria-pressed={mobilePane==='chart'} onClick={()=>setMobilePane('chart')}>Chart &amp; trades</button></div>
@@ -472,7 +472,8 @@ const feeLink=()=>import.meta.env.DEV&&linkInAddress()==='#fee-accounts';
 export function App({initialNetwork='zksys-testnet'}:{initialNetwork?:NetworkId}={}){
  const [at,setAt]=useState<{network:NetworkId;page?:'trade'|'packs'|'pools'|'agents'}>({network:initialNetwork}),{network,page}=at;
  const go=useCallback((next:NetworkId,open?:'trade'|'packs'|'pools'|'agents')=>{remember(NETWORK_KEY,next);setAt({network:next,page:open})},[]);
- useEffect(()=>{document.title=TITLES[network]},[network]);
+ // Somebody who opens a gift, a battle or a shared card sees our own name, not the name of a network.
+ useEffect(()=>{document.title=linked()?'error402 | Your agentic DEX':TITLES[network]},[network]);
  useEffect(()=>{const arrive=()=>{if(avalancheLink()&&network!=='avalanche-mainnet')setAt({network:'avalanche-mainnet'});else if(feeLink()&&network!=='solana-mainnet')setAt({network:'solana-mainnet'});else if(network!=='zksys-testnet'&&linked())setAt({network:'zksys-testnet'})};window.addEventListener('hashchange',arrive);return()=>window.removeEventListener('hashchange',arrive)},[network]);
  return network==='zksys-testnet'?<ZkSysApp key={network} onNetwork={go} start={page==='pools'?'pools':'trade'}/>:isMain(network)?<Suspense fallback={null}><MainnetApp key={network} network={network} onNetwork={go} start={page}/></Suspense>:<SolanaApp key={network} onNetwork={go}/>;
 }

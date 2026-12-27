@@ -10,7 +10,7 @@ import { swap } from '../state/pay';
 import { session } from '../state/session';
 import { dollars, nice, plain, price, readAmount } from '../net/amount';
 import { INFO, SWAPS } from '../net/networks';
-import { loadLive, useLive } from '../net/switch';
+import { loadLive, useAnswered, useLive } from '../net/switch';
 import { Icon, Mark, NetIcon } from '../ui/icons';
 import { Block, Button, buzz, Chip, CoinIcon, Fact, gloss, Keys, Notice, Page, Row, Sheet, TICK, Touch, Txt } from '../ui/kit';
 import { Glass } from '../ui/light';
@@ -39,7 +39,7 @@ export function usePrice(chain: ChainId, ask: { from: Coin; to: Coin; input: big
 }
 type Result = { state: 'busy' | 'done' | 'open' | 'failed'; quote: Quote; text?: string; id?: string; got?: bigint | null; free: boolean };
 export function Swap({ start, onTyping }: { start?: { chain: ChainId; coin: Coin }; onTyping: (typing: boolean) => void }) {
-  const c = useColours(), m = money.use(), live = useLive(), { me, covered } = session.use(), [chain, setChain] = useState<ChainId>(start?.chain ?? SWAPS[0]!), engine = ENGINES[chain];
+  const c = useColours(), m = money.use(), live = useLive(), answered = useAnswered(), { me, covered } = session.use(), [chain, setChain] = useState<ChainId>(start?.chain ?? SWAPS[0]!), engine = ENGINES[chain];
   const [from, setFrom] = useState<Coin>(start?.coin ?? engine.start[0]), [to, setTo] = useState<Coin>(start?.coin.id === engine.start[1].id ? engine.start[0] : engine.start[1]), [typed, setTyped] = useState(''), [typing, setTyping] = useState(false), [picking, setPicking] = useState<'from' | 'to' | null>(null), [slip, setSlip] = useState<number | null>(null), [settings, setSettings] = useState(false), [detail, setDetail] = useState(false), [looking, setLooking] = useState<Coin | null>(null), [sure, setSure] = useState(false), [step, setStep] = useState<Step>('checking'), [result, setResult] = useState<Result | null>(null), [bill, setBill] = useState<{ got: string; paid: string; id: string; free: boolean; chain: ChainId } | null>(null);
   const alive = useRef(true), going = useRef(false), turned = useSharedValue(0), arrow = useAnimatedStyle(() => ({ transform: [{ rotate: `${turned.value * 180}deg` }] })); useEffect(() => { alive.current = true; return () => { alive.current = false; onTyping(false); }; }, []); useEffect(() => onTyping(typing), [typing]);
   const wallet = chain === 'avalanche' ? me?.evm ?? '' : me?.solana ?? '', open = live.swaps[chain], free = !!live.fees[chain] && isFree(from.id, to.id), fee = feeFor(from.id, to.id, live.fees[chain]);
@@ -66,8 +66,8 @@ export function Swap({ start, onTyping }: { start?: { chain: ChainId; coin: Coin
     } catch (error) { const e = error as { message: string; kind?: string; sent?: boolean; id?: string }; if (!alive.current) return; if (e.kind === 'closed') { setResult(null); return; } buzz('bad'); setResult({ state: e.sent ? 'open' : 'failed', quote, text: error instanceof SwapError || e.kind ? e.message : 'Something went wrong before anything was sent. Try again.', ...(e.id ? { id: e.id } : {}), free: covers }); }
     finally { going.current = false; }
   }
-  const coins = m.coins[chain].filter(x => x.price !== null).slice(0, 10);
-  const main = !open ? 'Swaps open soon' : !input ? 'Enter an amount' : short ? `Not enough ${from.symbol}` : error ? 'No price' : !quote ? 'Getting the best price' : quote.problem ? 'Cannot swap yet' : noFee ? 'Not enough AVAX for the fee' : steep && !sure ? 'Confirm the loss first' : null;
+  const coins = m.coins[chain].filter(x => x.price !== null && !engine.quiet.includes(x.id)).slice(0, 10);
+  const main = !open ? answered ? 'Swaps open soon' : 'Enter an amount' : !input ? 'Enter an amount' : short ? `Not enough ${from.symbol}` : error ? 'No price' : !quote ? 'Getting the best price' : quote.problem ? 'Cannot swap yet' : noFee ? 'Not enough AVAX for the fee' : steep && !sure ? 'Confirm the loss first' : null;
   const token = (coin: Coin, side: 'from' | 'to') => <Touch onPress={() => setPicking(side)} label={`${side === 'from' ? 'Pay with' : 'Receive'} ${coin.symbol}. Change coin`} hit={6}><View style={[{ height: 46, paddingLeft: 7, paddingRight: 12, borderRadius: 23, flexDirection: 'row', alignItems: 'center', gap: 8 }, gloss(c)]}><CoinIcon coin={coin.icon ? coin : m.coins[chain].find(x => x.id === coin.id) ?? coin} size={29}/><Txt size={16} weight="bold" lines={1} style={{ maxWidth: 92 }}>{coin.symbol}</Txt><Icon name="down" size={15} color={c.muted} weight={2.2}/></View></Touch>;
   const sum = (coin: Coin, amount: bigint | null | undefined, known: number | null | undefined) => known ? dollars(known) : amount && coin.price ? dollars(worth(coin, amount)) : ' ';
   return <View style={{ flex: 1 }}><Page bottom={typing ? 8 : 108}>
