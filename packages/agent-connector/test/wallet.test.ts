@@ -32,7 +32,7 @@ it('buys, sells and sends by voice-sized requests', async () => {
   expect((await call('send_to_saved_wallet', { requestId: 'send-001', wallet: 'savings', percent: 80 })).data).toMatchObject({ sent: '$68', to: 'Savings' }); expect((await call('my_agent_wallet', {})).data).toMatchObject({ balance: '$9,967', practiceMoney: true });
 });
 it('swaps coins when told to, and only with one clear amount', async () => {
-  expect((await call('swap_coins', { requestId: 'swap-001', from: 'AVAX', to: 'USDT', amount: 10 })).data).toMatchObject({ done: true, paid: '10 AVAX', received: '59.88 USDT' }); expect((await call('my_agent_wallet', {})).data).toMatchObject({ coins: expect.arrayContaining([{ amount: '30 AVAX', worth: '$180' }, { amount: '59.82 USDT', worth: '$59.82' }]) });
+  expect((await call('swap_coins', { requestId: 'swap-001', from: 'AVAX', to: 'USDT', amount: 10 })).data).toMatchObject({ done: true, paid: '10 AVAX', received: '59.88 USDT' }); expect((await call('my_agent_wallet', {})).data).toMatchObject({ coins: expect.arrayContaining([{ amount: '30 AVAX', worth: '$180' }, { amount: '59.88 USDT', worth: '$59.88' }]) });
   expect((await call('send_to_saved_wallet', { requestId: 'send-sol', wallet: 'Savings', coin: 'SOL', amount: 1 })).data).toMatchObject({ sent: '1 SOL', left: '4 SOL' });
   expect((await call('swap_coins', { requestId: 'swap-002', from: 'AVAX', to: 'USDT' })).text).toMatch(/exactly one of/); expect((await call('swap_coins', { requestId: 'swap-003', from: 'AVAX', to: 'USDT', amount: 1, percent: 5 })).text).toMatch(/exactly one of/); expect((await call('swap_coins', { requestId: 'swap-004', from: 'AVAX', to: 'TSYS', amount: 1 })).error).toBe(true);
 });

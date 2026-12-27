@@ -23,7 +23,10 @@ module.exports = config => {
     writeFileSync(join(dir, 'network.xml'), '<?xml version="1.0" encoding="utf-8"?>\n<network-security-config><base-config cleartextTrafficPermitted="false"><trust-anchors><certificates src="system" /></trust-anchors></base-config><debug-overrides><trust-anchors><certificates src="system" /></trust-anchors></debug-overrides></network-security-config>\n');
     return c;
   }]);
-  config = withAndroidManifest(config, c => { const app = c.modResults.manifest.application[0].$; Object.assign(app, { 'android:allowBackup': 'false', 'android:fullBackupContent': 'false', 'android:dataExtractionRules': '@xml/no_backup', 'android:networkSecurityConfig': '@xml/network', 'android:hasFragileUserData': 'false' }); return c; });
+  config = withAndroidManifest(config, c => { const app = c.modResults.manifest.application[0].$; Object.assign(app, { 'android:allowBackup': 'false', 'android:fullBackupContent': 'false', 'android:dataExtractionRules': '@xml/no_backup', 'android:networkSecurityConfig': '@xml/network', 'android:hasFragileUserData': 'false' });
+    // The part that reads QR codes comes from Google and would report how it is used. Without this address book it has nobody to send that to.
+    const { manifest } = c.modResults, reports = 'com.google.android.datatransport.runtime.backends.TransportBackendDiscovery', all = manifest.application[0]; manifest.$['xmlns:tools'] ??= 'http://schemas.android.com/tools';
+    all.service = [...(all.service ?? []).filter(s => s.$['android:name'] !== reports), { $: { 'android:name': reports, 'tools:node': 'remove' } }]; return c; });
   config = withMainActivity(config, c => {
     let s = c.modResults.contents; if (s.includes('setRecentsScreenshotEnabled')) return c;
     const start = /super\.onCreate\((null|savedInstanceState)\)\n/, open = /class MainActivity : ReactActivity\(\) \{\n/; if (c.modResults.language !== 'kt' || !start.test(s) || !open.test(s)) throw new Error('The start of the Android app looks different than expected.');
