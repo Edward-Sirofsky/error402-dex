@@ -13,7 +13,7 @@ export type EvmNetwork = { chain: Chain; id: number; name: string; symbol: strin
 export const NETS: Net[] = ['bitcoin', 'ethereum', 'solana', 'avalanche', 'zksys'];
 export const isNet = (v: unknown): v is Net => NETS.includes(v as Net);
 /** The website can swap on these two. The others can only hold, send and receive for now. */
-export const SWAPS: ChainId[] = ['avalanche', 'solana'];
+export const SWAPS: ChainId[] = ['solana', 'avalanche'];
 
 const GWEI = 1_000_000_000n;
 const zksysTestnet = defineChain({ id: zksys.chainId, name: 'zkSYS Testnet', nativeCurrency: { name: 'Test SYS', symbol: 'TSYS', decimals: 18 }, rpcUrls: { default: { http: ['https://rpc-zk.tanenbaum.io'] } }, contracts: { multicall3: { address: '0xcA11bde05977b3631167028862bE2a173976CA11' } }, testnet: true });
