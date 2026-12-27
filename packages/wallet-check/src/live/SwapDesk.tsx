@@ -4,7 +4,7 @@ import { loadHistory, PERIODS, type History, type Period } from '../../../market
 import { bpsFor, feeFor, isFree } from '../../../markets/src/fees';
 import type { Live } from '../../../markets/src/live';
 import { readSwapLink } from '../../../markets/src/swap-link';
-import { SwapError, type Coin, type Quote } from '../../../markets/src/types';
+import { SwapError, type Coin, type Fee, type Quote } from '../../../markets/src/types';
 import { DOLLAR, most, measured, sponsorFor, type Sponsor } from '../../../sponsors/src/rules';
 import { CandleChart, priceDigits } from '../MarketChart';
 import { passFields } from '../pass';
@@ -28,7 +28,7 @@ export const loss = (q: Quote): number | null => q.inputUsd && q.outputUsd ? Mat
 const percent = (v: number) => v < 0.0001 ? 'Under 0.01%' : `${(v * 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
 const STEPS: Record<Step, string> = { checking: 'Checking this swap…', allowing: 'Allow this amount in your wallet…', signing: 'Confirm in your wallet…', sending: 'Sending…' };
 
-function usePrice(engine: Engine, ask: { from: Coin; to: Coin; input: bigint | null; wallet?: string; slippageBps: number | null; fee: Live['fees']['solana'] }, paused: boolean) {
+function usePrice(engine: Engine, ask: { from: Coin; to: Coin; input: bigint | null; wallet?: string; slippageBps: number | null; fee: Fee | null }, paused: boolean) {
   const { from, to, input, wallet, slippageBps, fee } = ask, key = input ? [from.id, to.id, input, wallet ?? '', slippageBps ?? 'auto', fee?.bps ?? 0].join('|') : '', [state, setState] = useState<{ key: string; quote?: Quote; error?: string }>({ key: '' }), [loading, setLoading] = useState(false), [again, setAgain] = useState(0);
   const latest = useRef(ask); latest.current = ask; const stopped = useRef(paused); stopped.current = paused;
   useEffect(() => {
@@ -83,7 +83,7 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
     let alive = true; const load = () => engine.popular(extra.current).then(list => { if (!alive || !list.length) return; setCoins(list); setListError(''); const fresh = (c: Coin) => list.find(l => l.id === c.id) ?? c; setFrom(fresh); setTo(fresh); }, error => { if (alive) setListError((error as Error).message); });
     void load(); const timer = setInterval(() => { if (!document.hidden) void load(); }, 60_000); return () => { alive = false; clearInterval(timer); };
   }, [engine, sponsored]);
-  const also = useRef<Coin[]>([]); also.current = [...coins, from, to];
+  const also = useRef<Coin[]>([]); also.current = [...new Map([...coins, from, to].map(c => [c.id, c])).values()];
   useEffect(() => {
     setHeldError(''); if (!address) { setHeld(null); return; } let alive = true;
     const load = () => engine.balances(address, also.current).then(b => { if (alive) { setHeld(b); setHeldError(''); } }, error => { if (alive) setHeldError((error as Error).message); });
@@ -94,7 +94,7 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
   // The 402 app makes the whole swap itself, so a sponsor cannot pay for it from here.
   // A sponsor pays the fee as long as the whole swap fits into what is left for this wallet today. A swap is covered in full or not at all.
   const match = wallet?.phone ? null : sponsorFor(offer.sponsors, from.id, to.id), asked = `${from.id}|${to.id}|${entered.input}`, [worthOf, setWorthOf] = useState<{ asked: string; usd: number } | null>(null);
-  const rates = engine.chain === 'avalanche' ? live.fees.avalanche : null, normal = engine.chain === 'avalanche' ? feeFor(from.id, to.id, rates) : live.fees.solana, house = !!rates && isFree(from.id, to.id) ? HOUSE : null, bps = bpsFor(from.id, to.id, offer);
+  const rates = live.fees[engine.chain], normal = feeFor(from.id, to.id, rates), house = !!rates && isFree(from.id, to.id) ? HOUSE : null, bps = bpsFor(from.id, to.id, offer);
   const over = !!match && worthOf?.asked === asked && worthOf.usd * DOLLAR > most(match, bps), sponsor = over ? null : match, payer = sponsor ?? house, fee = sponsor ? null : normal;
   const { quote, error: noPrice, loading, retry } = usePrice(engine, { from, to, input: entered.input, wallet: address, slippageBps: slip, fee }, busy || picking !== null);
   useEffect(() => { if (!quote || !match) return; const usd = measured(from.id, to.id) === 'from' ? quote.inputUsd : quote.outputUsd && quote.outputUsd * 10_000 / (10_000 - quote.ourFeeBps); if (usd) setWorthOf({ asked, usd }); }, [quote]);

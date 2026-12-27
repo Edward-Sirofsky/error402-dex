@@ -57,6 +57,10 @@ describe('swaps on Solana', () => {
   it('leaves out stablecoin swaps, also when a bit of SOL moves along', async () => {
     for (const change of [-5_000, 0, 2_000_000]) expect((await (await desk({ [sig(0)]: solana({ gives: SOL_USDT, change }) as never })).tell('solana', sig(0), sol)).status, String(change)).toBe(409);
   });
+  it('needs our fee in it once there is a fee address', async () => {
+    const settings = { SOLANA_FEE: `${ODD}:10:30` }, paid = (from: string, to: string, owner = ODD) => { const t = solana(); t.meta.preTokenBalances.push({ mint: SOL_USDC, owner, uiTokenAmount: { amount: from } }); t.meta.postTokenBalances.push({ mint: SOL_USDC, owner, uiTokenAmount: { amount: to } }); return t; };
+    for (const [t, status] of [[paid('5', '9'), 200], [solana(), 409], [paid('9', '9'), 409], [paid('5', '9', JUP), 409]] as const) expect((await (await desk({ [sig(0)]: t as never }, {}, settings)).tell('solana', sig(0), sol)).status).toBe(status);
+  });
   it('refuses plain payments, failed swaps and swaps of somebody else', async () => {
     for (const t of [solana({ program: ODD }), solana({ err: { x: 1 } }), solana({ signer: ODD }), solana({ after: [0n, 0n] })]) expect((await (await desk({ [sig(0)]: t as never })).tell('solana', sig(0), sol)).status).toBe(409);
   });

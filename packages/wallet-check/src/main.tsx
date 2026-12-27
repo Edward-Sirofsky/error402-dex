@@ -460,17 +460,20 @@ const NETWORK_KEY='error402-network';
 const linked=()=>linkInAddress()!=='#agents'&&readAgentHandoff(linkInAddress()).open||readPacksLink(linkInAddress()).open;
 /** A sponsor's own link, or a swap that an agent filled in. */
 const avalancheLink=()=>!!sponsorLink()||!!readSwapLink(linkInAddress());
+/** Where our own Solana fees go. Only on the computer of whoever runs this website. */
+const feeLink=()=>import.meta.env.DEV&&linkInAddress()==='#fee-accounts';
 export function App({initialNetwork='zksys-testnet'}:{initialNetwork?:NetworkId}={}){
  const [at,setAt]=useState<{network:NetworkId;page?:'trade'|'packs'|'pools'|'agents'}>({network:initialNetwork}),{network,page}=at;
  const go=useCallback((next:NetworkId,open?:'trade'|'packs'|'pools'|'agents')=>{remember(NETWORK_KEY,next);setAt({network:next,page:open})},[]);
  useEffect(()=>{document.title=TITLES[network]},[network]);
- useEffect(()=>{const arrive=()=>{if(avalancheLink()&&network!=='avalanche-mainnet')setAt({network:'avalanche-mainnet'});else if(network!=='zksys-testnet'&&linked())setAt({network:'zksys-testnet'})};window.addEventListener('hashchange',arrive);return()=>window.removeEventListener('hashchange',arrive)},[network]);
+ useEffect(()=>{const arrive=()=>{if(avalancheLink()&&network!=='avalanche-mainnet')setAt({network:'avalanche-mainnet'});else if(feeLink()&&network!=='solana-mainnet')setAt({network:'solana-mainnet'});else if(network!=='zksys-testnet'&&linked())setAt({network:'zksys-testnet'})};window.addEventListener('hashchange',arrive);return()=>window.removeEventListener('hashchange',arrive)},[network]);
  return network==='zksys-testnet'?<ZkSysApp key={network} onNetwork={go} start={page==='pools'?'pools':'trade'}/>:isMain(network)?<Suspense fallback={null}><MainnetApp key={network} network={network} onNetwork={go} start={page}/></Suspense>:<SolanaApp key={network} onNetwork={go}/>;
 }
 /** Where a visit starts: a link decides, then the network used last. New visitors see real trading first, once it is switched on. */
 async function firstNetwork():Promise<NetworkId>{
  if(linked())return 'zksys-testnet';
  if(avalancheLink())return 'avalanche-mainnet';
+ if(feeLink())return 'solana-mainnet';
  const last=remembered(NETWORK_KEY);if(last&&isNetwork(last))return last;
  const live=await Promise.race([loadLive(),new Promise<null>(done=>setTimeout(done,900,null))]);
  return live?.swaps.solana?'solana-mainnet':live?.swaps.avalanche?'avalanche-mainnet':'zksys-testnet';

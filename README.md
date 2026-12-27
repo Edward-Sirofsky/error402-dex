@@ -79,8 +79,8 @@ Nothing is on sale until the operator sets these. Without them the hosted websit
 | `LIVE_SWAPS` | `solana`, `avalanche` or `solana,avalanche` |
 | `LIVE_PACKS` | `devnet`, `mainnet` or both |
 | `PACKS_BLOCKED` | Country codes where packs are not sold, such as `GB,NL` |
-| `SOLANA_FEE` | An optional fee as `receiver:hundredths of a percent`, such as `<address>:20` for 0.2% |
 | `AVALANCHE_FEE` | The same with two levels, such as `<address>:10:30`: 0.1% for the largest coins and 0.3% for all others. Swaps between two stablecoins are always free. `packages/markets/src/fees.ts` lists the coins. |
+| `SOLANA_FEE` | The same for Solana. The receiver is an ordinary Solana wallet, and the whole fee goes to it. It needs an account for USDC, USDT and SOL first: open `#fee-accounts` on the dev server and approve once. Pairs without one of those three coins have no fee. |
 | `LIVE_SPONSORS` | `avalanche` opens sponsored swaps. It needs `LIVE_SWAPS`, `AVALANCHE_FEE` and the database. |
 | `KYBERSWAP_KEY` | Optional partner key for prices on Avalanche. It stays on the server, and pages then ask the server for prices. |
 | `EMBER_GOAL` | Dollars that unlock the third look. 10000 when it is not set. |

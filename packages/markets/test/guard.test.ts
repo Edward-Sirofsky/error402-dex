@@ -11,7 +11,7 @@ const coin = (id: string, native = false): Coin => ({ id, native, symbol: native
 const wallet = (lamports: bigint): Account => ({ lamports, owner: PROGRAM.system, data: new Uint8Array() }), token = (data: Uint8Array): Account => ({ lamports: 2_039_280n, owner: PROGRAM.token, data });
 type State = Record<string, Account | null>;
 /** A network that shows `before`, and `after` when a transaction is tried out. */
-const network = (before: State, after: State, error: unknown = null, logs: string[] = []) => ({ accounts: async (list: string[]) => list.map(a => before[a] ?? null), heads: async (list: string[]) => list.map(a => before[a] ?? null), simulate: async (_: string, list: string[]) => ({ error, logs, accounts: list.map(a => after[a] ?? null), slot: 1 }) });
+const network = (before: State, after: State, error: unknown = null, logs: string[] = []) => ({ accounts: async (list: string[]) => list.map(a => before[a] ?? null), heads: async (list: string[]) => list.map(a => before[a] ?? null), simulate: async (_: string, list: string[]) => ({ error, logs, accounts: list.map(a => after[a] ?? null), slot: 1, units: 1 }) });
 const mine = { usdc: tokenAccount(me.address, usdc), bonk: tokenAccount(me.address, bonk) };
 const route = (extra: Do['accounts'] = []): Do => ({ program: ROUTE, accounts: [{ key: me.address, signer: true, writable: true }, { key: mine.usdc, writable: true }, { key: mine.bonk, writable: true }, ...extra!], data: [1, 2, 3] });
 const tx = (instructions: Do[]) => signed(message(me.address, instructions), [null]);

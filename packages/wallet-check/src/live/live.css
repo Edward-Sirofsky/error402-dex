@@ -39,6 +39,13 @@
 #glass402 .m-address{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink)!important;font:12.5px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:all;}
 #glass402 .m-wallet{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--rim);border-radius:16px;}
 #glass402 .m-wallet span:not(.m-coin){display:grid;}
+#glass402 .m-address{overflow-wrap:anywhere;font-size:14px;font-weight:600;line-height:1.4;}
+#glass402 .m-spot{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 8px;}
+#glass402 .m-spot>span:not(.m-coin){flex:1;}
+#glass402 .m-spot em{margin:0;}
+#glass402 .m-spot em[data-open=true],#glass402 .m-ready{color:var(--up);}
+#glass402 .m-spot em[data-open=true]{background:color-mix(in srgb,var(--up) 14%,transparent);}
+#glass402 .m-ready{margin:4px 0;font-weight:650;text-align:center;}
 #glass402 .m-veil .g-action{width:100%;min-height:52px;}
 
 /* Checkout */

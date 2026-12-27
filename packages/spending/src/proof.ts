@@ -2,7 +2,7 @@
 import { decodeFunctionData, hexToString } from 'viem';
 import type { Seen } from '../../sponsors/src/chain.js';
 import { markets } from '../../markets/src/charts.js';
-import { isFree } from '../../markets/src/fees.js';
+import { isFree, isStable } from '../../markets/src/fees.js';
 import { known } from '../../markets/src/jupiter.js';
 import { AVALANCHE_COINS, KYBER_ROUTER, routerAbi, searchAvalanche } from '../../markets/src/kyber.js';
 import { ROUTERS } from '../../markets/src/sol-guard.js';
@@ -16,8 +16,6 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export type Side = { id: string; amount: bigint };
 /** Otherwise the same dollars could go back and forth until the goal is reached, at no cost. */
 const FREE = 'Free stablecoin swaps do not count.';
-/** USDC, USDT, USDS, USDe, USDG, PYUSD, USD1 and EURC on Solana. */
-const SOL_STABLES = new Set(['EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', 'USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA', 'DEkqHyPN7GMRJ5cArtQFAWefqbZb33Hyf6s5iCwjEonT', '2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH', '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo', 'USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB', 'HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr']);
 
 /** A swap on Avalanche, if it came through error402: our fee is in it, or KyberSwap wrote down our name (that is how sponsored swaps look). */
 export function avalancheSwap({ tx, receipt }: Pick<Seen, 'tx' | 'receipt'>, wallet: string, receiver: string | null): { paid: Side; got: Side } {
@@ -36,7 +34,7 @@ export function avalancheSwap({ tx, receipt }: Pick<Seen, 'tx' | 'receipt'>, wal
 type Balance = { mint: string; owner?: string; uiTokenAmount: { amount: string } };
 export type SolanaTx = { blockTime: number | null; transaction: { message: { header: { numRequiredSignatures: number }; accountKeys: string[]; instructions: { programIdIndex: number }[] } }; meta: { err: unknown; preBalances: number[]; postBalances: number[]; preTokenBalances: Balance[]; postTokenBalances: Balance[]; loadedAddresses?: { writable: string[]; readonly: string[] } } | null };
 /** What left and what entered the wallet in a swap that one of Jupiter's routers carried out. */
-export function solanaSwap(t: SolanaTx, wallet: string): { paid: Side[]; got: Side[] } {
+export function solanaSwap(t: SolanaTx, wallet: string, receiver: string | null): { paid: Side[]; got: Side[] } {
   const { message } = t.transaction, meta = t.meta; if (!meta || meta.err) throw new Never('This swap failed.');
   const keys = [...message.accountKeys, ...(meta.loadedAddresses?.writable ?? []), ...(meta.loadedAddresses?.readonly ?? [])], place = message.accountKeys.slice(0, message.header.numRequiredSignatures).indexOf(wallet);
   if (place < 0) throw new Never('This is not a swap of this wallet.'); if (!message.instructions.some(i => Object.hasOwn(ROUTERS, keys[i.programIdIndex] ?? ''))) throw new Never('This is not a swap.');
@@ -47,7 +45,11 @@ export function solanaSwap(t: SolanaTx, wallet: string): { paid: Side[]; got: Si
   if (!paid.length || !got.length) throw new Never('This is not a swap.');
   // A bit of SOL always moves for the network, so it only counts as the coin of a side when nothing else is there.
   const coins = (side: Side[]) => { const others = side.filter(s => s.id !== WRAPPED_SOL); return others.length ? others : side; };
-  if ([...coins(paid), ...coins(got)].every(s => SOL_STABLES.has(s.id))) throw new Never(FREE); return { paid, got };
+  if ([...coins(paid), ...coins(got)].every(s => isStable(s.id))) throw new Never(FREE);
+  // Our fee in it shows that it was made here. Without a fee address nobody can tell, so then every swap through Jupiter counts.
+  const held = (list: Balance[], mint: string) => list.reduce((sum, b) => b.owner === receiver && b.mint === mint ? sum + BigInt(b.uiTokenAmount.amount) : sum, 0n);
+  if (receiver && receiver !== wallet && !meta.postTokenBalances.some(b => b.owner === receiver && held(meta.postTokenBalances, b.mint) > held(meta.preTokenBalances, b.mint))) throw new Never('This swap was not made on error402.');
+  return { paid, got };
 }
 
 const worth = (amount: bigint, coin: Pick<Coin, 'decimals'>, price: number) => Math.round(price * Number(amount) / 10 ** coin.decimals * DOLLAR);

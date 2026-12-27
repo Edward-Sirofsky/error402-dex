@@ -21,6 +21,8 @@ import { useLive } from './switch';
 import { useWallets, WalletSheet } from './wallets';
 
 const PacksPage = lazy(() => import('../packs/PacksPage'));
+// Left out of the finished website.
+const FeeAccounts = import.meta.env.DEV ? lazy(() => import('./FeeAccounts')) : null, FEES = '#fee-accounts';
 type Page = 'trade' | 'packs' | 'pools' | 'agents';
 export default function MainnetApp({ network, onNetwork, start = 'trade' }: { network: MainNetwork; onNetwork: (network: NetworkId, page?: Page) => void; start?: Page }) {
   const [look, setLook] = useLook(), [page, setPage] = useState<Page>(start === 'pools' && networks[network].chain !== 'avalanche' ? 'trade' : start), [sheet, setSheet] = useState(false), live = useLive(), { chain } = networks[network], engine = ENGINES[chain], pages: Page[] = chain === 'avalanche' ? ['trade', 'packs', 'pools', 'agents'] : ['trade', 'packs', 'agents'], wallets = useWallets(chain), { wallet } = wallets;
@@ -28,6 +30,8 @@ export default function MainnetApp({ network, onNetwork, start = 'trade' }: { ne
   useEffect(() => { if (wallet) spent.seen(wallet.address); }, [wallet?.address]);
   // The Trade page reads these links itself, so it only has to be open.
   useEffect(() => { const arrive = () => { if (chain === 'avalanche' && (sponsorLink() || readSwapLink(location.hash))) setPage('trade'); }; window.addEventListener('hashchange', arrive); return () => window.removeEventListener('hashchange', arrive); }, [chain]);
+  const [fees, setFees] = useState(false);
+  useEffect(() => { if (!FeeAccounts || chain !== 'solana') return; const arrive = () => { if (location.hash === FEES) { history.replaceState(null, '', location.pathname); setFees(true); } }; arrive(); window.addEventListener('hashchange', arrive); return () => window.removeEventListener('hashchange', arrive); }, [chain]);
   const packsOn = chain === 'solana' && live.packs.mainnet, real = { on: 'mainnet' as const, open: packsOn, wallet: wallet?.chain === 'solana' ? wallet : null, connect: () => setSheet(true), trade: () => setPage('trade') };
   return <div id="glass402"><div className={`g-app sapphire${lookClass(look)}`} data-page={page} data-network={network}>
     {page !== 'packs' && <Glow look={look}/>}
@@ -39,6 +43,7 @@ export default function MainnetApp({ network, onNetwork, start = 'trade' }: { ne
     {page === 'pools' && <PoolsSoon swapsOpen={live.swaps[chain]} onTrade={() => setPage('trade')} onTest={() => onNetwork('zksys-testnet', 'pools')}/>}
     {page === 'agents' && <section className="g-section g-agent-section"><AgentHome connection={wallet?.chain === 'avalanche' ? wallet : undefined}/></section>}
     <footer className="g-footer">{page === 'packs' ? <><span>Card data from Collector Crypt</span><span>{packsOn ? 'Real packs cost real money. 18+ only' : 'Packs demo, nothing here can be bought yet'}</span></> : <><span>Open beta on {engine.label}</span><span>Prices and routes from <a href={engine.router.url} target="_blank" rel="noopener noreferrer">{engine.router.name}</a></span><span>error402 never holds your coins</span></>}</footer>
+    {FeeAccounts && fees && !sheet && <Suspense fallback={null}><FeeAccounts receiver={live.fees.solana?.receiver ?? null} wallet={wallet} onConnect={() => setSheet(true)} onClose={() => setFees(false)}/></Suspense>}
     {sheet && <WalletSheet chain={chain} wallets={wallets} app={live.app} onClose={() => { setSheet(false); wallets.clear(); }}/>}
   </div></div>;
 }

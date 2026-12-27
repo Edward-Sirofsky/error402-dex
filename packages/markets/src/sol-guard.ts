@@ -17,11 +17,11 @@ const HELPERS = new Set<string>([PROGRAM.system, PROGRAM.token, PROGRAM.token202
 export const LIGHTHOUSE = 'L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95';
 export class UnknownRoute extends SwapError { constructor(readonly program: string) { super('This route uses a program this page does not know, so it was not used.'); } }
 
-export type Holding = { mint: string; owner: string; amount: bigint; delegated: boolean; closable: boolean };
+export type Holding = { mint: string; owner: string; amount: bigint; delegated: boolean; closable: boolean; /** Nothing can go in or out. */ frozen: boolean };
 /** A token account's raw data: who owns it, what is in it, and whether somebody else may spend or close it. */
 export function readHolding(account: Account | null): Holding | null {
   if (!account || (account.owner !== PROGRAM.token && account.owner !== PROGRAM.token2022) || account.data.length < 165) return null;
-  const d = account.data; return { mint: encode58(d.slice(0, 32)), owner: encode58(d.slice(32, 64)), amount: littleEndian(d.slice(64, 72)), delegated: d[72] === 1, closable: d[129] === 1 };
+  const d = account.data; return { mint: encode58(d.slice(0, 32)), owner: encode58(d.slice(32, 64)), amount: littleEndian(d.slice(64, 72)), delegated: d[72] === 1, closable: d[129] === 1, frozen: d[108] === 2 };
 }
 /** Every account the transaction may change, with the ones hidden in lookup tables made visible. */
 export async function writableAccounts(transaction: Transaction, node: Pick<SolanaNode, 'accounts'>): Promise<{ writable: Set<string>; name: (key: string) => string }> {
@@ -100,7 +100,8 @@ export function explainFailure(logs: string[], error: unknown, symbol: string): 
   const all = logs.join('\n') + JSON.stringify(error);
   if (/slippage|0x1771|6001/i.test(all)) return 'The price moved past your slippage limit during the check. Try again with a fresh price.';
   if (/insufficient lamports|InsufficientFundsForRent|InsufficientFundsForFee|"AccountNotFound"/i.test(all)) return 'You need a little more SOL for the network fee.';
-  if (/insufficient funds|0x1\b/i.test(all)) return `Not enough ${symbol} in this wallet.`;
+  // 0x1788 is what Jupiter's own program says.
+  if (/insufficient funds|0x1\b|0x1788\b|"Custom":6024\b/i.test(all)) return `Not enough ${symbol} in this wallet.`;
   if (/BlockhashNotFound/i.test(all)) return 'This price expired before it was checked. Try again.';
   return 'A test run of this swap failed, so your wallet was not opened. Try again with a fresh price.';
 }

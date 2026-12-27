@@ -5,16 +5,16 @@ import { isSolanaAddress } from './base58.js';
 import { MAX_FEE_BPS, type ChainId, type Fee, type Rates } from './types.js';
 export const LIVE_API = '/api/live';
 export type PackNetwork = 'mainnet' | 'devnet';
-export type Live = { swaps: Record<ChainId, boolean>; packs: Record<PackNetwork, boolean>; fees: { solana: Fee | null; avalanche: Rates | null }; /** Our server passes questions on to KyberSwap with a partner key. */ relay: boolean; /** The 402 app can be had, so the website offers to connect it. */ app: boolean };
+export type Live = { swaps: Record<ChainId, boolean>; packs: Record<PackNetwork, boolean>; fees: { solana: Rates | null; avalanche: Rates | null }; /** Our server passes questions on to KyberSwap with a partner key. */ relay: boolean; /** The 402 app can be had, so the website offers to connect it. */ app: boolean };
 export type LiveSettings = {
   /** Which chains can be swapped on: "solana,avalanche". */
   LIVE_SWAPS?: string;
   /** Where real packs can be bought: "mainnet" costs real money, "devnet" uses test money. */
   LIVE_PACKS?: string;
-  /** Our own fee, as "receiver:basis points". Off when not set. Solana needs a Jupiter referral account. */
-  SOLANA_FEE?: string;
-  /** "receiver:big coins:other coins". With one number it counts for both. Two stablecoins are always free. */
+  /** Our own fee, as "receiver:big coins:other coins". With one number it counts for both. Two stablecoins are always free. Off when not set. */
   AVALANCHE_FEE?: string;
+  /** The same for Solana. The receiver is an ordinary wallet that holds an account for each coin in FEE_COINS; the page #fee-accounts opens them. */
+  SOLANA_FEE?: string;
   /** "avalanche" lets projects pay our fee for the swaps of their coin. Only works together with AVALANCHE_FEE, whose wallet also receives their payments and approves them. */
   LIVE_SPONSORS?: string;
   /** "on" shows the 402 app in the list of wallets. Only set it once people can really get the app. */
@@ -34,22 +34,22 @@ function fee(text: string | undefined, valid: (address: string) => boolean): Fee
   const [receiver = '', bps = ''] = (text ?? '').split(':').map(part => part.trim());
   return valid(receiver) && /^\d{1,3}$/.test(bps) && Number(bps) > 0 && Number(bps) <= MAX_FEE_BPS ? { receiver, bps: Number(bps) } : null;
 }
-function rates(text: string | undefined): Rates | null {
-  const [receiver = '', top = '', other = top, ...more] = (text ?? '').split(':'), one = (bps: string) => fee(`${receiver}:${bps}`, address => isAddress(address)), low = one(top), high = one(other);
+const avalanche = (address: string) => isAddress(address);
+function rates(text: string | undefined, valid: (address: string) => boolean): Rates | null {
+  const [receiver = '', top = '', other = top, ...more] = (text ?? '').split(':'), one = (bps: string) => fee(`${receiver}:${bps}`, valid), low = one(top), high = one(other);
   return low && high && high.bps >= low.bps && !more.length ? { receiver: low.receiver, top: low.bps, other: high.bps } : null;
 }
 export const readLive = (set: LiveSettings): Live => ({
   swaps: { solana: has(set.LIVE_SWAPS, 'solana'), avalanche: has(set.LIVE_SWAPS, 'avalanche') }, packs: { mainnet: has(set.LIVE_PACKS, 'mainnet'), devnet: has(set.LIVE_PACKS, 'devnet') },
-  fees: { solana: fee(set.SOLANA_FEE, isSolanaAddress), avalanche: rates(set.AVALANCHE_FEE) }, relay: !!set.KYBERSWAP_KEY?.trim(), app: has(set.LIVE_APP, 'on'),
+  fees: { solana: rates(set.SOLANA_FEE, isSolanaAddress), avalanche: rates(set.AVALANCHE_FEE, avalanche) }, relay: !!set.KYBERSWAP_KEY?.trim(), app: has(set.LIVE_APP, 'on'),
 });
 export const sponsorsOpen = (set: LiveSettings): boolean => { const live = readLive(set); return has(set.LIVE_SPONSORS, 'avalanche') && live.swaps.avalanche && live.fees.avalanche !== null; };
 /** What the website makes of the answer. Anything unexpected means closed. */
 export function parseLive(raw: unknown): Live {
   const r = raw as Partial<Live> | null, on = (v: unknown) => v === true;
-  const one = (f: Fee | null | undefined, valid: (address: string) => boolean): Fee | null => f && valid(String(f.receiver)) && Number.isInteger(f.bps) && f.bps > 0 && f.bps <= MAX_FEE_BPS ? { receiver: f.receiver, bps: f.bps } : null;
-  const both = (f: Rates | null | undefined): Rates | null => f && Number.isInteger(f.top) && Number.isInteger(f.other) ? rates(`${f.receiver}:${f.top}:${f.other}`) : null;
+  const both = (f: Rates | null | undefined, valid: (address: string) => boolean): Rates | null => f && Number.isInteger(f.top) && Number.isInteger(f.other) ? rates(`${f.receiver}:${f.top}:${f.other}`, valid) : null;
   return { swaps: { solana: on(r?.swaps?.solana), avalanche: on(r?.swaps?.avalanche) }, packs: { mainnet: on(r?.packs?.mainnet), devnet: on(r?.packs?.devnet) },
-    fees: { solana: one(r?.fees?.solana, isSolanaAddress), avalanche: both(r?.fees?.avalanche) }, relay: on(r?.relay), app: on(r?.app) };
+    fees: { solana: both(r?.fees?.solana, isSolanaAddress), avalanche: both(r?.fees?.avalanche, avalanche) }, relay: on(r?.relay), app: on(r?.app) };
 }
 export const liveApi = (settings: () => LiveSettings) => async (request: Request): Promise<Response | null> => new URL(request.url).pathname !== LIVE_API ? null
   : Response.json(readLive(settings()), { headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });

@@ -2,10 +2,15 @@
 import { SOLANA_RPC, solanaNode, type Account } from '../../../../packages/markets/src/sol-rpc';
 import { readHolding } from '../../../../packages/markets/src/sol-guard';
 import { PROGRAM } from '../../../../packages/markets/src/sol-message';
+import { land, type Words } from '../../../../packages/markets/src/sol-send';
 import { SwapError } from '../../../../packages/markets/src/types';
 import { accountsOf, buildPayment, checkPayment, NETWORK_FEE, type Payment } from './solana-tx';
 
 type Get = typeof fetch;
+const WORDS: Words = {
+  failed: 'The network turned this payment down. You still have your coins. Only the network fee was used.', late: 'This took too long to confirm, so it was not sent. Try again.', refused: 'The network did not take this payment, so nothing was sent. Try again.',
+  busy: 'The network was too busy and did not take this payment. You still have your coins. Try again.', open: 'Sent, but the network has not confirmed it yet. Do not send it again. Look at Activity in a minute.',
+};
 export type Ready = { chain: 'solana'; payment: Payment; base64: string; blockhash: string; /** Lamports the network keeps. */ fee: bigint; /** Lamports to open the receiver's account for this coin. */ opening: bigint; /** What arrives, when the coin itself keeps a part. */ arrives: bigint; fresh: boolean };
 export function solanaPayments(url: string = SOLANA_RPC.mainnet, get: Get = (...a) => fetch(...a)) {
   const node = solanaNode(url, get);
@@ -32,16 +37,5 @@ export function solanaPayments(url: string = SOLANA_RPC.mainnet, get: Get = (...
       return { chain: 'solana', payment, base64, blockhash: latest.result.value.blockhash, fee: NETWORK_FEE, opening, arrives: arrived, fresh: !receiver };
     },
     /** Sends the signed payment again and again until it lands or can no longer land. The network takes it only once. */
-    async send(signed: string, id: string, blockhash: string, wait = (ms: number) => new Promise<void>(done => setTimeout(done, ms))): Promise<void> {
-      let refused = '';
-      for (let round = 0; round < 45; round++) {
-        const answer = await ask<string>('sendTransaction', [signed, { encoding: 'base64', skipPreflight: round > 0, preflightCommitment: 'confirmed', maxRetries: 0 }]).catch(() => null);
-        if (!round && answer?.error && !/already been processed/i.test(answer.error)) refused = answer.error;
-        const state = await node.status(id).catch(() => 'unknown' as const); if (state === 'done') return; if (state === 'failed') throw new SwapError('The network turned this payment down. You still have your coins. Only the network fee was used.');
-        if (state === 'unknown' && refused && round === 1) throw new SwapError(/blockhash/i.test(refused) ? 'This took too long to confirm, so it was not sent. Try again.' : 'The network did not take this payment, so nothing was sent. Try again.');
-        if (state === 'unknown' && round % 6 === 5 && !await node.stillValid(blockhash).catch(() => true)) { await wait(2000); if (await node.status(id).catch(() => 'waiting' as const) === 'unknown') throw new SwapError('The network was too busy and did not take this payment. You still have your coins. Try again.'); }
-        await wait(2000);
-      }
-      throw new SwapError('Sent, but the network has not confirmed it yet. Do not send it again. Look at Activity in a minute.', true, id);
-    } };
+    send: (signed: string, id: string, blockhash: string, wait?: (ms: number) => Promise<void>): Promise<void> => land({ url, node, signed, id, blockhash, words: WORDS, get, ...(wait ? { wait } : {}) }) };
 }

@@ -2,11 +2,13 @@
 import { createPublicClient, encodeFunctionData, erc20Abi, http, numberToHex, type Address, type Hex } from 'viem';
 import { avalanche } from 'viem/chains';
 import { markets } from '../../../markets/src/charts';
-import { execute, holdings, known, popular, quote as jupiterQuote, search, SOL, USDC, type Landed, type Order } from '../../../markets/src/jupiter';
+import { assemble, execute, feeDesk, holdings, known, popular, quote as jupiterQuote, quoteOurs, search, SOL, USDC, type Landed, type Order } from '../../../markets/src/jupiter';
 import { AVALANCHE, AVALANCHE_COINS, AVAX, buildAvalanche, keepMinimum, KYBER_ROUTER, quoteAvalanche, searchAvalanche } from '../../../markets/src/kyber';
 import { viaRelay } from '../../../markets/src/kyber-relay';
 import { checkSwap, readSigned, UnknownRoute } from '../../../markets/src/sol-guard';
-import { SOLANA_RPC, solanaNode } from '../../../markets/src/sol-rpc';
+import { tokenAccount } from '../../../markets/src/sol-message';
+import { SOLANA_FAST, SOLANA_RPC, solanaNode } from '../../../markets/src/sol-rpc';
+import { land } from '../../../markets/src/sol-send';
 import { SwapError, type ChainId, type Coin, type Fee, type Quote } from '../../../markets/src/types';
 import { classifyWalletError, singleSend, walletSaid } from '../wallet';
 import { onAvalanche, type AvalancheConnection } from './avalanche-wallets';
@@ -34,7 +36,12 @@ const name = (q: Quote) => `${units(q.input, q.from.decimals)} ${q.from.symbol} 
 const later = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 const STORE = 'This browser does not let the site remember a swap, so nothing was sent. Allow site data for this page and try again.';
 
-const node = solanaNode(SOLANA_RPC.mainnet);
+const node = solanaNode(SOLANA_RPC.mainnet, (...a) => fetch(...a)), feeAccount = feeDesk(node); let rent: Promise<bigint> | null = null;
+/** What it costs to open the wallet's account for a coin it never had. Nothing when it is there already, or when nobody can say. */
+async function opening(wallet: string | undefined, to: Coin): Promise<bigint> {
+  if (!wallet || to.native) return 0n;
+  try { const [there] = await node.accounts([tokenAccount(wallet, to.id, to.program)]); return there ? 0n : await (rent ??= node.rent()); } catch { rent = null; return 0n; }
+}
 export const solana: Engine = {
   chain: 'solana', label: 'Solana', start: [SOL, USDC], first: [SOL, USDC], every: 12_000, reserve: 10_000_000n,
   router: { name: 'Jupiter', url: 'https://jup.ag' }, tx: id => `https://solscan.io/tx/${id}`, coin: id => `https://solscan.io/token/${id}`, explorer: 'Solscan',
@@ -45,23 +52,43 @@ export const solana: Engine = {
     const coins = found.map(coin => ({ coin, amount: of(coin) })).filter(c => c.amount > 0n && (c.coin.verified || worth(c.coin, c.amount) >= 1));
     return { of, coins: coins.sort((a, b) => worth(b.coin, b.amount) - worth(a.coin, a.amount)), hidden: Math.max(0, ids.length - coins.filter(c => !c.coin.native || held.tokens.has(c.coin.id)).length) };
   },
-  quote: ask => jupiterQuote(ask),
+  async quote({ fee, ...ask }) {
+    const account = fee && await feeAccount(fee.receiver, ask.from.id, ask.to.id); if (!fee || !account) return jupiterQuote(ask);
+    // Some coins are only traded in places that cannot take our fee. Those swaps still work, without it.
+    try { const extra = opening(ask.wallet, ask.to); return await quoteOurs({ ...ask, fee, account, opening: await extra }); } catch (error) { try { return await jupiterQuote(ask); } catch { throw error; } }
+  },
   async swap({ quote, wallet, fee, onStep }) {
     if (wallet.chain !== 'solana') throw new SwapError('Connect a Solana wallet first.'); if (wallet.phone) return wallet.phone(quote, onStep);
     onStep('checking'); let agreed = quote, order = quote.order as Order | null; if (!order) throw new SwapError(quote.problem ?? 'The price is not ready yet. Try again.');
-    const check = (base64: string, guarded = false) => checkSwap({ base64, wallet: wallet.address, quote: { ...agreed, minimum: quote.minimum }, node, guarded });
-    try { await check(order.transaction); }
+    const once = (base64: string, guarded: boolean) => checkSwap({ base64, wallet: wallet.address, quote: { ...agreed, minimum: quote.minimum }, node, guarded });
+    // Prices on the network jump back and forth within a second, so one failed test run is not the last word.
+    const check = (base64: string, guarded = false) => once(base64, guarded).catch(async error => { if (error instanceof UnknownRoute) throw error; await later(900); return once(base64, guarded); });
+    // Put together by us: a first test run shows how much work it is, so that nobody pays the network for more than that.
+    const fitted = async (o: Order): Promise<Order> => { if (!o.route) return o; const { units, error } = await node.simulate(o.transaction, []); return units && !error ? { ...o, transaction: assemble(o.route, units) } : o; };
+    try { order = await fitted(order); await check(order.transaction); }
     catch (error) {
-      if (!(error instanceof UnknownRoute)) throw error;
-      // The best price came through a program this page cannot check. The next best one is used, if it keeps the minimum.
-      agreed = await jupiterQuote({ from: quote.from, to: quote.to, input: quote.input, wallet: wallet.address, slippageBps: quote.slippageBps || null, fee, without: [order.router] }); order = agreed.order as Order | null;
-      if (!order) throw new SwapError(agreed.problem ?? 'This swap cannot be prepared right now. Try again.'); if (agreed.minimum < quote.minimum) throw new SwapError('The price moved past your limit, so nothing was sent. Check the new amount and try again.');
-      await check(order.transaction);
+      // Now and then an exchange on the way no longer keeps its price. Another way is taken, as long as it still gives what was agreed.
+      if (order.route && fee && !(error instanceof UnknownRoute)) {
+        const fresh = await solana.quote({ from: quote.from, to: quote.to, input: quote.input, wallet: wallet.address, slippageBps: Math.max(1, Math.round(quote.slippageBps * .7)), fee }).catch(() => null), next = fresh?.order as Order | null | undefined;
+        if (!fresh || !next || fresh.minimum < quote.minimum) throw error; agreed = fresh; order = await fitted(next); await check(order.transaction);
+      } else if (!(error instanceof UnknownRoute)) throw error;
+      else {
+        // The best price came through a program this page cannot check. The next best one is used, if it keeps the minimum.
+        agreed = await jupiterQuote({ from: quote.from, to: quote.to, input: quote.input, wallet: wallet.address, slippageBps: quote.slippageBps || null, without: [order.router] }); order = agreed.order as Order | null;
+        if (!order) throw new SwapError(agreed.problem ?? 'This swap cannot be prepared right now. Try again.'); if (agreed.minimum < quote.minimum) throw new SwapError('The price moved past your limit, so nothing was sent. Check the new amount and try again.');
+        await check(order.transaction);
+      }
     }
     onStep('signing'); const [back] = await wallet.sign([order.transaction], 'solana:mainnet'), signed = readSigned(order.transaction, back!, wallet.address);
     if (signed.changed) await check(signed.base64, true);
     const key = crypto.randomUUID(); if (!swaps.add({ key, chain: 'solana', wallet: wallet.address, label: name(quote), at: Date.now(), id: signed.id, blockhash: signed.blockhash })) throw new SwapError(STORE);
     onStep('sending'); let landed: Landed | undefined;
+    if (!order.requestId) {
+      try { await land({ url: SOLANA_RPC.mainnet, also: [SOLANA_FAST], node, signed: signed.base64, id: signed.id!, blockhash: signed.blockhash }); } catch (error) { if (error instanceof SwapError && !error.sent) swaps.drop(key); throw error; }
+      swaps.drop(key); let moved: Map<string, bigint> | null = null; for (let i = 0; i < 3 && !moved; i++) { if (i) await later(1200); moved = await node.moved(signed.id!, wallet.address).catch(() => null); }
+      const got = moved?.get(quote.to.id) ?? 0n, paid = -(moved?.get(quote.from.id) ?? 0n);
+      return { id: signed.id!, paid: paid > 0n && !quote.from.native ? paid : quote.input, received: got > 0n ? got : null };
+    }
     // Jupiter recognises the same signed transaction, so asking again after a lost answer can never swap twice.
     for (let i = 0; !landed; i++) try { landed = await execute(order, signed.base64, signed.id ?? ''); } catch (error) {
       if (!(error instanceof SwapError) || !error.sent) { swaps.drop(key); throw error; }

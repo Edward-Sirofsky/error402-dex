@@ -24,7 +24,7 @@ export function createSpending({ settings, open, sale, get = fetch, now = Date.n
   /** Null while the network does not know the payment yet. */
   async function worthOf({ kind, id, wallet }: Report): Promise<{ wallet: string; usd: number } | null> {
     if (kind === 'pack') { const paid = await sale(id); if (!paid) return null; if (paid.refunded) throw new Never('This pack was refunded.'); return { wallet: paid.wallet, usd: Math.round(paid.price * DOLLAR) }; }
-    if (kind === 'solana') { const seen = await solana(id); if (!seen) return null; fresh(seen.blockTime && seen.blockTime * 1000); return { wallet, usd: await solanaWorth(solanaSwap(seen, wallet), get) }; }
+    if (kind === 'solana') { const seen = await solana(id); if (!seen) return null; fresh(seen.blockTime && seen.blockTime * 1000); return { wallet, usd: await solanaWorth(solanaSwap(seen, wallet, readLive(settings()).fees.solana?.receiver ?? null), get) }; }
     const seen = await look(id as Hex); if (!seen) return null; fresh(seen.at); return { wallet, usd: await avalancheWorth(avalancheSwap(seen, wallet, readLive(settings()).fees.avalanche?.receiver ?? null), get) };
   }
   async function count(report: Report): Promise<Counted> {

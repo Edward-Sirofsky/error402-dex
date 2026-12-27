@@ -28,7 +28,7 @@ export type Quote = {
   problem: string | null;
 };
 export type Fee = { receiver: string; bps: number };
-/** What we take on Avalanche, in hundredths of a percent: `top` for the biggest coins, `other` for the rest. fees.ts decides which one a swap has. */
+/** What we take, in hundredths of a percent: `top` for the biggest coins, `other` for the rest. fees.ts decides which one a swap has. */
 export type Rates = { receiver: string; top: number; other: number };
 /** Our own fee may never be more than this, whatever the settings say. */
 export const MAX_FEE_BPS = 100;
