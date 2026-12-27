@@ -15,6 +15,7 @@ import { CHARTS_API, createCharts } from '../../markets/src/charts.js';
 import { createRelay, RELAY_API, withKey } from '../../markets/src/kyber-relay.js';
 import { LIVE_API, liveApi, readLive, type LiveSettings } from '../../markets/src/live.js';
 import { createTill, TILL_API } from '../../markets/src/till.js';
+import { appLinks, LINKS_FILE } from '../../pair/src/app-link.js';
 import { PAIR_API } from '../../pair/src/pair.js';
 import { APP_PAGE } from '../../pair/src/release.js';
 import { createPairs } from '../../pair/src/service.js';
@@ -53,6 +54,7 @@ export default {
     settings = env;
     // The largest thing anybody sends here is the picture of a shared pull. Anything bigger is refused before it is read.
     if (Number(request.headers.get('content-length') ?? 0) > 700_000) return Response.json({ error: 'Too large.' }, { status: 413 });
+    if (url.pathname === LINKS_FILE) return Response.json(appLinks(), { headers: { 'cache-control': 'public, max-age=3600' } });
     if (url.pathname === LIVE_API) return tooMany(`live ${visitor}`, Date.now(), 300) ? slowDown() : (await live(request))!;
     if (url.pathname.startsWith(`${TILL_API}/`)) {
       if (!HOSTS.includes(url.host)) return new Response('Not found', { status: 404 });

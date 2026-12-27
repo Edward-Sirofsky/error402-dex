@@ -5,7 +5,8 @@ import { Brand } from '../Brand';
 import { Glow } from '../Glow';
 import { lookClass, LookPicker, useLook, type Look } from '../look';
 import { Qr } from '../Qr';
-import { PhoneIcon } from './GetApp';
+import { waitingGift } from '../../../pair/src/app-link';
+import { GiftInApp, PhoneIcon } from './GetApp';
 import './app.css';
 import chartDark from './chart-dark.webp'; import chartLight from './chart-light.webp'; import chartEmber from './chart-ember.webp';
 import startDark from './start-dark.webp'; import startLight from './start-light.webp'; import startEmber from './start-ember.webp';
@@ -18,18 +19,20 @@ export function useRelease(): Release | null | undefined {
   return release;
 }
 export default function AppPage() {
-  const [look, setLook] = useLook(), release = useRelease(), [front, back] = PICTURES[look];
+  const [look, setLook] = useLook(), release = useRelease(), [front, back] = PICTURES[look], [gift] = useState(() => waitingGift(location.search));
   useEffect(() => { document.title = '402 | Your agentic wallet'; }, []);
   return <div id="glass402"><div className={`g-app sapphire${lookClass(look)}`} data-page="app"><Glow look={look}/>
     <header className="g-top"><a className="d-brand" href="/" aria-label="error402, open the website"><Brand/></a><div className="g-header-actions"><LookPicker look={look} onChange={setLook}/><a className="g-connect" href="/">Open error402</a></div></header>
     <main className="d-page">
       <div className="d-words">
         <h1>402 on your phone</h1>
+        <p className="d-line">Bring the DEX experience to your mobile</p>
         <p className="d-lead">Your own wallet for error402. Swap, rip packs, send gifts and pay with a QR code. Only you hold the keys.</p>
         <div className="d-get-it">
           {release ? <a className="g-action d-main" href={release.file} download><PhoneIcon/><span>Download for Android<small>{`Version ${release.version}, ${megabytes(release.bytes)}`}</small></span></a> : <button className="g-action d-main" disabled><PhoneIcon/><span>{release === undefined ? 'Download for Android' : 'Android, coming soon'}</span></button>}
           <span className="g-secondary d-soon"><span>iPhone<small>Coming soon</small></span></span>
         </div>
+        {gift && <div className="d-gift"><GiftInApp id={gift}>Installed? Open your gift</GiftInApp></div>}
         <section className="g-pool-panel d-how" aria-label="How to install 402">
           <div className="d-steps"><div><h2>Install it in a minute</h2><ol><li>Download it and open the file.</li><li>Your phone asks once if your browser may install apps. Allow it.</li><li>Press Install, then open 402.</li></ol></div>
           <figure className="d-code"><div><Qr text={location.origin + APP_PAGE} label="QR code with the address of this page"/></div><figcaption>On a computer? Scan this with your phone.</figcaption></figure></div>

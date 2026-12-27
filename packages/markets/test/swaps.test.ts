@@ -1,6 +1,6 @@
 import { encodeFunctionData, type Address } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
-import { createCharts, loadHistory, markets } from '../src/charts.js';
+import { createCharts, heights, history, KRAKEN, KRAKEN_API, loadHistory, markets } from '../src/charts.js';
 import { execute, POPULAR, quote as jupiter, search, SOL, USDC, USDT } from '../src/jupiter.js';
 import { AVALANCHE_COINS, AVAX, buildAvalanche, checkCall, keepMinimum, KYBER_ROUTER, listed, NATIVE, quoteAvalanche, routerAbi, searchAvalanche } from '../src/kyber.js';
 import { blockedIn, CLOSED, parseLive, readLive } from '../src/live.js';
@@ -63,6 +63,24 @@ describe('charts and prices', () => {
     now = 120_000; down = true; expect((await api(chart(good)))!.status).toBe(200); now = 9 * 3600_000; expect((await api(chart(good)))!.status).toBe(502);
   });
   it('refuses nonsense before asking anybody', async () => { const get = gecko(), api = createCharts({ fetch: get }); for (const q of ['', `chain=solana&coin=../x&period=1h`, `chain=constructor&coin=${SOL.id}&period=1h`, `chain=solana&coin=${SOL.id}&period=toString`, `chain=avalanche&coin=${SOL.id}&period=1h`]) expect((await api(chart(q)))!.status).toBe(400); expect(get).not.toHaveBeenCalled(); expect(await api(new Request('https://x.test/other'))).toBeNull(); });
+  it('takes the main coins from Kraken, in dollars, and all others from GeckoTerminal', async () => {
+    const row = (time: number, close: string) => [time, '60', '61', '59', close, '60', '5', 9], asked: string[] = [], get = (async (url: string) => { asked.push(String(url)); return Response.json(String(url).includes('kraken') ? { error: [], result: { SOLUSD: [row(1, '60'), row(2, '60.5')], last: 2 } } : String(url).includes('ohlcv') ? bars : pools); }) as unknown as typeof fetch;
+    const main = await history('solana', SOL.id, '1h', get); expect(main).toMatchObject({ source: 'Kraken', pair: 'SOL / USD' }); expect(main.candles.at(-1)).toEqual({ time: 2, open: 60, high: 61, low: 59, close: 60.5, volume: 300 }); expect(asked).toEqual([`${KRAKEN_API}?pair=SOLUSD&interval=60`]);
+    const other = '27G8MtK7VtTcCHkpASjSDdkWWYfoqT6ggEuKidVJidD4'; expect(await history('solana', other, '1h', get)).toMatchObject({ source: 'GeckoTerminal' }); expect(asked.slice(1).every(u => u.includes('geckoterminal'))).toBe(true);
+    // Wrapped AVAX is what the chart of AVAX asks for, in whatever way the address is written.
+    for (const coin of AVALANCHE_COINS.filter(c => ['WAVAX', 'USDC', 'USDT', 'WETH.e', 'BTC.b'].includes(c.symbol))) expect(KRAKEN.avalanche[coin.id.toLowerCase()]).toBeTruthy(); for (const coin of [SOL, USDC, USDT]) expect(KRAKEN.solana[coin.id]).toBeTruthy();
+  });
+  it('draws a stablecoin calmly and leaves real moves alone', () => { const [a, b] = heights(.9997, .9999); expect(b - a).toBeCloseTo(.009998, 6); expect((a + b) / 2).toBeCloseTo(.9998, 9); expect(heights(50, 60)).toEqual([50, 60]); expect(heights(0, 0)).toEqual([0, 0]); });
+  it('asks the second source when the first is down', async () => { const get = (async (url: string) => String(url).includes('kraken') ? Response.json({ error: ['EService:Unavailable'] }) : Response.json(String(url).includes('ohlcv') ? bars : pools)) as unknown as typeof fetch; expect(await history('solana', SOL.id, '1h', get)).toMatchObject({ source: 'GeckoTerminal' }); });
+  it('tries again by itself while everything is busy, but not for a coin without a chart or a page nobody looks at', async () => {
+    let down = 2; const source = gecko(() => down > 0), get = (async (url: string, init: RequestInit) => url.startsWith('/api') ? (down--, new Response('{}', { status: 502 })) : source(url, init)) as unknown as typeof fetch;
+    expect((await loadHistory('solana', SOL.id, '1h', get, { waits: [1, 1, 1] })).candles).toHaveLength(2);
+    let rounds = 0; const never = (async (url: string) => { if (url.startsWith('/api')) rounds++; return new Response('{}', { status: 429 }); }) as unknown as typeof fetch;
+    await expect(loadHistory('solana', SOL.id, '1h', never, { waits: [1, 1] })).rejects.toThrow('did not load'); expect(rounds).toBe(3);
+    rounds = 0; await expect(loadHistory('solana', SOL.id, '1h', never, { waits: [1, 1], wanted: () => false })).rejects.toThrow('did not load'); expect(rounds).toBe(1);
+    rounds = 0; const none = (async (url: string) => { if (url.startsWith('/api')) rounds++; return url.startsWith('/api') ? new Response('{}', { status: 502 }) : Response.json({ data: [] }); }) as unknown as typeof fetch;
+    await expect(loadHistory('solana', '27G8MtK7VtTcCHkpASjSDdkWWYfoqT6ggEuKidVJidD4', '1h', none, { waits: [1, 1] })).rejects.toThrow('no chart'); expect(rounds).toBe(1);
+  });
   it('goes to the source itself when our server cannot help', async () => { const source = gecko(), get = (async (url: string, init: RequestInit) => url.startsWith('/api') ? new Response('<html>', { status: 200 }) : source(url, init)) as unknown as typeof fetch; expect((await loadHistory('solana', SOL.id, '1h', get)).candles).toHaveLength(2); });
   it('keeps prices when one of the two sources is down', async () => {
     const id = usdc.id.toLowerCase(), llama = { coins: { [`avax:${id}`]: { price: 1, confidence: .99 } } }, only = (part: string, body: unknown) => (async (url: string) => String(url).includes(part) ? Response.json(String(url).includes('percentage') ? { coins: { [`avax:${id}`]: 2 } } : body) : new Response('', { status: 429 })) as unknown as typeof fetch;

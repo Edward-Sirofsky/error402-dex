@@ -42,7 +42,7 @@ describe('giving packs away', () => {
   it('says what it adds up to, and that nobody pays', () => { const t = ticket(desk()); expect(t).toContain('10 × $50 Pokémon, $500 in total'); expect(t).toContain('Demo, nobody pays'); expect(t).toContain('Make the gift link'); });
   it('shows what will be left of a message before the link is made', () => { expect(ticket(desk({ note: 'Join t.me/x now', said: 'Join now' }))).toContain('Shows as “Join now”'); expect(ticket(desk({ note: 'Hello', said: 'Hello' }))).not.toContain('Shows as'); });
   it('hands over a code and a link, and takes them away once the packs are gone', () => {
-    const open = ticket(desk({ live: gift({ opened: 3 }) })); expect(open).toContain('Everyone who scans this gets 1 of 10 packs'); expect(open).toContain('3 of 10 opened'); expect(open).toContain('Copy link');
+    const open = ticket(desk({ live: gift({ opened: 3 }) })); expect(open).toContain('Everyone who opens the link or scans the code gets 1 of 10 packs'); expect(open).toContain('3 of 10 opened'); expect(open).toContain('Copy link');
     const gone = ticket(desk({ live: gift({ opened: 10, state: 'gone' }) })); expect(gone).toContain('All opened'); expect(gone).not.toContain('Copy link'); expect(gone).not.toContain('Stop gift');
   });
   it('draws the code dark on white with a quiet border, so every camera reads it', () => {

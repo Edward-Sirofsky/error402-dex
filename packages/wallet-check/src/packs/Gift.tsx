@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefCallback } from 'react';
 import { freeLeft, MAX_FRIEND, MAX_GIFT, MAX_NOTE, money, shortName, type Gift, type GiftPull } from '../../../gifts/src/gift';
 import type { Pack } from '../../../packs/src/types';
+import { GiftInApp } from '../app/GetApp';
 import { Brand } from '../Brand';
 import { Qr } from '../Qr';
 import { trapTab } from './focus';
@@ -28,7 +29,7 @@ export function GiftTicket({ g, shown, pack, onPack }: { g: GiftDesk; shown: Pac
   if (live) return <aside className="g-ticket k-ticket" aria-label="Your gift">
     <div className="g-ticketheading"><h3>{live.state === 'gone' ? 'All opened' : live.state === 'closed' ? 'Gift stopped' : 'Your gift is ready'}</h3><span>Demo</span></div>
     <div className="k-scroll">
-      {live.state === 'open' && <div className="f-invite"><Qr text={g.link}/><p>{live.friend ? `Send this to your friend. Whoever opens it first gets ${live.size === 1 ? 'the pack' : `all ${live.size} packs`}, for free.` : live.size === 1 ? 'Whoever scans this gets the pack.' : `Everyone who scans this gets 1 of ${live.size} packs.`} No wallet or sign-up.</p>
+      {live.state === 'open' && <div className="f-invite"><Qr text={g.link}/><p>{live.friend ? `Send the link, or let your friend scan the code. Whoever opens it first gets ${live.size === 1 ? 'the pack' : `all ${live.size} packs`}, for free.` : live.size === 1 ? 'Whoever opens the link or scans the code gets the pack.' : `Everyone who opens the link or scans the code gets 1 of ${live.size} packs.`} No wallet or sign-up.</p>
         <input id="gift-link" readOnly value={g.link} aria-label="Link to this gift" onFocus={e => e.target.select()}/></div>}
       <Progress gift={live}/>
       <div className="g-fields"><div className="g-field"><label>{live.note || (live.friend ? 'Your friend gets' : 'Everyone gets')}</label><div className="g-amountrow"><output>{live.friend && live.size > 1 ? `${live.size} × ` : ''}{money(live.pack.price)}</output><span className="k-token">{live.pack.category} {live.friend && live.size > 1 ? 'packs' : 'pack'}</span></div></div></div>
@@ -92,10 +93,10 @@ export function Welcome({ v, flat, box, busy, problem, onOpen, onShare, onWatch,
         : shared ? say(shortName(shared.card), `Ripped from a ${money(shared.pack.price)} ${shared.pack.category} demo pack${shared.gift ? ', a gift' : ''}.`, <>{leave('Rip your own pack')}<button className="g-secondary" disabled={busy} onClick={onWatch}>{busy ? 'Loading…' : 'Watch it open'}</button></>)
         : gift!.friend && gift!.state === 'taken' ? say('This gift has an owner', 'It was for one person, and somebody else has already opened it.', leave('Rip a demo pack anyway'))
         : gift!.friend && gift!.got && gift!.state !== 'open' ? say(gift!.state === 'gone' ? 'All your gift packs are open' : 'This gift has ended', `You opened ${gift!.got.length} of ${gift!.size}. Your cards are in My collection.`, leave('Go to my cards'))
-        : gift!.friend && freeLeft(gift!) ? say(gift!.got ? `${freeLeft(gift!)} free ${freeLeft(gift!) === 1 ? 'pack' : 'packs'} left` : gift!.size === 1 ? `A free ${money(gift!.pack.price)} pack for you` : `${gift!.size} free ${money(gift!.pack.price)} packs for you`, `${gift!.pack.category}, one graded card in each, worth ${money(gift!.pack.ranges.common.from)} or more.${gift!.size > 1 ? ' Open them now or later.' : ''}`, <><button className="g-action k-gift" data-next disabled={busy} onClick={onOpen}><span aria-hidden="true">🎁</span> {busy ? 'Getting your pack…' : 'Open gift pack'}</button>{gift!.got && leave('Later', false)}</>)
+        : gift!.friend && freeLeft(gift!) ? say(gift!.got ? `${freeLeft(gift!)} free ${freeLeft(gift!) === 1 ? 'pack' : 'packs'} left` : gift!.size === 1 ? `A free ${money(gift!.pack.price)} pack for you` : `${gift!.size} free ${money(gift!.pack.price)} packs for you`, `${gift!.pack.category}, one graded card in each, worth ${money(gift!.pack.ranges.common.from)} or more.${gift!.size > 1 ? ' Open them now or later.' : ''}`, <><button className="g-action k-gift" data-next disabled={busy} onClick={onOpen}><span aria-hidden="true">🎁</span> {busy ? 'Getting your pack…' : 'Open gift pack'}</button>{gift!.got ? leave('Later', false) : <GiftInApp id={gift!.id}>Open in the 402 app</GiftInApp>}</>)
         : card ? say(shortName(card), `You ripped this from your ${money(gift!.pack.price)} pack.`, <><button className="g-action" data-next onClick={onShare}>Share your pull</button><button className="g-secondary" disabled={busy} onClick={onWatch}>{busy ? 'Loading…' : 'Watch it again'}</button>{leave('Go to error402', false)}</>)
         : gift!.state !== 'open' ? say(gift!.state === 'gone' ? gift!.size === 1 ? 'This pack is gone' : 'Every pack is gone' : 'This gift has ended', gift!.state === 'gone' ? gift!.size === 1 ? 'Somebody has already opened this one.' : `All ${gift!.size} packs from this gift have been opened.` : 'The person who made it has stopped it, or it is too old.', leave('Rip a demo pack anyway'))
-        : say(`You got a ${money(gift!.pack.price)} ${gift!.pack.category} pack`, `One graded card is inside, worth ${money(gift!.pack.ranges.common.from)} or more.`, <button className="g-action" data-next disabled={busy} onClick={onOpen}>{busy ? 'Getting your pack…' : 'Rip it open'}</button>)}
+        : say(`You got a ${money(gift!.pack.price)} ${gift!.pack.category} pack`, `One graded card is inside, worth ${money(gift!.pack.ranges.common.from)} or more.`, <><button className="g-action" data-next disabled={busy} onClick={onOpen}>{busy ? 'Getting your pack…' : 'Rip it open'}</button><GiftInApp id={gift!.id}>Open in the 402 app</GiftInApp></>)}
       {problem && <p className="f-problem">{problem}</p>}
       <p className="f-fine">Demo. The cards are real pulls by other people, so nothing is owned or paid out.</p>
     </div>

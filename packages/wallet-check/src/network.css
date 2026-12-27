@@ -52,4 +52,4 @@
 #glass402 .g-nav .chosen{background:linear-gradient(90deg,var(--mark-cold),var(--mark-hot)) 50% calc(100% - 5px)/20px 2px no-repeat,linear-gradient(145deg,var(--glass),transparent);}
 /* Brand blue is too dark to read as text on near-black, so text and icons use its lighter shade there. */
 #glass402 .g-app.sapphire:not(.daylight) :is(a,.coin,.a-mark,.g-token-stack b,.g-wallet-icon){color:var(--link);}
-#glass402 .g-nav button:has(.f-present){position:relative;}#glass402 .g-nav .f-present{position:absolute;top:-5px;right:2px;font-size:15px;line-height:1;pointer-events:none;}
+#glass402 .g-nav button:has(.f-present){position:relative;}#glass402#glass402 .g-nav .f-present{position:absolute;top:8px;left:calc(50% + 19px);box-sizing:border-box;width:7px;min-width:0;height:7px;min-height:0;margin:0;padding:0;border-radius:50%;background:#ffb547;box-shadow:0 0 9px rgba(255,170,60,.85);pointer-events:none;}

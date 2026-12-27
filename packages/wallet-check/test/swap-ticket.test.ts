@@ -26,7 +26,7 @@ describe('what the swap ticket shows',()=>{
   expect(html).toContain('role="alert"');expect(text(html)).toBe('|No price for this agent swap yet|The testnet connection is stuck or behind.|This page tries again every 10 seconds.|');
  });
  it('the site is allowed to ask the explorer, which confirms an old block is still the newest',()=>{
-  const allowed=/connect-src ([^;]+);/.exec(headers)?.[1];expect(allowed?.split(' ')).toEqual(["'self'",RPC,EXPLORER,'https://api.jup.ag','https://lite-api.jup.ag','https://solana-rpc.publicnode.com','https://solana.mainnet.jup.ag','https://api.devnet.solana.com','https://aggregator-api.kyberswap.com','https://ks-setting.kyberswap.com','https://api.avax.network','https://api.geckoterminal.com','https://coins.llama.fi']);
+  const allowed=/connect-src ([^;]+);/.exec(headers)?.[1];expect(allowed?.split(' ')).toEqual(["'self'",RPC,EXPLORER,'https://api.jup.ag','https://lite-api.jup.ag','https://solana-rpc.publicnode.com','https://solana.mainnet.jup.ag','https://api.devnet.solana.com','https://aggregator-api.kyberswap.com','https://ks-setting.kyberswap.com','https://api.avax.network','https://api.geckoterminal.com','https://api.kraken.com','https://coins.llama.fi']);
  });
  it('fresh quote: 0.50% and the exact minimum, cut not rounded',()=>{
   const b=book(10_000_000_000_000_000n);const html=render(b);

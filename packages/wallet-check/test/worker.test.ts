@@ -54,3 +54,6 @@ it('tells agents what is switched on right now, with our fee', async () => {
   const say = async (settings: object) => { const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_dex_capabilities', arguments: {} } }); return (await worker.fetch(new Request('https://beta.error402.io/mcp', { method: 'POST', body, headers: { host: 'beta.error402.io', 'content-type': 'application/json', accept: 'application/json, text/event-stream' } }), { ...env, ...settings }, context)).text(); };
   expect(await say({})).toContain('"swapsOpen":false'); expect(await say({ LIVE_SWAPS: 'avalanche', AVALANCHE_FEE: '0x233440C6155E0aD350Ebcf33013BC9b52aD37793:10:30' })).toMatch(/"swapsOpen":true,"error402Fee":\{"betweenStablecoins":"no fee, sponsored by error402","topCoins":"0\.1%","otherCoins":"0\.3%"\}/);
 });
+it('tells Android which app may open gift links, without a detour', async () => {
+  const answer = await ask('/.well-known/assetlinks.json'); expect(answer.status).toBe(200); expect(answer.headers.get('content-type')).toContain('application/json'); expect(await answer.json()).toEqual([expect.objectContaining({ target: expect.objectContaining({ package_name: 'io.error402.wallet' }) })]); expect(JSON.parse(routes).include).toContain('/.well-known/assetlinks.json');
+});

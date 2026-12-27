@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef} from 'react';
-import {createChart,CandlestickSeries,HistogramSeries,ColorType,type UTCTimestamp} from 'lightweight-charts';
+import {createChart,CandlestickSeries,HistogramSeries,ColorType,type AutoscaleInfo,type UTCTimestamp} from 'lightweight-charts';
+import {heights} from '../../markets/src/charts';
 import {aggregate,type Bar,type Trade} from './market';
 // The library draws its TradingView mark (19px tall, 10px from the edges) inside the BOTTOM pane, which here is the
 // volume pane. That pane must therefore never be shorter than the mark needs, or the mark is clipped.
@@ -21,7 +22,8 @@ export function CandleChart({bars,mode,label,digits=8}:{bars:Bar[];mode:string;l
   const css=getComputedStyle(host),color=(name:string)=>css.getPropertyValue(name).trim();
   const chart=createChart(host,{autoSize:true,height:350,layout:{background:{type:ColorType.Solid,color:'transparent'},textColor:color('--muted'),attributionLogo:true},grid:{vertLines:{visible:false},horzLines:{color:color('--edge')}},timeScale:{timeVisible:true,secondsVisible:false,borderVisible:false},rightPriceScale:{borderVisible:false},handleScroll:{vertTouchDrag:false}});
   const up=color('--up'),down=color('--down');
-  const series=chart.addSeries(CandlestickSeries,{upColor:up,downColor:down,wickUpColor:up,wickDownColor:down,borderVisible:false,priceFormat:{type:'price',precision:digits,minMove:10**-digits}});
+  const series=chart.addSeries(CandlestickSeries,{upColor:up,downColor:down,wickUpColor:up,wickDownColor:down,borderVisible:false,priceFormat:{type:'price',precision:digits,minMove:10**-digits},
+   autoscaleInfoProvider:(own:()=>AutoscaleInfo|null)=>{const info=own();if(!info?.priceRange)return info;const [minValue,maxValue]=heights(info.priceRange.minValue,info.priceRange.maxValue);return {...info,priceRange:{minValue,maxValue}}}});
   const volume=chart.addSeries(HistogramSeries,{priceFormat:{type:'volume'},priceLineVisible:false,lastValueVisible:false},1);
   series.setData(bars.map(b=>({...b,time:b.time as UTCTimestamp})));volume.setData(bars.map(b=>({time:b.time as UTCTimestamp,value:b.volume,color:b.close>=b.open?up:down})));
   const first=Math.max(0,bars.length-60),last=Math.max(48,bars.length+3);

@@ -23,7 +23,7 @@ export type Step = 'checking' | 'allowing' | 'signing' | 'sending';
 export type Result = { id: string; paid: bigint; /** Null when the exact amount could not be read. */ received: bigint | null };
 type Ask = { from: Coin; to: Coin; input: bigint; wallet?: string; slippageBps: number | null; fee: Fee | null; /** Gets a price to show when the real one takes longer. */ onRough?: (quote: Quote) => void };
 export interface Engine {
-  chain: ChainId; label: string; start: [Coin, Coin]; first: Coin[]; /** Milliseconds between fresh prices. */ every: number;
+  chain: ChainId; label: string; start: [Coin, Coin]; first: Coin[]; /** Known coins that are only found by searching, so that the list stays short. */ quiet: string[]; /** Milliseconds between fresh prices. */ every: number;
   /** Kept back when somebody swaps "Max" of the chain's own coin, so that the network fee can still be paid. */ reserve: bigint;
   router: { name: string; url: string }; tx: (id: string) => string; coin: (id: string) => string; explorer: string;
   popular: (also?: Coin[]) => Promise<Coin[]>; search: (text: string) => Promise<Coin[]>; balances: (address: string, also: Coin[]) => Promise<Balances>;
@@ -53,7 +53,7 @@ async function opening(wallet: string | undefined, to: Coin): Promise<bigint> {
   try { const [there] = await node.accounts([tokenAccount(wallet, to.id, to.program)]); return there ? 0n : await (rent ??= node.rent()); } catch { rent = null; return 0n; }
 }
 export const solana: Engine = {
-  chain: 'solana', label: 'Solana', start: [SOL, USDC], first: [SOL, USDC, USDT], every: 12_000, reserve: 10_000_000n,
+  chain: 'solana', label: 'Solana', start: [SOL, USDC], first: [SOL, USDC, USDT], quiet: [], every: 12_000, reserve: 10_000_000n,
   router: { name: 'Jupiter', url: 'https://jup.ag' }, tx: id => `https://solscan.io/tx/${id}`, coin: id => `https://solscan.io/token/${id}`, explorer: 'Solscan',
   popular: () => popular(), search: text => search(text),
   async balances(address, also) {
@@ -152,7 +152,7 @@ async function send(c: AvalancheConnection, call: { to: Address; data: Hex; valu
   catch (error) { if (error instanceof SwapError) throw error; throw new SwapError('Sent, but the network has not confirmed it yet. This page keeps checking. Do not swap again yet.', true, hash); }
 }
 export const avalancheEngine: Engine = {
-  chain: 'avalanche', label: 'Avalanche', start: [AVAX, AVALANCHE_COINS[1]!], first: AVALANCHE_COINS, every: 9000, reserve: 20_000_000_000_000_000n,
+  chain: 'avalanche', label: 'Avalanche', start: [AVAX, AVALANCHE_COINS[1]!], first: AVALANCHE_COINS, quiet: AVALANCHE_COINS.filter(c => ['sAVAX', 'LINK.e'].includes(c.symbol)).map(c => c.id), every: 9000, reserve: 20_000_000_000_000_000n,
   router: { name: 'KyberSwap', url: 'https://kyberswap.com' }, tx: id => `${AVALANCHE.explorer}/tx/${id}`, coin: id => `${AVALANCHE.explorer}/token/${id}`, explorer: 'Snowtrace',
   popular: (also = []) => priced([...AVALANCHE_COINS, ...also.filter(c => !AVALANCHE_COINS.some(a => a.id === c.id))]), search: async text => priced(await searchAvalanche(text)),
   async balances(address, also) {

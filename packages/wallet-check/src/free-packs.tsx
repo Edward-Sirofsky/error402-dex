@@ -13,5 +13,5 @@ export function keepFree(ids: string[]): void {
   for (const tell of listeners) tell();
 }
 const listen = (tell: () => void) => { listeners.add(tell); return () => { listeners.delete(tell); }; };
-/** Goes behind the word Packs in the menu. */
-export const Waiting = () => useSyncExternalStore(listen, () => freeIds().length > 0, () => false) ? <span className="f-present" role="img" aria-label="free packs waiting">🎁</span> : null;
+/** A small light on the word Packs in the menu, as long as there are free packs to open. */
+export const Waiting = () => useSyncExternalStore(listen, () => freeIds().length > 0, () => false) ? <span className="f-present" role="img" aria-label="free packs waiting"/> : null;

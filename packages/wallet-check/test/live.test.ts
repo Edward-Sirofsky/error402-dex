@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { openSwaps, OPEN_KEY } from '../src/live/open-swap';
 import { onAvalanche } from '../src/live/avalanche-wallets';
 import { refused, safeIcon, usable } from '../src/live/solana-wallets';
+import { ENGINES } from '../src/live/engines';
+import { pairFor } from '../src/live/SwapDesk';
+describe('pressing a coin on the left', () => {
+  const names = (chain: 'solana' | 'avalanche', press: string, from: string, to: string) => { const e = ENGINES[chain], coin = (s: string) => e.first.find(c => c.symbol === s)!; return pairFor(coin(press), coin(from), coin(to), e.start).map(c => c.symbol).join(' > '); };
+  it('puts money on the paying side and turns the swap around', () => {
+    expect(names('solana', 'USDC', 'SOL', 'USDC')).toBe('USDC > SOL'); expect(names('solana', 'SOL', 'USDC', 'SOL')).toBe('SOL > USDC'); expect(names('solana', 'USDT', 'SOL', 'USDC')).toBe('USDT > SOL'); expect(names('solana', 'USDT', 'USDC', 'SOL')).toBe('USDT > SOL');
+    expect(names('avalanche', 'USDC', 'AVAX', 'USDC')).toBe('USDC > AVAX'); expect(names('avalanche', 'USDT', 'AVAX', 'BTC.b')).toBe('USDT > BTC.b'); expect(names('avalanche', 'AVAX', 'USDC', 'WETH.e')).toBe('AVAX > WETH.e');
+  });
+  it('buys all other coins with what was already there', () => { expect(names('avalanche', 'WETH.e', 'AVAX', 'USDC')).toBe('AVAX > WETH.e'); expect(names('avalanche', 'BTC.b', 'USDT', 'AVAX')).toBe('USDT > BTC.b'); expect(names('avalanche', 'WETH.e', 'WETH.e', 'USDC')).toBe('WETH.e > USDC'); });
+  it('never ends with the same coin twice or two stablecoins by accident', () => { for (const chain of ['solana', 'avalanche'] as const) { const all = ENGINES[chain].first.map(c => c.symbol); for (const a of all) for (const b of all) if (a !== b) for (const c of all) { const [x, y] = names(chain, c, a, b).split(' > '); expect(x).not.toBe(y); if (c !== a && c !== b) expect([x, y].filter(s => s === 'USDC' || s === 'USDT').length).toBeLessThan(2); } } });
+  it('hides two known coins from the Avalanche list but still knows them', () => { const e = ENGINES.avalanche, hidden = e.first.filter(c => e.quiet.includes(c.id)).map(c => c.symbol); expect(hidden.sort()).toEqual(['LINK.e', 'sAVAX']); expect(ENGINES.solana.quiet).toEqual([]); });
+});
 const swap = { key: 'k', chain: 'solana' as const, wallet: 'w', label: '1 SOL for USDC', at: 1, id: null };
 describe('swaps on their way', () => {
   const memory = (start = '[]') => { const m = new Map([[OPEN_KEY, start]]); return () => ({ getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }); };
