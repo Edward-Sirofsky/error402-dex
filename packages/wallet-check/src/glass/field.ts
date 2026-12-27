@@ -21,6 +21,9 @@ const BARE = '.market, .g-pool-row, .g-periods button, .k-tabs button, .g-sides 
 
 type Item = Pane & { el: HTMLElement; bare: boolean; clips: Element[]; born: number; still: boolean; off: boolean };
 
+/** What is folded away in a closed box. Browsers still tell where it would stand, so without this rule it would get glass. */
+export const SHUT = 'details:not([open]) > :not(summary), details:not([open]) > :not(summary) *';
+
 export class GlassField {
   private items = new Map<HTMLElement, Item>(); private order: Item[] = []; private stale = true; private moved = true; private begun = false;
   private pointer = { x: -1e4, y: -1e4, down: false, at: null as Element | null }; private watcher: MutationObserver; private sizes: ResizeObserver;
@@ -44,7 +47,7 @@ export class GlassField {
   private scan(now: number) {
     this.stale = false; const phone = innerWidth <= 700, next = new Map<HTMLElement, Item>(); this.sizes.disconnect();
     for (const el of this.root.querySelectorAll<HTMLElement>(ALL)) {
-      if (el.closest(NOT_IN) || (phone && el.closest('.g-nav'))) continue;
+      if (el.closest(NOT_IN) || el.matches(SHUT) || (phone && el.closest('.g-nav'))) continue;
       let kind: Kind = 'panel'; for (const [rule, k] of RULES) if (el.matches(rule)) kind = k;
       const css = getComputedStyle(el); if (css.visibility === 'hidden') continue;
       const old = this.items.get(el), tone = /rgb\((\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(el.style.getPropertyValue('--heat'));
