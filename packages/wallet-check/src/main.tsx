@@ -15,12 +15,15 @@ import {spent} from './spent';
 import './live/live.css';
 import {Waiting} from './free-packs';
 import './live/sponsors.css';
+import './live/box.css';
 import {isMain,isNetwork} from './network';
 import {loadLive,useLive} from './live/switch';
 import {phone,phoneProvider,PHONE_NAME,usePhone} from './live/phone';
 import {PhoneChoice,PhoneCode} from './live/PhoneCode';
 import {readSwapLink} from '../../markets/src/swap-link';
 import {sponsorLink} from './live/sponsor-link';
+import {SwapBox,type Moment,type Trip} from './live/SwapBox';
+import {HOUSE} from './live/Sponsored';
 import {canChangeNetwork,type NetworkId} from './network';
 import {SolanaApp} from './SolanaApp';
 import './agent.css';
@@ -89,6 +92,7 @@ export function ZkSysApp({onNetwork,start='trade'}:{onNetwork:(network:NetworkId
  useEffect(()=>{if(!chooser)return;const outside=(e:PointerEvent)=>{if(!walletMenu.current?.contains(e.target as Node))setChooser(false)};const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){setChooser(false);walletMenu.current?.querySelector<HTMLButtonElement>('.g-connect')?.focus()}};document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);walletMenu.current?.querySelector<HTMLButtonElement>('.g-wallet-choice:not(:disabled)')?.focus();return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape)}},[chooser]);
  const [wallets,setWallets]=useState<Wallet[]>([]),[connection,setConnection]=useState<Connection>();
  useEffect(()=>{if(connection)spent.seen(connection.address)},[connection?.address]);
+ const [trip,setTrip]=useState<Trip|null>(null),[swapped,setSwapped]=useState<Moment|null>(null);
  const [status,setStatus]=useState('Connect Pali or MetaMask to check your balances.'),[busy,setBusy]=useState(false);
  const locked=useRef(false);
  // One persisted record per open wallet request. `pending` is the record that blocks the connected account.
@@ -99,6 +103,7 @@ export function ZkSysApp({onNetwork,start='trade'}:{onNetwork:(network:NetworkId
  function syncLocks(){const next=storedLocks();setLocks(next.locks);setStorageOk(next.ok)}
  useEffect(()=>{loadLocks(store,localStorage).then(syncLocks,()=>setStorageOk(false))},[]); // migrate old or unreadable records once, under the lock
  const [from,setFrom]=useState(0),[to,setTo]=useState(1),[input,setInput]=useState('0.0001');
+ useEffect(()=>setSwapped(null),[from,to,input]);
  const quoteBook=useRef(new QuoteBook<Quote>());
  const [quotes,setQuotes]=useState(()=>quoteBook.current.snapshot());
  const quote=quotes.latest;
@@ -292,6 +297,7 @@ export function ZkSysApp({onNetwork,start='trade'}:{onNetwork:(network:NetworkId
    throw e;
   }finally{stopWaiting.current=undefined}
   syncLocks();if(!preserveQuote)clearQuote();
+  return sent as Hex|undefined;
  }
  async function approval(token:Address,value:bigint,label:string){const allowed=await client.readContract({address:token,abi:erc20,functionName:'allowance',args:[connection!.address,deployment.router!]});if(allowed>=value)return true;await transact('approve',label,token,erc20,'approve',[deployment.router!,value]);setStatus('Exact allowance approved. Review again, then click the action to continue.');return false;}
  async function fetchQuote(){if(!ready)throw new Error('Testnet deployment is not yet confirmed');if(connection)await guard(connection);await checkFees();
@@ -339,11 +345,11 @@ export function ZkSysApp({onNetwork,start='trade'}:{onNetwork:(network:NetworkId
     }
    }
    const deadline=transactionDeadline((await client.getBlock()).timestamp);
-   setStep('Confirm swap in wallet…');
+   setStep('Confirm swap in wallet…');const pair={from:{symbol:assets[from].symbol,icon:null},to:{symbol:assets[to].symbol,icon:null},paid:input,got:shortAmount(latest.quote.output,assets[to].decimals)};setSwapped(null);setTrip(pair);
    const call=swapCall({fromNative:from===0,toNative:to===0,amountIn:quote.input,minimum:floor,path:quote.path,account:connection.address,deadline});
-   await transact('swap',`Swap ${symbols}`,deployment.router!,routerAbi,call.functionName,[...call.args],call.value,deadline);
-   setStatus('Swap confirmed on zkSYS testnet.');
-  }finally{setStep('')}
+   const hash=await transact('swap',`Swap ${symbols}`,deployment.router!,routerAbi,call.functionName,[...call.args],call.value,deadline);
+   setStatus('Swap confirmed on zkSYS testnet.');if(hash)setSwapped({...pair,id:hash,url:`${EXPLORER}/tx/${hash}`,explorer:'Explorer',by:null,saved:null,about:true});
+  }finally{setStep('');setTrip(null)}
  }
  async function addLiquidity(){
   if(!connection||!pool)throw new Error('Connect and load pool balances first');await checkFees();
@@ -434,6 +440,7 @@ export function ZkSysApp({onNetwork,start='trade'}:{onNetwork:(network:NetworkId
     {noPrice&&<NoPrice reason={noPrice}/>}
     <PriceChange book={quotes} current={currentQuote} decimals={assets[to].decimals} symbol={assets[to].symbol}/>
     <button className="g-action g-swap-submit" disabled={busy||!!pending||!ready||(!!connection&&!!reason)} onClick={()=>{if(!connection){setChooser(true);return}if(quotes.needsAcceptance){acceptPrice();return}void run(swap)}}>{busy?(step||'Please wait…'):!connection?'Connect wallet':quotes.needsAcceptance?'Accept updated price':needsApproval?(allowance>=quote!.input?'Update spending limit':`Approve ${assets[from].symbol}`):'Swap'}</button>
+    <SwapBox look={look} trip={trip} step={!trip?null:step.startsWith('Waiting')?'sending':'signing'} done={swapped} slides={[{key:'test',sponsor:HOUSE,title:'Free test coins',text:'Try error402 on zkSYS testnet',go:()=>{window.open('https://faucet-zk.tanenbaum.io/','_blank','noopener,noreferrer')}}]}/>
     {quotes.error&&<button className="g-secondary" disabled={busy||!!pending} onClick={()=>setQuoteRetry(x=>x+1)}>Retry connection</button>}
     <p className="g-fine" aria-live="polite">{noPrice?'You can swap as soon as there is a price.':reason||(!connection?'Connect Pali or MetaMask to trade.':quotes.needsAcceptance?'Nothing is sent until you accept the new price.':needsApproval?(approvalMode==='unlimited'?`Approve unlimited ${assets[from].symbol} spending once, then swap. You can edit the limit above.`:'Confirm your chosen spending limit, then swap.'):'Review and confirm the swap in your wallet. The minimum received shown above is the amount sent with it.')}{stalled&&!busy&&!reason?' Note: the network is not producing blocks right now — see Transaction status.':''}</p><details className="g-fee-explanation"><summary>Fee breakdown &amp; network gas</summary><p className="g-fine">Fees included: approx. 0.25% to LPs + 0.05% to error402 per pool. Two-pool routes pay both fees. Gas is separate.</p></details>
    </aside>

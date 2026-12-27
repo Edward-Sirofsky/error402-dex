@@ -4,9 +4,9 @@ import type { Coin } from '../../../markets/src/types';
 import { units, worth, type Balances, type Engine } from './engines';
 export const dollars = (v: number | null | undefined): string => v === null || v === undefined || !Number.isFinite(v) ? '' : v === 0 ? '$0' : Math.abs(v) < 0.01 ? `$${v.toLocaleString('en-US', { maximumSignificantDigits: 3, maximumFractionDigits: 12 })}` : v.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: Math.abs(v) < 1 ? 4 : 2 });
 export const brief = (id: string): string => `${id.slice(0, 4)}…${id.slice(-4)}`;
-export function CoinIcon({ coin, size = 32 }: { coin: Coin; size?: number }) {
+export function CoinIcon({ coin, size = 32, now }: { coin: Pick<Coin, 'symbol' | 'icon'>; size?: number; /** Loads at once, for a picture that moves. */ now?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
-  return <span className="m-coin" style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">{coin.icon && failed !== coin.icon ? <img src={coin.icon} alt="" width={size} height={size} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(coin.icon)}/> : coin.symbol[0]?.toUpperCase() ?? '?'}</span>;
+  return <span className="m-coin" style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">{coin.icon && failed !== coin.icon ? <img src={coin.icon} alt="" width={size} height={size} loading={now ? 'eager' : 'lazy'} decoding={now ? 'sync' : 'async'} referrerPolicy="no-referrer" onError={() => setFailed(coin.icon)}/> : coin.symbol[0]?.toUpperCase() ?? '?'}</span>;
 }
 /** Keeps the keyboard inside an open box, closes it with Escape and gives the focus back afterwards. */
 export function useSheet(onClose: () => void) {

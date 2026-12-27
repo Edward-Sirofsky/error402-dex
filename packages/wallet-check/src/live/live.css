@@ -113,9 +113,9 @@
 #glass402 .m-steep{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0 0;padding:11px 13px;border:1px solid color-mix(in srgb,var(--mark-hot) 60%,transparent);border-radius:14px;background:color-mix(in srgb,var(--mark-hot) 10%,transparent);}
 #glass402 .m-steep[data-steep=true]{border-color:color-mix(in srgb,var(--down) 65%,transparent);background:color-mix(in srgb,var(--down) 11%,transparent);}
 #glass402 .m-steep span{display:grid;gap:2px;}#glass402 .m-steep strong{font-size:13.5px;}#glass402 .m-steep small{color:var(--ink);opacity:.86;font-size:12.5px;line-height:1.4;}
-#glass402 :is(.m-done,.m-open){display:grid;gap:3px;margin:10px 0 0;padding:12px 14px;border:1px solid color-mix(in srgb,var(--up) 50%,transparent);border-radius:14px;background:color-mix(in srgb,var(--up) 10%,transparent);font-size:13.5px;line-height:1.45;}
+#glass402 .m-open{display:grid;gap:3px;margin:10px 0 0;padding:12px 14px;border:1px solid color-mix(in srgb,var(--up) 50%,transparent);border-radius:14px;background:color-mix(in srgb,var(--up) 10%,transparent);font-size:13.5px;line-height:1.45;}
 #glass402 .m-open{border-color:color-mix(in srgb,var(--mark-hot) 60%,transparent);background:color-mix(in srgb,var(--mark-hot) 10%,transparent);}
-#glass402 :is(.m-done,.m-open) a{color:var(--link);font-weight:600;}
+#glass402 .m-open a{color:var(--link);font-weight:600;}
 #glass402 .m-desk .g-fine[data-bad=true]{color:var(--down);font-weight:600;}
 #glass402 .g-action[data-busy=true]{cursor:progress;}
 #glass402 .m-desk .m-more .m-coin{font-size:18px;}

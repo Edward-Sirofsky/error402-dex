@@ -26,6 +26,8 @@ export type Quote = {
   order: unknown;
   /** Why this swap cannot be sent yet, in plain words. */
   problem: string | null;
+  /** True for a first price that is shown while the one that can be used is still on its way. */
+  rough?: boolean;
 };
 export type Fee = { receiver: string; bps: number };
 /** What we take, in hundredths of a percent: `top` for the biggest coins, `other` for the rest. fees.ts decides which one a swap has. */
@@ -36,6 +38,8 @@ export class SwapError extends Error {
   /** `sent`: true when the network may already have the transaction, so it must not be repeated. */
   constructor(message: string, readonly sent: boolean = false, readonly id?: string) { super(message); this.name = 'SwapError'; }
 }
+/** Nothing is wrong with the question. It only came too soon after others, or got lost on the way. */
+export class BusyError extends SwapError {}
 export const MAX_SLIPPAGE_BPS = 1000;
 export const isAmount = (value: unknown): value is string => typeof value === 'string' && /^\d{1,40}$/.test(value);
 export const number = (value: unknown): number | null => { const n = typeof value === 'string' && value.trim() ? Number(value) : value; return typeof n === 'number' && Number.isFinite(n) ? n : null; };
@@ -43,7 +47,7 @@ export const number = (value: unknown): number | null => { const n = typeof valu
 export const label = (value: unknown, max: number): string => typeof value === 'string' ? value.normalize('NFKC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 export async function readJson(response: Response, who: string): Promise<Record<string, unknown>> {
   const text = await response.text(); let body: unknown; try { body = JSON.parse(text); } catch { body = null; }
-  if (response.status === 429) throw new SwapError(`${who} is busy. Wait a few seconds and try again.`);
+  if (response.status === 429) throw new BusyError(`${who} is busy. Wait a few seconds and try again.`);
   if (!body || typeof body !== 'object') throw new SwapError(`${who} did not answer properly. Try again in a moment.`);
   return body as Record<string, unknown>;
 }

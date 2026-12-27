@@ -26,7 +26,8 @@ export default function FeeAccounts({ receiver, wallet, onConnect, onClose }: { 
     {!receiver ? <p className="m-note">Set SOLANA_FEE first.</p> : <><div className="m-wallet"><span><small>They go to</small><strong className="m-address">{receiver}</strong></span></div>
       <ul className="m-list">{(list ?? []).map(s => <li key={s.mint} className="m-spot"><CoinIcon coin={coins.find(c => c.id === s.mint) ?? { ...SOL, symbol: NAMES[s.mint]!, icon: null }}/><span><strong>{NAMES[s.mint]}</strong><small>{brief(s.address)}</small></span><em data-open={s.open}>{s.open ? 'Ready' : 'Not open yet'}</em></li>)}</ul>
       {list && !missing.length ? <p className="m-ready" role="status">All set. Your fees arrive here.</p> : list && <button className="g-action" disabled={!!step} data-busy={!!step} onClick={() => sign ? void open() : onConnect()}>{step || (sign ? `Open ${missing.length === 1 ? 'it' : missing.length === 2 ? 'both' : `all ${missing.length}`} for about ${(cost * missing.length).toFixed(4)} SOL` : 'Connect wallet')}</button>}
-      {list && missing.length > 0 && <p className="m-note">Any of your wallets can pay this. You do it once.</p>}</>}
+      {list && missing.length > 0 && <p className="m-note">Any of your wallets can pay this.</p>}
+      {list && <p className="m-note">Leave them open in your wallet, even while they are empty. Closing one stops the fees in that coin.</p>}</>}
     {problem && <p className="m-error" role="alert">{problem}</p>}
   </div></div>;
 }

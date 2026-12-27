@@ -23,21 +23,7 @@
 #glass402 .s-button b{overflow:hidden;font-size:16px;font-weight:650;line-height:1.25;text-overflow:ellipsis;white-space:nowrap;}
 #glass402 .s-button small{color:#fff;font-size:12.5px;font-weight:550;line-height:1.3;overflow-wrap:anywhere;}
 #glass402 .s-button .m-coin{background:#fff;color:#0a1a33;box-shadow:0 0 0 2px rgba(255,255,255,.34),0 0 22px color-mix(in srgb,var(--mark-hot) 60%,transparent);}
-#glass402 .s-strip{display:flex;align-items:center;gap:11px;width:100%;margin:12px 0 0;padding:9px 12px 9px 10px;border:1px solid color-mix(in srgb,var(--mark-hot) 42%,transparent);border-radius:15px;background:color-mix(in srgb,var(--mark-hot) 9%,transparent);box-shadow:none;color:var(--ink);text-align:left;}
-#glass402 .s-strip:hover{background:color-mix(in srgb,var(--mark-hot) 16%,transparent);}
-#glass402 .s-strip>span:nth-child(2){display:grid;flex:1;min-width:0;}
-#glass402 .s-strip b{font-size:13.5px;font-weight:650;}#glass402 .s-strip small{color:var(--muted);font-size:12.5px;}
-#glass402 .s-strip svg:not(.s-mark){width:13px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
 #glass402 .g-ticket .s-more{display:block;margin:12px auto 0;font-size:13px;}
-
-/* 402, paid by somebody else */
-#glass402 .s-402{display:flex;align-items:center;gap:12px;margin:0 0 8px;padding:0 0 10px;border-bottom:1px solid color-mix(in srgb,var(--up) 34%,transparent);}
-#glass402 .s-402 p{display:grid;margin:0;}
-#glass402 .s-402 s{position:relative;justify-self:start;color:var(--ink);font-size:13px;font-weight:600;text-decoration:none;}
-#glass402 .s-402 s::after{content:"";position:absolute;top:52%;left:-2px;width:calc(100% + 4px);height:2px;border-radius:2px;background:var(--mark-hot);transform-origin:left;}
-#glass402 .s-402 b{font-size:17px;font-weight:650;letter-spacing:-.01em;}#glass402 .s-402 small{color:var(--ink);font-size:13px;}
-
-#glass402 .m-done:has(.s-402) a{color:var(--ink);}
 
 /* The sponsor window */
 #glass402 .s-sheet{width:min(540px,100%);max-height:min(820px,100%);}
@@ -86,7 +72,3 @@
 #glass402 .s-do{display:flex;flex-wrap:wrap;gap:9px;}#glass402 .s-do button{flex:1 1 130px;width:auto;min-height:46px;margin:0;}
 
 @media(max-width:480px){#glass402 .s-two{grid-template-columns:1fr;}#glass402 .s-choice button{padding:0 10px;}}
-@media(prefers-reduced-motion:no-preference){
- #glass402 .s-402 s::after{animation:s-strike .5s .35s cubic-bezier(.5,0,.1,1) both;}@keyframes s-strike{from{transform:scaleX(0)}}
- #glass402 .s-402 :is(b,small){animation:s-paid .45s .75s cubic-bezier(.2,.8,.2,1) both;}@keyframes s-paid{from{opacity:0;transform:translateY(8px)}}
-}

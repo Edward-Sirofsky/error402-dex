@@ -13,7 +13,7 @@ import { addressOn, isEvm, type Net } from '../net/networks';
 import type { Ready as SolReady } from '../net/solana';
 import { checkPayment, NETWORK_FEE } from '../net/solana-tx';
 import { log, note, settleOpen, update } from './log';
-import { owner, refresh } from './money';
+import { money, owner, refresh, swapped } from './money';
 import { bitcoinPay, evmPay, solanaPay } from './pays';
 import { withKeys, withOwner } from './session';
 import { spent } from './spent';
@@ -51,12 +51,12 @@ async function finish(id: string, chain: Net, run: () => Promise<unknown>): Prom
 export const approval = (q: Quote): string => `Swap ${nice(q.input, q.from.decimals)} ${q.from.symbol} for ${q.to.symbol}`;
 /** The website's swap engine does the work. It gets this app's keys as if they were a connected wallet, for this one swap only. */
 export async function swap(quote: Quote, fee: Fee | null, onStep: (step: Step) => void): Promise<Result> {
-  const engine = ENGINES[quote.chain], me = owner(), nothing = { name: '402', icon: null, watch: () => () => {}, close: () => {} }, title = `Swapped ${nice(quote.input, quote.from.decimals)} ${quote.from.symbol}`;
+  const engine = ENGINES[quote.chain], was = money.get()[quote.chain].of(quote.from), me = owner(), nothing = { name: '402', icon: null, watch: () => () => {}, close: () => {} }, title = `Swapped ${nice(quote.input, quote.from.decimals)} ${quote.from.symbol}`;
   return withOwner(approval(quote), true, async key => {
     let id = ''; const started = (i: string, more: { nonce?: number; blockhash?: string }) => { id = i; note({ id, chain: quote.chain, kind: 'swap', title, detail: `For ${quote.to.symbol}`, at: Date.now(), state: 'waiting', wallet: addressOn(me, quote.chain), ...more }); };
     const wallet = quote.chain === 'avalanche' ? { chain: 'avalanche' as const, ...nothing, address: me.evm, provider: evmPay.avalanche.swapper(me.evm, { from: quote.from, input: quote.input }, async tx => { const s = await withKeys(key, k => signEvm(tx, k.evm, k.addresses.evm)); if (tx.to !== quote.from.id) started(s.hash, { nonce: tx.nonce }); return s; }) as never }
       : { chain: 'solana' as const, ...nothing, address: me.solana, sign: async (list: string[]) => withKeys(key, async k => list.map(t => { const s = signSolana(t, k.solana, k.addresses.solana), parsed = readTransaction(s); if (parsed.parsed.payer === me.solana) started(encode58(parsed.signatures[0]!), { blockhash: parsed.parsed.blockhash }); return s; })) };
-    try { const r = await engine.swap({ quote, wallet, fee, onStep }); if (id && id !== r.id) update(id, { id: r.id, state: 'done' }); else if (!id) { started(r.id, {}); update(r.id, { state: 'done' }); } update(r.id, { state: 'done', detail: r.received ? `Got ${nice(r.received, quote.to.decimals)} ${quote.to.symbol}` : `For ${quote.to.symbol}` }); if (!isFree(quote.from.id, quote.to.id)) spent.add({ kind: quote.chain, id: r.id, wallet: addressOn(me, quote.chain) }); return r; }
+    try { const r = await engine.swap({ quote, wallet, fee, onStep }); swapped(quote.chain, { from: quote.from, to: quote.to, paid: r.paid, received: r.received ?? quote.output, was }); if (id && id !== r.id) update(id, { id: r.id, state: 'done' }); else if (!id) { started(r.id, {}); update(r.id, { state: 'done' }); } update(r.id, { state: 'done', detail: r.received ? `Got ${nice(r.received, quote.to.decimals)} ${quote.to.symbol}` : `For ${quote.to.symbol}` }); if (!isFree(quote.from.id, quote.to.id)) spent.add({ kind: quote.chain, id: r.id, wallet: addressOn(me, quote.chain) }); return r; }
     catch (error) { if (id && !(error instanceof SwapError && error.sent)) update(id, { state: 'failed' }); else if (id) void settleOpen(); throw error; } finally { void refresh(quote.chain); }
   });
 }

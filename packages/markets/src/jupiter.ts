@@ -5,7 +5,7 @@ import { buildTransaction, MAX_UNITS, unitLimit, unitPrice, unitPriceOf, type Pa
 import { readHolding } from './sol-guard.js';
 import { PROGRAM, tokenAccount, WRAPPED_SOL } from './sol-message.js';
 import type { SolanaNode } from './sol-rpc.js';
-import { isAmount, label, MAX_FEE_BPS, MAX_SLIPPAGE_BPS, number, readJson, SwapError, type Coin, type Fee, type Quote } from './types.js';
+import { isAmount, label, MAX_FEE_BPS, MAX_SLIPPAGE_BPS, number, readJson, BusyError, SwapError, type Coin, type Fee, type Quote } from './types.js';
 
 const SWAP = 'https://api.jup.ag/swap/v2', DATA = 'https://lite-api.jup.ag', TIMEOUT = 12_000;
 export const ICON_HOST = 'https://static.datapi.jup.ag/';
@@ -96,6 +96,23 @@ export function feeDesk(node: Pick<SolanaNode, 'accounts'>, now = Date.now) {
     return null;
   };
 }
+/** Jupiter gives every visitor five prices with a fee of ours in ten seconds. Somebody who types an amount asks for more than that,
+ *  so questions queue up here, and only the newest one is still waiting. The more were asked just before, the longer it first waits
+ *  for somebody to finish typing, so that there is always a place left for the final amount. `onWait` runs once when there is no place right away. */
+export function turns(limit = 5, span = 10_500, now = () => Date.now(), wait = (ms: number) => new Promise<void>(done => setTimeout(done, ms))) {
+  let used: number[] = [], newest = 0;
+  return { clear: () => { used = []; },
+    take: (onWait?: () => void) => { const mine = ++newest; let settled = false; return async (): Promise<void> => {
+      const lately = used.filter(at => now() - at < span).length; if (!settled && lately) await wait(lately * 150); settled = true;
+      for (;;) {
+        if (mine !== newest) throw new SwapError('A newer price is on its way.');
+        const t = now(); used = used.filter(at => t - at < span && at <= t); if (used.length < limit) { used.push(t); return; }
+        onWait?.(); await wait(200);
+      }
+    }; } };
+}
+/** What a swap would give with our fee, read from a price without it. Only for showing. */
+export const lessFee = (q: Quote, bps: number): Quote => { const less = (n: bigint) => n * BigInt(10_000 - bps) / 10_000n; return { ...q, output: less(q.output), minimum: less(q.minimum), outputUsd: q.outputUsd === null ? null : q.outputUsd * (10_000 - bps) / 10_000, feeBps: bps, ourFeeBps: bps, order: null, problem: null, rough: true }; };
 /** Limits for what people pay the network to be served soon, in millionths of a lamport per unit of work. */
 const LOW = 100_000n, HIGH = 3_000_000n;
 /** The transaction. `used`: how much work a test run was. The real run can be a good deal more when prices move, so there is plenty of room on top. */
@@ -105,7 +122,7 @@ export async function quoteOurs({ from, to, input, wallet, slippageBps = null, f
   sensible({ from, to, input }); const bps = Math.min(MAX_FEE_BPS, Math.max(1, Math.round(fee.bps)));
   // Without a wallet this only shows a price, so any address will do.
   const ask = new URLSearchParams({ inputMint: from.id, outputMint: to.id, amount: input.toString(), taker: wallet ?? fee.receiver, slippageBps: slippageBps === null ? 'rtse' : slippage(slippageBps), platformFeeBps: String(bps), feeAccount: account, computeUnitPricePercentile: 'veryHigh', maxBytes: '1200' });
-  let response: Response; try { response = await get(`${SWAP}/build?${ask}`, { signal: AbortSignal.timeout(TIMEOUT) }); } catch { throw new SwapError('No price right now. Check your connection.'); }
+  let response: Response; try { response = await get(`${SWAP}/build?${ask}`, { signal: AbortSignal.timeout(TIMEOUT) }); } catch { throw new BusyError('No price right now. Check your connection.'); }
   const o = await readJson(response, 'Jupiter'), { output, slip, minimum, loose } = readAmounts(o, { from, to, input }), impact = number(o.priceImpactPct), dollars = (c: Coin, n: bigint) => c.price ? c.price * Number(n) / 10 ** c.decimals : null;
   let order: Order | null = null, price = LOW;
   if (wallet && !loose) try {

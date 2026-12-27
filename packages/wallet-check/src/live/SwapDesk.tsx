@@ -11,9 +11,10 @@ import { passFields } from '../pass';
 import { amount } from '../wallet';
 import { spent } from '../spent';
 import { brief, CoinIcon, CoinPicker, dollars } from './CoinPicker';
-import { units, worth, type Balances, type Engine, type Result, type Step, type Wallet } from './engines';
+import { counted, units, worth, type Balances, type Engine, type Moved, type Result, type Step, type Wallet } from './engines';
 import { swaps, type OpenSwap } from './open-swap';
-import { Covered, HOUSE, PaidButton, Strip, TotalFee, type Face } from './Sponsored';
+import { HOUSE, PaidButton, TotalFee } from './Sponsored';
+import { calm, PLAYED, SwapBox, type Moment, type Slide, type Trip } from './SwapBox';
 import { sponsorLink } from './sponsor-link';
 import { holdFee, keepRequest, releaseFee, reportSwap, useOffer } from './sponsors';
 import { SponsorSheet } from './SponsorSheet';
@@ -38,9 +39,10 @@ function usePrice(engine: Engine, ask: { from: Coin; to: Coin; input: bigint | n
       if (!alive) return;
       if (!document.hidden && !stopped.current) {
         setLoading(true);
-        try { const quote = await engine.quote({ ...latest.current, input: latest.current.input! }); if (alive && !stopped.current) setState({ key, quote }); }
+        let final = false; const onRough = (quote: Quote) => { if (alive && !final && !stopped.current) setState(old => old.key === key && old.quote ? old : { key, quote }); };
+        try { const quote = await engine.quote({ ...latest.current, input: latest.current.input!, onRough }); final = true; if (alive && !stopped.current) setState({ key, quote }); }
         // An old price is taken off the screen when it cannot be refreshed: nobody should agree to it.
-        catch (error) { if (alive && !stopped.current) setState({ key, error: (error as Error).message }); }
+        catch (error) { final = true; if (alive && !stopped.current) setState({ key, error: (error as Error).message }); }
         finally { if (alive) setLoading(false); }
       }
       timer = setTimeout(load, stopped.current || document.hidden ? 1000 : engine.every);
@@ -74,8 +76,8 @@ function useOpen(engine: Engine, wallet: string | undefined, busy: boolean, onSe
 export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }: { engine: Engine; live: Live; wallet: Wallet | null; look: string; onConnect: () => void; away?: boolean }) {
   const [coins, setCoins] = useState<Coin[]>(engine.first), [listError, setListError] = useState(''), [from, setFrom] = useState(engine.start[0]), [to, setTo] = useState(engine.start[1]), [text, setText] = useState('');
   const [slip, setSlip] = useState<number | null>(null), [custom, setCustom] = useState(''), [settings, setSettings] = useState(false), [picking, setPicking] = useState<'from' | 'to' | null>(null), [pane, setPane] = useState<'swap' | 'chart'>('swap'), [sure, setSure] = useState(false);
-  const [step, setStep] = useState<Step | null>(null), [problem, setProblem] = useState(''), [news, setNews] = useState(''), [done, setDone] = useState<(Result & { from: Coin; to: Coin; about: bigint; sponsor: Face | null; saved: number | null }) | null>(null);
-  const [held, setHeld] = useState<Balances | null>(null), [heldError, setHeldError] = useState(''), [tick, setTick] = useState(0), busy = step !== null, open = live.swaps[engine.chain], address = wallet?.address;
+  const [step, setStep] = useState<Step | null>(null), [problem, setProblem] = useState(''), [news, setNews] = useState(''), [done, setDone] = useState<Moment | null>(null), [trip, setTrip] = useState<Trip | null>(null), [fresh, setFresh] = useState(false), details = useRef<HTMLDivElement>(null), folding = useRef<{ timer?: ReturnType<typeof setTimeout>; fold?: Animation }>({});
+  const [told, setHeld] = useState<Balances | null>(null), [moved, setMoved] = useState<Moved | null>(null), held = told && counted(told, moved), [heldError, setHeldError] = useState(''), [tick, setTick] = useState(0), busy = step !== null, open = live.swaps[engine.chain], address = wallet?.address;
   const [linked, setLinked] = useState(''), [sponsoring, setSponsoring] = useState(false), mounted = useRef(true); useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const { offer, load: loadOffer } = useOffer(engine.chain === 'avalanche', address), extra = useRef<Coin[]>([]); extra.current = offer.sponsors.map(s => s.coin); const sponsored = extra.current.map(c => c.id).join();
   // Fresh prices replace the ones on screen, for the chosen coins as well.
@@ -96,7 +98,7 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
   const match = wallet?.phone ? null : sponsorFor(offer.sponsors, from.id, to.id), asked = `${from.id}|${to.id}|${entered.input}`, [worthOf, setWorthOf] = useState<{ asked: string; usd: number } | null>(null);
   const rates = live.fees[engine.chain], normal = feeFor(from.id, to.id, rates), house = !!rates && isFree(from.id, to.id) ? HOUSE : null, bps = bpsFor(from.id, to.id, offer);
   const over = !!match && worthOf?.asked === asked && worthOf.usd * DOLLAR > most(match, bps), sponsor = over ? null : match, payer = sponsor ?? house, fee = sponsor ? null : normal;
-  const { quote, error: noPrice, loading, retry } = usePrice(engine, { from, to, input: entered.input, wallet: address, slippageBps: slip, fee }, busy || picking !== null);
+  const { quote, error: noPrice, loading, retry } = usePrice(engine, { from, to, input: entered.input, wallet: address, slippageBps: slip, fee }, busy || fresh || picking !== null);
   useEffect(() => { if (!quote || !match) return; const usd = measured(from.id, to.id) === 'from' ? quote.inputUsd : quote.outputUsd && quote.outputUsd * 10_000 / (10_000 - quote.ourFeeBps); if (usd) setWorthOf({ asked, usd }); }, [quote]);
   const settled = useCallback((message: string) => { setNews(message); setTick(n => n + 1); }, []), earlier = useOpen(engine, address, busy, settled);
   const balance = held?.of(from), short = balance !== undefined && entered.input !== null && entered.input > balance, lost = quote ? loss(quote) : null, steep = lost !== null && lost > IMPACT.stop;
@@ -104,7 +106,16 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
   useEffect(() => { setSure(false); }, [from.id, to.id, entered.input]);
   // A private link opens its own request. The key leaves the address at once, so it is not shared by accident.
   useEffect(() => { const arrive = () => { const key = engine.chain === 'avalanche' ? sponsorLink() : null; if (!key) return; keepRequest({ key }); history.replaceState(null, '', location.pathname); setSponsoring(true); }; arrive(); window.addEventListener('hashchange', arrive); return () => window.removeEventListener('hashchange', arrive); }, [engine]);
-  const reset = () => { setProblem(''); setNews(''); setDone(null); setLinked(''); };
+  const stay = () => { clearTimeout(folding.current.timer); folding.current.fold?.cancel(); folding.current = {}; setFresh(false); };
+  /** After a swap: the numbers stay for a moment, then the details fold away and the ticket is empty again. */
+  const clear = () => {
+    const over = () => { folding.current = {}; if (mounted.current) { setFresh(false); setText(''); } }; if (calm()) { over(); return; } setFresh(true);
+    folding.current.timer = setTimeout(() => {
+      const el = details.current; if (!mounted.current || !el || typeof el.animate !== 'function') { over(); return; } const { height, marginTop, marginBottom, paddingTop, paddingBottom } = getComputedStyle(el);
+      const fold = el.animate([{ height, marginTop, marginBottom, paddingTop, paddingBottom, opacity: 1, overflow: 'hidden' }, { height: '0px', marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0, overflow: 'hidden' }], { duration: 420, easing: 'cubic-bezier(.5,0,.1,1)', fill: 'forwards' }); folding.current.fold = fold; fold.onfinish = over;
+    }, PLAYED);
+  };
+  const reset = () => { stay(); setProblem(''); setNews(''); setDone(null); setLinked(''); };
   // A swap that an agent put into a link: two coins and an amount. It only fills in the form, and never while a swap is running.
   useEffect(() => {
     if (engine.chain !== 'avalanche' || busy) return; let turn = 0;
@@ -123,24 +134,28 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
   const part = (share: 2n | 1n) => { if (balance === undefined) return; const most = from.native ? balance > engine.reserve ? balance - engine.reserve : 0n : balance; reset(); setText(plain(share === 2n ? (balance / 2n < most ? balance / 2n : most) : most, from.decimals)); };
   const chosen = (coin: Coin) => { reset(); setPane('chart'); if (coin.id === to.id || coin.id === from.id) return; if (STABLE.has(coin.symbol) && !STABLE.has(from.symbol)) setTo(coin); else { setTo(coin); if (from.id === coin.id) setFrom(engine.start[0]); } };
   async function swap() {
-    if (!quote || !wallet || busy) return; let hold: string | undefined; reset(); setStep('checking');
+    if (!quote || !wallet || busy) return; let hold: string | undefined; reset(); setStep('checking'); const pair = { from: quote.from, to: quote.to, paid: units(quote.input, quote.from.decimals), got: units(quote.output, quote.to.decimals) }; setTrip(pair);
     try {
       // The switch is asked once more, so that swaps can be stopped at any moment, also for pages that are already open.
       if (!(await loadLive(true)).swaps[engine.chain]) throw new SwapError('Swaps are switched off at the moment. Nothing was sent.');
       if (sponsor) hold = await holdFee(sponsor, quote, wallet.address).catch(error => { loadOffer(); throw error; });
       const result = await engine.swap({ quote, wallet, fee, hold, onStep: s => { if (mounted.current) setStep(s); } }); if (hold) void reportSwap(hold, result.id).then(loadOffer); if (!house) spent.add({ kind: engine.chain, id: result.id, wallet: wallet.address }); if (!mounted.current) return;
-      setDone({ ...result, from: quote.from, to: quote.to, about: quote.output, sponsor: payer, saved: house || quote.inputUsd === null ? null : quote.inputUsd * bps / 10_000 }); setText('');
+      if (balance !== undefined) setMoved({ from: quote.from, to: quote.to, paid: result.paid, received: result.received ?? quote.output, was: balance, until: Date.now() + 60_000 });
+      setDone({ ...pair, id: result.id, paid: units(result.paid, quote.from.decimals), got: units(result.received ?? quote.output, quote.to.decimals), about: result.received === null, url: engine.tx(result.id), explorer: engine.explorer, by: payer, saved: house || quote.inputUsd === null ? null : quote.inputUsd * bps / 10_000 }); clear();
     } catch (error) { if (hold && !(error instanceof SwapError && error.sent)) { releaseFee(hold); setTimeout(loadOffer, 600); } if (mounted.current) setProblem(error instanceof SwapError ? error.message : 'Something went wrong before anything was sent. Try again.'); }
-    finally { if (mounted.current) { setStep(null); setTick(n => n + 1); earlier.look(); retry(); } }
+    finally { if (mounted.current) { setStep(null); setTrip(null); setTick(n => n + 1); for (const ms of [4000, 12_000]) setTimeout(() => { if (mounted.current) setTick(n => n + 1); }, ms); earlier.look(); retry(); } }
   }
-  const main = !open ? { text: 'Swaps open soon', off: true } : busy ? { text: STEPS[step!], off: true } : !wallet ? { text: 'Connect wallet', off: false, run: onConnect } : earlier.first ? { text: 'Checking your last swap…', off: true }
-    : !text.trim() ? { text: 'Enter an amount', off: true } : entered.error ? { text: 'Check the amount', off: true } : short ? { text: `Not enough ${from.symbol}`, off: true } : noPrice ? { text: 'No price', off: true } : !quote ? { text: 'Getting the best price…', off: true }
+  const main = !open ? { text: 'Swaps open soon', off: true } : busy ? { text: STEPS[step!], off: true } : fresh ? { text: 'Done', off: true } : !wallet ? { text: 'Connect wallet', off: false, run: onConnect } : earlier.first ? { text: 'Checking your last swap…', off: true }
+    : !text.trim() ? { text: 'Enter an amount', off: true } : entered.error ? { text: 'Check the amount', off: true } : short ? { text: `Not enough ${from.symbol}`, off: true } : noPrice ? { text: 'No price', off: true } : !quote || quote.rough ? { text: 'Getting the best price…', off: true }
     : quote.problem ? { text: 'Cannot swap yet', off: true } : noFee ? { text: 'Not enough AVAX for the fee', off: true } : steep && !sure ? { text: 'Confirm the loss first', off: true } : { text: `Swap ${from.symbol} for ${to.symbol}`, off: false, run: swap };
-  const hint = problem || news || entered.error || noPrice || (quote?.problem ?? '') || heldError || (!open ? 'You can look at live prices already. Swapping is not switched on yet.' : '');
+  const hint = fresh ? '' : problem || news || entered.error || noPrice || (quote?.problem ?? '') || heldError || (!open ? 'You can look at live prices already. Swapping is not switched on yet.' : '');
   const paid = !!payer && !!quote && !main.off;
-  const strip = !sponsor && !busy && !done ? offer.sponsors.find(s => s.left > 0 && s.room > 0 && s !== match) : undefined, tagged = new Set(offer.sponsors.filter(s => s.left > 0 && s.room > 0).map(s => s.coin.id)), boss = !!address && !!offer.receiver && address.toLowerCase() === offer.receiver.toLowerCase();
+  const tagged = new Set(offer.sponsors.filter(s => s.left > 0 && s.room > 0).map(s => s.coin.id)), boss = !!address && !!offer.receiver && address.toLowerCase() === offer.receiver.toLowerCase();
   const free = (s: Sponsor) => { reset(); setFrom(s.coin.id === engine.start[0].id ? engine.start[1] : engine.start[0]); setTo(coins.find(c => c.id === s.coin.id) ?? s.coin); };
   const stables = () => { reset(); setText(''); const [a, b] = ['USDC', 'USDT'].map(s => coins.find(c => c.symbol === s) ?? engine.first.find(c => c.symbol === s)!); setFrom(a!); setTo(b!); };
+  // Who the box under the button belongs to: first the sponsor of this swap, then all others, then error402 itself.
+  const ready = offer.sponsors.filter(s => s.left > 0 && s.room > 0), share = (n: number) => `${n / 100}%`, slides: Slide[] = [...ready.filter(s => s === match), ...ready.filter(s => s !== match)].map(s => ({ key: s.id, sponsor: s, title: `No fee on ${s.coin.symbol} swaps`, text: `Sponsored by ${s.name}`, go: s === match ? undefined : () => free(s) }));
+  slides.push(...rates ? [{ key: 'free', sponsor: HOUSE, title: 'FREE stablecoin swaps', text: 'Sponsored by error402', go: house ? undefined : stables }, { key: 'low', sponsor: HOUSE, title: 'Cheaper token swaps', text: rates.top === rates.other ? `Only ${share(rates.top)} on every coin` : `${share(rates.top)} on top coins, ${share(rates.other)} on others` }] : [{ key: 'best', sponsor: HOUSE, title: 'The best price, every time', text: `${engine.router.name} compares the exchanges for you` }]);
   const shownCoin = STABLE.has(to.symbol) && !STABLE.has(from.symbol) ? from : to;
   const token = (coin: Coin, side: 'from' | 'to') => <button type="button" className="m-token" disabled={busy} aria-label={`${side === 'from' ? 'Pay with' : 'Receive'} ${coin.symbol}. Change coin`} onClick={() => setPicking(side)}><CoinIcon coin={coin} size={26}/><b>{coin.symbol}</b><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg></button>;
   return <><div className={`g-layout m-desk mobile-${pane}`}>
@@ -159,19 +174,18 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
       <div className="g-fields"><div className="g-field"><div className="m-line"><label htmlFor="m-amount">You pay</label>{balance !== undefined && <span className="m-parts"><button type="button" disabled={busy || !balance} onClick={() => part(2n)}>Half</button><button type="button" disabled={busy || !balance} onClick={() => part(1n)}>Max</button></span>}</div><div className="g-amountrow"><input id="m-amount" inputMode="decimal" autoComplete="off" placeholder="0" value={text} disabled={busy} onChange={e => { setText(e.target.value); if (problem || news || done || linked) reset(); }}/>{token(from, 'from')}</div><small><span>{quote?.inputUsd ? dollars(quote.inputUsd) : entered.input && from.price ? dollars(worth(from, entered.input)) : ''}</span><span>{balance !== undefined ? `You have ${units(balance, from.decimals)}` : ''}</span></small></div>
         <button className="g-downarrow" type="button" aria-label="Swap the other way round" disabled={busy} onClick={e => turn(e.currentTarget.parentElement)}>↓</button>
         <div className="g-field"><div className="m-line"><label>You receive</label></div><div className="g-amountrow"><output data-loading={loading && !quote} title={quote ? plain(quote.output, to.decimals) : undefined}>{quote ? units(quote.output, to.decimals) : text && !entered.error && !noPrice ? '…' : '0'}</output>{token(to, 'to')}</div><small><span>{quote?.outputUsd ? dollars(quote.outputUsd) : ''}{lost !== null && lost > 0.001 && <em className={lost > IMPACT.warn ? 'down' : ''}> −{percent(lost)}</em>}</span><span>{held ? `You have ${units(held.of(to), to.decimals)}` : ''}</span></small></div></div>
-      {quote && <div className="g-details"><div className="g-detail"><span>Rate</span><span>1 {from.symbol} = {(Number(quote.output) / 10 ** to.decimals / (Number(quote.input) / 10 ** from.decimals)).toLocaleString('en-US', { maximumSignificantDigits: 6 })} {to.symbol}</span></div>
+      {quote && <div className="g-details" ref={details}><div className="g-detail"><span>Rate</span><span>1 {from.symbol} = {(Number(quote.output) / 10 ** to.decimals / (Number(quote.input) / 10 ** from.decimals)).toLocaleString('en-US', { maximumSignificantDigits: 6 })} {to.symbol}</span></div>
         <div className="g-detail"><span>You get at least</span><span title={plain(quote.minimum, to.decimals)}>{units(quote.minimum, to.decimals)} {to.symbol}</span></div><div className="g-detail"><span>Best price from</span><span>{quote.via}</span></div>
         <TotalFee quote={quote} bps={sponsor ? bps : quote.feeBps} sponsor={payer} native={coins.find(c => c.native) ?? engine.start[0]} router={engine.router.name} connected={!!wallet}/></div>}
       {over && match && <p className="m-warn">{match.name} covers up to {dollars(most(match, bps) / DOLLAR)} more for you today, so this swap has the normal fee.</p>}
       {quote && lost !== null && lost > IMPACT.warn && <label className="m-steep" data-steep={steep}><span><strong>You lose {percent(lost)} on this swap</strong><small>{steep ? 'There is too little of this coin for sale at this size. Try a smaller amount.' : 'A smaller amount usually gets a better price.'}</small></span>{steep && <input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} aria-label="I understand and want to swap anyway"/>}</label>}
       {quote && !done && [from, to].filter(c => !c.verified).map(c => <p className="m-warn" key={c.id}>{c.symbol} is not on {engine.router.name}’s list of checked coins. Compare its address, {brief(c.id)}, with the project’s own website.</p>)}
       {quote && !done && lost === null && <p className="m-warn">There is no dollar price to compare this with. Check yourself whether {units(quote.output, to.decimals)} {to.symbol} is fair.</p>}
-      {done && <div className="m-done" role="status">{done.sponsor && <Covered sponsor={done.sponsor} saved={done.saved}/>}<strong>Swapped {units(done.paid, done.from.decimals)} {done.from.symbol}</strong><span>You got {done.received === null ? `about ${units(done.about, done.to.decimals)}` : units(done.received, done.to.decimals)} {done.to.symbol}</span><a href={engine.tx(done.id)} target="_blank" rel="noopener noreferrer">View on {engine.explorer}</a></div>}
       <button className="g-action g-swap-submit" disabled={main.off} data-busy={busy} data-paid={paid} onClick={() => void main.run?.()}>{paid && payer ? <PaidButton sponsor={payer} text={main.text}/> : main.text}</button>
       {noPrice && !busy && <button className="g-secondary" onClick={retry}>Try again</button>}
-      <p className="g-fine" aria-live="polite" data-bad={!!problem}>{hint || (wallet ? 'Every swap is test-run before your wallet opens. You approve it there.' : `Prices from ${engine.router.name}, which compares the exchanges on ${engine.label}.`)}</p>
-      {rates && !house && !busy && !done && <Strip sponsor={HOUSE} onPick={stables}/>}
-      {strip && <Strip sponsor={strip} onPick={() => free(strip)}/>}
+      {hint && <p className="g-fine" aria-live="polite" data-bad={!!problem}>{hint}</p>}
+      <SwapBox slides={slides} trip={trip} step={step} done={done} look={look}/>
+      {!hint && <p className="g-fine">{wallet ? 'Every swap is test-run before your wallet opens. You approve it there.' : `Prices from ${engine.router.name}, which compares the exchanges on ${engine.label}.`}</p>}
       {offer.on && <button type="button" className="m-link s-more" onClick={() => setSponsoring(true)}>{boss ? 'Review sponsor requests' : 'Have a coin? Pay the fee for its swaps'}</button>}
       {earlier.first && !busy && <div className="m-open" role="status"><strong>{earlier.first.label}</strong><span>{earlier.unclear ? 'The network cannot say what became of this swap. Look at the activity in your wallet before you continue.' : 'Waiting for the network. New swaps wait too, so that nothing is sent twice.'}</span>{earlier.first.id && <a href={engine.tx(earlier.first.id)} target="_blank" rel="noopener noreferrer">View on {engine.explorer}</a>}{(earlier.unclear || Date.now() - earlier.first.at > 180_000) && <button className="g-secondary" onClick={earlier.forget}>I checked my wallet, continue</button>}</div>}
     </aside></div>

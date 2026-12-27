@@ -2,14 +2,14 @@
 import { createPublicClient, encodeFunctionData, erc20Abi, http, numberToHex, type Address, type Hex } from 'viem';
 import { avalanche } from 'viem/chains';
 import { markets } from '../../../markets/src/charts';
-import { assemble, execute, feeDesk, holdings, known, popular, quote as jupiterQuote, quoteOurs, search, SOL, USDC, type Landed, type Order } from '../../../markets/src/jupiter';
+import { assemble, execute, feeDesk, holdings, known, lessFee, popular, quote as jupiterQuote, quoteOurs, search, SOL, turns, USDC, type Landed, type Order } from '../../../markets/src/jupiter';
 import { AVALANCHE, AVALANCHE_COINS, AVAX, buildAvalanche, keepMinimum, KYBER_ROUTER, quoteAvalanche, searchAvalanche } from '../../../markets/src/kyber';
 import { viaRelay } from '../../../markets/src/kyber-relay';
 import { checkSwap, readSigned, UnknownRoute } from '../../../markets/src/sol-guard';
 import { tokenAccount } from '../../../markets/src/sol-message';
 import { SOLANA_FAST, SOLANA_RPC, solanaNode } from '../../../markets/src/sol-rpc';
 import { land } from '../../../markets/src/sol-send';
-import { SwapError, type ChainId, type Coin, type Fee, type Quote } from '../../../markets/src/types';
+import { BusyError, SwapError, type ChainId, type Coin, type Fee, type Quote } from '../../../markets/src/types';
 import { classifyWalletError, singleSend, walletSaid } from '../wallet';
 import { onAvalanche, type AvalancheConnection } from './avalanche-wallets';
 import { swaps, type OpenSwap, type Settled } from './open-swap';
@@ -21,7 +21,7 @@ export type Wallet = (({ chain: 'solana' } & SolanaConnection) | ({ chain: 'aval
 export type Balances = { of: (coin: Coin) => bigint; /** Everything in the wallet that is known, with prices. */ coins: { coin: Coin; amount: bigint }[]; hidden: number };
 export type Step = 'checking' | 'allowing' | 'signing' | 'sending';
 export type Result = { id: string; paid: bigint; /** Null when the exact amount could not be read. */ received: bigint | null };
-type Ask = { from: Coin; to: Coin; input: bigint; wallet?: string; slippageBps: number | null; fee: Fee | null };
+type Ask = { from: Coin; to: Coin; input: bigint; wallet?: string; slippageBps: number | null; fee: Fee | null; /** Gets a price to show when the real one takes longer. */ onRough?: (quote: Quote) => void };
 export interface Engine {
   chain: ChainId; label: string; start: [Coin, Coin]; first: Coin[]; /** Milliseconds between fresh prices. */ every: number;
   /** Kept back when somebody swaps "Max" of the chain's own coin, so that the network fee can still be paid. */ reserve: bigint;
@@ -31,12 +31,22 @@ export interface Engine {
   swap: (ask: { quote: Quote; wallet: Wallet; fee: Fee | null; /** The fee a sponsor set aside for this swap. */ hold?: string; onStep: (step: Step) => void }) => Promise<Result>;
   settle: (open: OpenSwap) => Promise<Settled>;
 }
+/** Right after a swap, the service that knows the balances can still tell the old ones. Until it has caught up, the swap is counted in here. */
+export type Moved = { from: Coin; to: Coin; paid: bigint; received: bigint; /** What the wallet held before. */ was: bigint; until: number };
+export function counted(b: Balances, m: Moved | null, now = Date.now()): Balances {
+  if (!m || now > m.until || b.of(m.from) !== m.was) return b;
+  const of = (c: Coin) => { const n = b.of(c); return c.id === m.from.id ? n > m.paid ? n - m.paid : 0n : c.id === m.to.id ? n + m.received : n; };
+  const coins = b.coins.map(c => ({ ...c, amount: of(c.coin) })); if (!coins.some(c => c.coin.id === m.to.id)) coins.push({ coin: m.to, amount: of(m.to) });
+  return { ...b, of, coins: coins.filter(c => c.amount > 0n) };
+}
 export const units = (n: bigint, decimals: number, digits = 6): string => { const v = Number(n) / 10 ** decimals; return v.toLocaleString('en-US', v >= 1000 ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: digits }); };
 const name = (q: Quote) => `${units(q.input, q.from.decimals)} ${q.from.symbol} for ${q.to.symbol}`;
 const later = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 const STORE = 'This browser does not let the site remember a swap, so nothing was sent. Allow site data for this page and try again.';
 
-const node = solanaNode(SOLANA_RPC.mainnet, (...a) => fetch(...a)), feeAccount = feeDesk(node); let rent: Promise<bigint> | null = null;
+const node = solanaNode(SOLANA_RPC.mainnet, (...a) => fetch(...a)), feeAccount = feeDesk(node);
+/** The places in Jupiter's queue. Exported for the tests. */
+export const queue = turns(); let rent: Promise<bigint> | null = null;
 /** What it costs to open the wallet's account for a coin it never had. Nothing when it is there already, or when nobody can say. */
 async function opening(wallet: string | undefined, to: Coin): Promise<bigint> {
   if (!wallet || to.native) return 0n;
@@ -52,10 +62,19 @@ export const solana: Engine = {
     const coins = found.map(coin => ({ coin, amount: of(coin) })).filter(c => c.amount > 0n && (c.coin.verified || worth(c.coin, c.amount) >= 1));
     return { of, coins: coins.sort((a, b) => worth(b.coin, b.amount) - worth(a.coin, a.amount)), hidden: Math.max(0, ids.length - coins.filter(c => !c.coin.native || held.tokens.has(c.coin.id)).length) };
   },
-  async quote({ fee, ...ask }) {
+  async quote({ fee, onRough, ...ask }) {
     const account = fee && await feeAccount(fee.receiver, ask.from.id, ask.to.id); if (!fee || !account) return jupiterQuote(ask);
-    // Some coins are only traded in places that cannot take our fee. Those swaps still work, without it.
-    try { const extra = opening(ask.wallet, ask.to); return await quoteOurs({ ...ask, fee, account, opening: await extra }); } catch (error) { try { return await jupiterQuote(ask); } catch { throw error; } }
+    let shown = !onRough; const meanwhile = () => { if (shown) return; shown = true; jupiterQuote(ask).then(q => { if (q.order || !ask.wallet) onRough!(lessFee(q, fee.bps)); }, () => {}); };
+    const extra = opening(ask.wallet, ask.to), turn = queue.take(meanwhile);
+    // Busy is no reason to go without our fee: it is asked again after a moment.
+    for (let tries = 0; ; tries++) {
+      await turn(); try { return await quoteOurs({ ...ask, fee, account, opening: await extra }); }
+      catch (error) {
+        if (error instanceof BusyError && tries < 3) { meanwhile(); await later(2500); continue; }
+        // Some coins are only traded in places that cannot take our fee. Those swaps still work, without it.
+        try { return await jupiterQuote(ask); } catch { throw error; }
+      }
+    }
   },
   async swap({ quote, wallet, fee, onStep }) {
     if (wallet.chain !== 'solana') throw new SwapError('Connect a Solana wallet first.'); if (wallet.phone) return wallet.phone(quote, onStep);

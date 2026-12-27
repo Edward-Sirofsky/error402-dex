@@ -3,7 +3,7 @@ import { erc20Abi, type Address } from 'viem';
 import { known } from '../../../../packages/markets/src/jupiter';
 import { AVALANCHE_COINS, listed } from '../../../../packages/markets/src/kyber';
 import { label, number, SwapError, type ChainId, type Coin } from '../../../../packages/markets/src/types';
-import { ENGINES, worth, type Balances } from '../../../../packages/wallet-check/src/live/engines';
+import { counted, ENGINES, worth, type Balances, type Moved } from '../../../../packages/wallet-check/src/live/engines';
 import type { Addresses } from '../core/keys';
 import { addressOn, BTC, ETHEREUM_COINS, INFO, NETS, ZKSYS_COINS, type Net } from '../net/networks';
 import { withPrices } from '../net/prices';
@@ -40,9 +40,12 @@ async function onEvm(net: 'ethereum' | 'zksys', owner: Address): Promise<Balance
   const held = new Map(list.map((c, i) => [c.id, amounts[i] ?? 0n])), mine = list.filter(c => held.get(c.id)! > 0n), coins = net === 'ethereum' ? await withPrices('ethereum', mine) : mine; return { of: c => held.get(c.id) ?? 0n, coins: coins.map(coin => ({ coin, amount: held.get(coin.id)! })).sort(byWorth), hidden: 0 };
 }
 async function onBitcoin(owner: string): Promise<Balances> { const amount = await bitcoinPay.balance(owner), [coin] = amount ? await withPrices('bitcoin', [BTC]) : [BTC]; return { of: c => c.id === BTC.id ? amount : 0n, coins: amount ? [{ coin: coin!, amount }] : [], hidden: 0 }; }
+/** The last swap of each network, counted in until the balances have caught up with it. */
+const moves: Partial<Record<ChainId, Moved>> = {};
+export const swapped = (chain: ChainId, move: Omit<Moved, 'until'>): void => { moves[chain] = { ...move, until: Date.now() + 60_000 }; };
 /** Avalanche and Solana: the same code as on the website, which also brings the prices. */
 async function onSwapChain(chain: ChainId, owner: string): Promise<Balances & { popular: Coin[] }> {
-  const more = chain === 'avalanche' ? [...await common('avalanche'), ...added(chain)] : added(chain), found = await ENGINES[chain].balances(owner, more); let coins = found.coins;
+  const more = chain === 'avalanche' ? [...await common('avalanche'), ...added(chain)] : added(chain), found = counted(await ENGINES[chain].balances(owner, more), moves[chain] ?? null); let coins = found.coins;
   const popular = await ENGINES[chain].popular(chain === 'avalanche' ? coins.map(c => c.coin) : []).catch(() => []); coins = coins.map(c => ({ ...c, coin: popular.find(p => p.id === c.coin.id) ?? c.coin }));
   if (chain === 'solana') { const lost = added(chain).filter(c => found.of(c) > 0n && !coins.some(x => x.coin.id === c.id)); if (lost.length) { const fresh = await known(lost.map(c => c.id)).catch(() => lost); coins = [...coins, ...lost.map(c => ({ coin: fresh.find(f => f.id === c.id) ?? c, amount: found.of(c) }))]; } }
   return { ...found, coins, popular };
@@ -60,7 +63,7 @@ export function refresh(net: Net): Promise<void> {
   })().finally(() => { delete asked[net]; });
 }
 export const refreshAll = (): Promise<unknown> => Promise.all(NETS.map(refresh));
-export const forgetMoney = (): void => money.set(nothing());
+export const forgetMoney = (): void => { delete moves.solana; delete moves.avalanche; money.set(nothing()); };
 /** Everything together, the most valuable first and test coins last. */
 export const holdings = (m = money.get()): Holding[] => NETS.flatMap(n => m[n].list).sort((a, b) => Number(INFO[a.chain].test) - Number(INFO[b.chain].test) || byWorth(a, b));
 /** In dollars. Test coins never count. */
