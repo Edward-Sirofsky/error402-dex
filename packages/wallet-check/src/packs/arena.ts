@@ -85,7 +85,7 @@ export class Arena {
   }
   private free(lane: Lane) { for (const b of [...lane.fan, ...(lane.pack ? [lane.pack] : [])]) this.hands.removeBody(b); if (lane.slab) this.hands.dropSlab(lane.slab); this.hands.scene.remove(lane.halo); lane.halo.material.dispose(); lane.map.dispose(); }
   private count(n: number) { while (this.lanes.length > n) { const lane = this.lanes.pop()!; lane.fan.forEach(b => this.throwOff(b)); lane.fan = []; this.free(lane); } while (this.lanes.length < n) this.lanes.push(this.lane()); }
-  private place(areas: Rect[]) { areas.forEach((area, i) => { const l = this.lanes[i], at = this.hands.toWorld(area.left + area.width / 2, area.top + area.height / 2); l.area = area; l.x = at.x; l.y = at.y; }); }
+  private place(areas: Rect[]) { areas.forEach((area, i) => { const l = this.lanes[i]; if (!l) return; const at = this.hands.toWorld(area.left + area.width / 2, area.top + area.height / 2); l.area = area; l.x = at.x; l.y = at.y; }); }
   private art(pack: Face) { return this.arts.get(pack.code)!; }
   /** Presses the packs that are needed next. The same pack is only ever made once. */
   private async ready(packs: Face[]) {
