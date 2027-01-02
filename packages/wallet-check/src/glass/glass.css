@@ -86,3 +86,5 @@
 @media(prefers-reduced-motion:no-preference){:root:not([data-glass=live]) #glass402#glass402#glass402 .g-app .f-dawn{animation:f-dawn 5s ease-in-out infinite alternate;}}
 @keyframes f-dawn{from{background-position:0 0,0 0;}to{background-position:100% 0,0 0;}}
 #glass402#glass402 .g-app .g-nav button:hover{box-shadow:none;}
+/* On phones the light runs right behind the top line, so its words bring their own bit of ground. */
+@media(max-width:760px){#glass402#glass402 .g-app .g-eyebrow { color: var(--ink); font-weight: 500; text-wrap: balance; text-shadow: 0 0 2px var(--bg), 0 0 2px var(--bg), 0 0 2px var(--bg), 0 0 5px var(--bg), 0 0 5px var(--bg), 0 0 5px var(--bg), 0 0 5px var(--bg), 0 0 11px var(--bg), 0 0 11px var(--bg), 0 0 11px var(--bg), 0 0 11px var(--bg); }}

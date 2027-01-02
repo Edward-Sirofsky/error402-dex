@@ -7,7 +7,7 @@ import type { Coin } from '../../../../packages/markets/src/types';
 import { worth } from '../../../../packages/wallet-check/src/live/engines';
 import { partners } from '../state/log';
 import { money, owner } from '../state/money';
-import { most, pay, prepare, type Ready } from '../state/pay';
+import { facts, most, pay, prepare, type Ready } from '../state/pay';
 import { save, session } from '../state/session';
 import { lookalike, short } from '../net/address';
 import { readReceiver } from '../net/request';
@@ -22,12 +22,6 @@ import { AddressText } from './Receive';
 import { Scan } from './Scan';
 
 type Step = 'to' | 'amount' | 'review' | 'sending' | 'done' | 'failed';
-/** Everything about a prepared payment that the owner should know, in one shape for all networks. */
-export function facts(r: Ready): { fee: bigint; most: boolean; opening: boolean; arrives: bigint; warn: 'program' | 'new' | null } {
-  if (r.chain === 'solana') return { fee: r.fee + r.opening, most: false, opening: r.opening > 0n, arrives: r.arrives, warn: r.fresh ? 'new' : null };
-  if (r.chain === 'bitcoin') return { fee: r.fee, most: false, opening: false, arrives: r.payment.amount, warn: r.fresh ? 'new' : null };
-  return { fee: r.fee, most: true, opening: false, arrives: r.payment.amount, warn: r.contract ? 'program' : r.fresh ? 'new' : null };
-}
 export type Start = { net: Net; coin: Coin; /** From a scanned code. */ to?: string; amount?: bigint };
 export function Send({ onClose, start }: { onClose: () => void; start?: Start }) {
   const [what, setWhat] = useState<Start | null>(start ?? null);

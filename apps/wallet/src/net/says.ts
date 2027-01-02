@@ -1,0 +1,5 @@
+// What the steps of our test network page mean, in plain words. The phone app and the extension show these before anything is signed.
+import { toFunctionSelector } from 'viem';
+const SAYS: [string, string][] = [['approve(address,uint256)', 'Let the swap contract use your test coins'], ['swapExactETHForTokens(uint256,address[],address,uint256)', 'Swap test coins'], ['swapExactTokensForETH(uint256,uint256,address[],address,uint256)', 'Swap test coins'], ['swapExactTokensForTokens(uint256,uint256,address[],address,uint256)', 'Swap test coins'], ['addLiquidityETH(address,uint256,uint256,uint256,address,uint256)', 'Add test coins to a pool'], ['addLiquidity(address,address,uint256,uint256,uint256,uint256,address,uint256)', 'Add test coins to a pool'], ['removeLiquidityETH(address,uint256,uint256,uint256,address,uint256)', 'Take test coins out of a pool'], ['removeLiquidity(address,address,uint256,uint256,uint256,address,uint256)', 'Take test coins out of a pool'], ['transfer(address,uint256)', 'Send test coins']];
+/** By the first four bytes of the call. */
+export const NAMES = new Map(SAYS.map(([f, text]) => [toFunctionSelector(f), text]));

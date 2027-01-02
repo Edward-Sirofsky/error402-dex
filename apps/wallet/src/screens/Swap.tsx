@@ -7,6 +7,7 @@ import { SwapError, type ChainId, type Coin, type Fee, type Quote } from '../../
 import { ENGINES, worth, type Step } from '../../../../packages/wallet-check/src/live/engines';
 import { addCoin, money } from '../state/money';
 import { swap } from '../state/pay';
+import { fresh, IMPACT, lossOf, TOLD, totalFee, usePrice } from '../state/price';
 import { session } from '../state/session';
 import { dollars, nice, plain, price, readAmount } from '../net/amount';
 import { INFO, SWAPS } from '../net/networks';
@@ -19,30 +20,12 @@ import { CoinPage } from './Coin';
 import { PickSwap } from './Coins';
 import { Outcome, Paid } from './Outcome';
 
-/** A loss above `warn` is pointed out, and above `stop` it has to be confirmed. The same limits as on the website. */
-export const IMPACT = { warn: .03, stop: .1 }, TOLD: Record<Step, string> = { checking: 'Checking it first', allowing: 'Allowing exactly this amount', signing: 'Signing', sending: 'Sending' };
-export const lossOf = (q: Quote): number | null => q.inputUsd && q.outputUsd ? Math.max(0, 1 - q.outputUsd / q.inputUsd) : q.impact;
-/** Our fee, the router's and the network's in one number, in dollars. Null when a part of it has no price. */
-export function totalFee(q: Quote, native: Coin | undefined): number | null { const value = q.inputUsd ?? q.outputUsd; return value === null || q.networkFee !== null && !native?.price ? null : value * q.feeBps / 10_000 + (q.networkFee ?? 0) * (native?.price ?? 0); }
-export function usePrice(chain: ChainId, ask: { from: Coin; to: Coin; input: bigint | null; wallet: string; slippageBps: number | null; fee: Fee | null }, paused: boolean) {
-  const key = ask.input ? [chain, ask.from.id, ask.to.id, ask.input, ask.slippageBps ?? 'auto', ask.fee?.bps ?? 0].join('|') : '', [state, setState] = useState<{ key: string; quote?: Quote; error?: string }>({ key: '' }), latest = useRef(ask), stopped = useRef(paused); latest.current = ask; stopped.current = paused;
-  useEffect(() => {
-    if (!key) return; let alive = true, timer: ReturnType<typeof setTimeout>;
-    const load = async () => {
-      if (!stopped.current) try { const quote = await ENGINES[chain].quote({ ...latest.current, input: latest.current.input! }); if (alive && !stopped.current) setState({ key, quote }); }
-      // An old price is taken off the screen when it cannot be refreshed: nobody should agree to it.
-      catch (error) { if (alive && !stopped.current) setState({ key, error: (error as Error).message }); }
-      if (alive) timer = setTimeout(load, stopped.current ? 1000 : ENGINES[chain].every);
-    }; timer = setTimeout(load, 350); return () => { alive = false; clearTimeout(timer); };
-  }, [key]);
-  return state.key === key ? state : { key, quote: undefined, error: undefined };
-}
 type Result = { state: 'busy' | 'done' | 'open' | 'failed'; quote: Quote; text?: string; id?: string; got?: bigint | null; free: boolean };
 export function Swap({ start, onTyping }: { start?: { chain: ChainId; coin: Coin }; onTyping: (typing: boolean) => void }) {
   const c = useColours(), m = money.use(), live = useLive(), answered = useAnswered(), { me, covered } = session.use(), [chain, setChain] = useState<ChainId>(start?.chain ?? SWAPS[0]!), engine = ENGINES[chain];
-  const [from, setFrom] = useState<Coin>(start?.coin ?? engine.start[0]), [to, setTo] = useState<Coin>(start?.coin.id === engine.start[1].id ? engine.start[0] : engine.start[1]), [typed, setTyped] = useState(''), [typing, setTyping] = useState(false), [picking, setPicking] = useState<'from' | 'to' | null>(null), [slip, setSlip] = useState<number | null>(null), [settings, setSettings] = useState(false), [detail, setDetail] = useState(false), [looking, setLooking] = useState<Coin | null>(null), [sure, setSure] = useState(false), [step, setStep] = useState<Step>('checking'), [result, setResult] = useState<Result | null>(null), [bill, setBill] = useState<{ got: string; paid: string; id: string; free: boolean; chain: ChainId } | null>(null);
+  const [paying, setFrom] = useState<Coin>(start?.coin ?? engine.start[0]), [getting, setTo] = useState<Coin>(start?.coin.id === engine.start[1].id ? engine.start[0] : engine.start[1]), [typed, setTyped] = useState(''), [typing, setTyping] = useState(false), [picking, setPicking] = useState<'from' | 'to' | null>(null), [slip, setSlip] = useState<number | null>(null), [settings, setSettings] = useState(false), [detail, setDetail] = useState(false), [looking, setLooking] = useState<Coin | null>(null), [sure, setSure] = useState(false), [step, setStep] = useState<Step>('checking'), [result, setResult] = useState<Result | null>(null), [bill, setBill] = useState<{ got: string; paid: string; id: string; free: boolean; chain: ChainId } | null>(null);
   const alive = useRef(true), going = useRef(false), turned = useSharedValue(0), arrow = useAnimatedStyle(() => ({ transform: [{ rotate: `${turned.value * 180}deg` }] })); useEffect(() => { alive.current = true; return () => { alive.current = false; onTyping(false); }; }, []); useEffect(() => onTyping(typing), [typing]);
-  const wallet = chain === 'avalanche' ? me?.evm ?? '' : me?.solana ?? '', open = live.swaps[chain], free = !!live.fees[chain] && isFree(from.id, to.id), fee = feeFor(from.id, to.id, live.fees[chain]);
+  const from = fresh(m, chain, paying), to = fresh(m, chain, getting), wallet = chain === 'avalanche' ? me?.evm ?? '' : me?.solana ?? '', open = live.swaps[chain], free = !!live.fees[chain] && isFree(from.id, to.id), fee = feeFor(from.id, to.id, live.fees[chain]);
   const held = m[chain].of(from), input = readAmount(typed, from.decimals), busy = result?.state === 'busy', done = result?.state === 'done', still = busy || done, short = !still && input !== null && input > held, { quote, error } = usePrice(chain, { from, to, input, wallet, slippageBps: slip, fee }, covered || !!result || !!picking);
   // After the tick the page is ready for the next swap.
   const over = () => { setResult(null); setTyped(''); }; useEffect(() => { if (!done) return; const t = setTimeout(over, TICK); return () => clearTimeout(t); }, [done]); useEffect(() => { if (typed && !still) setBill(null); }, [typed]);

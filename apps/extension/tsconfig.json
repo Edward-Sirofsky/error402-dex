@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2023", "lib": ["ES2024", "DOM", "DOM.Iterable"], "module": "ESNext", "moduleResolution": "Bundler", "jsx": "react-jsx", "strict": true, "noImplicitOverride": true,
+    "skipLibCheck": true, "noEmit": true, "resolveJsonModule": true, "allowSyntheticDefaultImports": true, "types": ["chrome", "node", "react"],
+    "paths": { "react-native": ["./src/stand-ins/react-native.d.ts"], "expo-crypto": ["./src/stand-ins/expo.d.ts"], "expo-local-authentication": ["./src/stand-ins/expo.d.ts"], "expo-secure-store": ["./src/stand-ins/expo.d.ts"] }
+  },
+  "include": ["src", "test"]
+}

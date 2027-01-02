@@ -2,35 +2,19 @@
 import { Canvas, Circle, Group, Line as Stroke, LinearGradient, BlurMask, Path, Skia, vec } from '@shopify/react-native-skia';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { AVALANCHE_COINS } from '../../../../packages/markets/src/kyber';
-import { heights, loadHistory, type Candle, type History, type Period, type Source } from '../../../../packages/markets/src/charts';
-import type { ChainId, Coin } from '../../../../packages/markets/src/types';
+import { heights, type Candle, type Source } from '../../../../packages/markets/src/charts';
+import type { Coin } from '../../../../packages/markets/src/types';
 import { worth } from '../../../../packages/wallet-check/src/live/engines';
 import { short } from '../net/address';
 import { smooth } from '../net/curve';
+import { charted, load, SPANS, type Span } from '../net/history';
 import { dollars, nice, price } from '../net/amount';
 import { INFO, isEvm, type Net } from '../net/networks';
-import { SITE } from '../net/site';
 import { money } from '../state/money';
 import { Block, Chip, CoinIcon, Fact, Notice, Page, Sheet, Txt } from '../ui/kit';
 import { Glass } from '../ui/light';
 import { useColours } from '../ui/theme';
 
-/** How far back to look, with the candles that fit: enough points for a fine line, and no more. */
-const SPANS = { '1D': ['15m', 96], '1W': ['1h', 168], '1M': ['4h', 180], '6M': ['1D', 180] } as const satisfies Record<string, readonly [Period, number]>;
-type Span = keyof typeof SPANS;
-/** Bitcoin and Ether trade everywhere, so their history is read from the busy pools on Avalanche. */
-export function charted(net: Net, coin: Coin): { chain: ChainId; id: string } | null {
-  const same = (symbol: string) => { const c = AVALANCHE_COINS.find(x => x.symbol === symbol); return c ? { chain: 'avalanche' as const, id: c.id } : null; };
-  if (net === 'avalanche') return coin.native ? same('WAVAX') : { chain: net, id: coin.id }; if (net === 'solana') return { chain: net, id: coin.id };
-  return !coin.native ? null : net === 'bitcoin' ? same('BTC.b') : net === 'ethereum' ? same('WETH.e') : null;
-}
-const saved = new Map<string, { at: number; value: History }>();
-async function load(chain: ChainId, coin: string, period: Period, wanted: () => boolean): Promise<History> {
-  const key = `${chain}|${coin}|${period}`, had = saved.get(key); if (had && Date.now() - had.at < 45_000) return had.value;
-  // Our own server keeps every chart for a while, so many phones do not each have to ask for it.
-  const value = await loadHistory(chain, coin, period, fetch, { site: SITE, wanted }); saved.set(key, { at: Date.now(), value }); return value;
-}
 const HIGH = 196, TOP = 18, FOOT = 26;
 function Curve({ candles, onPoint }: { candles: Candle[]; onPoint: (c: Candle | null) => void }) {
   const c = useColours(), [wide, setWide] = useState(0), [at, setAt] = useState<number | null>(null);

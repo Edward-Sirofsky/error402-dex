@@ -23,6 +23,13 @@ The corresponding source for these deployed contracts is the upstream source at 
 Full texts shipped with the site: `packages/wallet-check/public/DEPENDENCY_LICENSES.txt` and
 `lightweight-charts-LICENSE.txt`.
 
+## Chrome extension (bundled into `apps/extension`)
+
+- React, react-dom, viem, the noble and scure libraries, micro-packed and qrcode-generator — MIT.
+- The fonts Inter and Anybody — SIL Open Font License 1.1.
+
+Its build writes all texts to `licenses.txt`, next to the font licences.
+
 ## Development and test tools (not distributed with the site)
 
 The local agent connector uses `@modelcontextprotocol/server` 2.6.0 (Apache-2.0) and Zod 4.6.7 (MIT).

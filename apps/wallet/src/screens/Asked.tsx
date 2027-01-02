@@ -2,7 +2,6 @@
 // the fee and all checks are this app's own, and nothing happens without the owner's yes.
 import { useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
-import { toFunctionSelector } from 'viem';
 import { feeFor, isFree } from '../../../../packages/markets/src/fees';
 import { SwapError, type ChainId, type Coin } from '../../../../packages/markets/src/types';
 import { ENGINES, worth, type Step } from '../../../../packages/wallet-check/src/live/engines';
@@ -10,15 +9,16 @@ import { link } from '../state/linked';
 import type { Question } from '../state/link';
 import { addCoin, lookUp, money, owner } from '../state/money';
 import { practice, swap } from '../state/pay';
+import { fresh, IMPACT, lossOf, TOLD, totalFee, usePrice } from '../state/price';
 import { session } from '../state/session';
 import { short } from '../net/address';
+import { NAMES } from '../net/says';
 import { dollars, nice } from '../net/amount';
 import { INFO, SWAPS, type Net } from '../net/networks';
 import { loadLive, useLive } from '../net/switch';
 import { NetIcon } from '../ui/icons';
 import { Block, Button, buzz, Chip, CoinIcon, Fact, Notice, Page, Sheet, Txt } from '../ui/kit';
 import { Outcome, Paid } from './Outcome';
-import { IMPACT, lossOf, TOLD, totalFee, usePrice } from './Swap';
 
 type Ended = { state: 'busy' | 'done' | 'open' | 'failed'; big?: string; text?: string; id?: string; free?: boolean };
 const NO = 'You said no on your phone.', LATE = 'The website took this back, so nothing was sent.';
@@ -49,7 +49,7 @@ const known = (chain: ChainId, id: string): Coin | undefined => { const same = (
 function SwapAsk({ ask, there, onClose }: { ask: Question & { do: 'swap' }; there: boolean; onClose: () => void }) {
   const { chain } = ask, live = useLive(), m = money.use(), { covered, me } = session.use(), input = BigInt(ask.input), [coins, setCoins] = useState<[Coin, Coin] | null>(() => { const a = known(chain, ask.from), b = known(chain, ask.to); return a && b ? [a, b] : null; }), [problem, setProblem] = useState<string | null>(null), [sure, setSure] = useState(false), run = useRun(ask.n);
   useEffect(() => { if (coins) return; let alive = true; void Promise.all([ask.from, ask.to].map(async id => known(chain, id) ?? await lookUp(chain, id))).then(([a, b]) => { if (alive) setCoins([a!, b!]); }, error => { if (alive) setProblem((error as Error).message); }); return () => { alive = false; }; }, []);
-  const [from, to] = coins ?? ENGINES[chain].start, fee = feeFor(from.id, to.id, live.fees[chain]), free = !!live.fees[chain] && isFree(from.id, to.id), held = m[chain].of(from), { quote, error } = usePrice(chain, { from, to, input: coins ? input : null, wallet: chain === 'avalanche' ? me?.evm ?? '' : me?.solana ?? '', slippageBps: ask.slippageBps, fee }, covered || !!run.ended);
+  const [from, to] = (coins ?? ENGINES[chain].start).map(x => fresh(m, chain, x)) as [Coin, Coin], fee = feeFor(from.id, to.id, live.fees[chain]), free = !!live.fees[chain] && isFree(from.id, to.id), held = m[chain].of(from), { quote, error } = usePrice(chain, { from, to, input: coins ? input : null, wallet: chain === 'avalanche' ? me?.evm ?? '' : me?.solana ?? '', slippageBps: ask.slippageBps, fee }, covered || !!run.ended);
   const native = m[chain].list.find(h => h.coin.native)?.coin ?? m.coins[chain].find(x => x.native), lost = quote ? lossOf(quote) : null, steep = lost !== null && lost > IMPACT.stop, whole = quote ? totalFee(quote, native) : null, strange = !!coins && !to.verified, open = (SWAPS as readonly string[]).includes(chain) && live.swaps[chain];
   const end = run.ended, busy = end?.state === 'busy', done = end?.state === 'done'; if (end && !busy && !done) return <Lost end={end} title={end.state === 'open' ? 'Not confirmed yet' : 'Not swapped'} chain={chain} onClose={onClose}/>;
   if (!there && !end) return <Gone onClose={onClose}/>;
@@ -67,8 +67,6 @@ function SwapAsk({ ask, there, onClose }: { ask: Question & { do: 'swap' }; ther
     {quote && (steep || strange) && <View style={{ alignSelf: 'center' }}><Chip title={sure ? 'Understood' : 'I want this anyway'} icon={sure ? 'check' : 'warn'} on={sure} onPress={() => setSure(!sure)}/></View>}
     {quote && coins && <Block><Fact name="You pay">{`${nice(input, from.decimals)} ${from.symbol}`}</Fact><Fact name="You get at least">{`${nice(quote.minimum, to.decimals)} ${to.symbol}`}</Fact><Fact name="Total fee" tone={free ? 'up' : 'ink'}>{whole !== null ? dollars(whole) : quote.feeBps ? `${quote.feeBps / 100}% + network` : 'Network fee only'}</Fact><Fact name="Network" last><View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><NetIcon net={chain}/><Txt size={14} weight="semi">{INFO[chain].name}</Txt></View></Fact></Block>}</Page></Sheet>;
 }
-const SAYS: [string, string][] = [['approve(address,uint256)', 'Let the swap contract use your test coins'], ['swapExactETHForTokens(uint256,address[],address,uint256)', 'Swap test coins'], ['swapExactTokensForETH(uint256,uint256,address[],address,uint256)', 'Swap test coins'], ['swapExactTokensForTokens(uint256,uint256,address[],address,uint256)', 'Swap test coins'], ['addLiquidityETH(address,uint256,uint256,uint256,address,uint256)', 'Add test coins to a pool'], ['addLiquidity(address,address,uint256,uint256,uint256,uint256,address,uint256)', 'Add test coins to a pool'], ['removeLiquidityETH(address,uint256,uint256,uint256,address,uint256)', 'Take test coins out of a pool'], ['removeLiquidity(address,address,uint256,uint256,uint256,address,uint256)', 'Take test coins out of a pool'], ['transfer(address,uint256)', 'Send test coins']];
-const NAMES = new Map(SAYS.map(([f, text]) => [toFunctionSelector(f), text]));
 function TestAsk({ ask, there, onClose }: { ask: Question & { do: 'test' }; there: boolean; onClose: () => void }) {
   const run = useRun(ask.n), title = NAMES.get(ask.data.slice(0, 10) as `0x${string}`) ?? 'Use a contract', coin = INFO.zksys.coin, value = BigInt(ask.value);
   const end = run.ended, busy = end?.state === 'busy', done = end?.state === 'done'; if (end && !busy && !done) return <Lost end={{ ...end, big: title }} title={end.state === 'open' ? 'Not confirmed yet' : 'Not sent'} chain="zksys" onClose={onClose}/>;

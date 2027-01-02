@@ -1,5 +1,4 @@
 import * as Clipboard from 'expo-clipboard';
-import qrcode from 'qrcode-generator';
 import { useEffect, useMemo, useState } from 'react';
 import { Share, View, useWindowDimensions } from 'react-native';
 import type { Coin } from '../../../../packages/markets/src/types';
@@ -9,18 +8,13 @@ import { session } from '../state/session';
 import { groups } from '../net/address';
 import { dollars, nice, readAmount } from '../net/amount';
 import { addressOn, ETHEREUM_COINS, INFO, NETS, ZKSYS_COINS, type Net } from '../net/networks';
+import { FOR, qrCells } from '../net/receive';
 import { requestLink } from '../net/request';
 import { Mark, NetIcon, Qr } from '../ui/icons';
 import { Button, buzz, Chip, CoinIcon, Keys, Notice, Page, Sheet, Txt } from '../ui/kit';
 
-/** Level Q still reads with a quarter of it covered, which leaves room for the logo in the middle. */
-export function qrCells(text: string): boolean[][] { const q = qrcode(0, 'Q'); q.addData(text); q.make(); const n = q.getModuleCount(); return Array.from({ length: n + 4 }, (_, y) => Array.from({ length: n + 4 }, (_, x) => x > 1 && y > 1 && x < n + 2 && y < n + 2 && q.isDark(y - 2, x - 2))); }
 /** A whole address in groups of four, with both ends in bold because people compare those first. */
 export function AddressText({ address, size = 16 }: { address: string; size?: number }) { return <View accessible accessibilityLabel={address} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 9, rowGap: 3 }}>{groups(address).map((g, i, all) => { const end = i < 2 || i >= all.length - 2; return <Txt key={i} size={size} weight={end ? 'bold' : 'medium'} tone={end ? 'ink' : 'quiet'} digits maxFontSizeMultiplier={1.1}>{g}</Txt>; })}</View>; }
-const FOR: Record<Net, string> = {
-  bitcoin: 'For Bitcoin only. A payment usually needs about ten minutes to be confirmed.', ethereum: 'For ETH and coins on Ethereum. Coins from another network will not show up here.', solana: 'For SOL and coins on Solana only.',
-  avalanche: 'For AVAX and coins on Avalanche C-Chain. Coins from another network will not show up here.', zksys: 'Test network. Only for test coins, which are worth nothing.',
-};
 /** What people usually ask for on a network, and then what is in the wallet anyway. */
 function useCoins(net: Net): Coin[] {
   const m = money.use(), first = net === 'bitcoin' ? [INFO.bitcoin.coin] : net === 'ethereum' ? ETHEREUM_COINS.slice(0, 3) : net === 'zksys' ? ZKSYS_COINS : ENGINES[net].first.slice(0, 3); return [...first, ...m[net].list.map(h => h.coin).filter(c => c.verified && !first.some(f => f.id === c.id))].slice(0, 9).map(c => m[net].list.find(h => h.coin.id === c.id)?.coin ?? c);

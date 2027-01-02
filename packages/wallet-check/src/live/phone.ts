@@ -69,27 +69,31 @@ export const usePhone = (): PhoneState => useSyncExternalStore(tell => phone().l
 
 export const PHONE_NAME = '402 on your phone';
 export const PHONE_ICON = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0b1220"/><path fill="#6fb2f7" d="${MARK.cold}"/><path fill="#f0b45c" d="${MARK.hot}"/></svg>`)}`;
+/** Who is asked, and what this page calls it. The 402 extension in the same browser answers in the same way (near.ts). */
+export type Asked = Pick<Phone, 'request' | 'close' | 'ended'> & { get: () => PhoneState | { at: 'none' | 'here' } };
+export type Words = { name: string; icon: string; place: string; refused: string; silent: string; look: string };
+const PHONE: Words = { name: PHONE_NAME, icon: PHONE_ICON, place: '402 on your phone', refused: 'You said no on your phone, so nothing was sent.', silent: 'Your phone', look: LOOK };
 /** A swap on a main network. The page only says which coins and how much. */
-export const swapOnPhone = (p: Phone) => async (quote: Quote, onStep: (step: Step) => void): Promise<Result> => {
+export const swapOnPhone = (p: Asked, words: Words = PHONE) => async (quote: Quote, onStep: (step: Step) => void): Promise<Result> => {
   let id: string | undefined; onStep('signing');
   const r = await p.request({ do: 'swap', chain: quote.chain, from: quote.from.id, to: quote.to.id, input: quote.input.toString(), slippageBps: quote.slippageBps }, i => { id = i; onStep('sending'); });
-  if (!r) throw new SwapError(`Your phone did not say what became of this swap. ${LOOK}`, true, id);
-  if (r.do === 'no') throw new SwapError(r.closed ? 'You said no on your phone, so nothing was sent.' : r.say, !!r.sent, r.id);
+  if (!r) throw new SwapError(`${words.silent} did not say what became of this swap. ${words.look}`, true, id);
+  if (r.do === 'no') throw new SwapError(r.closed ? words.refused : r.say, !!r.sent, r.id);
   return { id: r.id, paid: r.paid ? BigInt(r.paid) : quote.input, received: r.received ? BigInt(r.received) : null };
 };
-export function phoneWallet(chain: ChainId, p: Phone = phone()): Wallet | null {
+export function phoneWallet(chain: ChainId, p: Asked = phone(), words: Words = PHONE): Wallet | null {
   const s = p.get(); if (s.at !== 'on') return null;
-  const same = { name: PHONE_NAME, icon: PHONE_ICON, watch: (changed: (address: string | null) => void) => p.ended(() => changed(null)), close: () => p.close(), phone: swapOnPhone(p) }, no = async (): Promise<never> => { throw new SwapError('402 on your phone cannot do this from the website yet. Use a wallet in this browser for it.'); };
+  const same = { name: words.name, icon: words.icon, watch: (changed: (address: string | null) => void) => p.ended(() => changed(null)), close: () => p.close(), phone: swapOnPhone(p, words) }, no = async (): Promise<never> => { throw new SwapError(`${words.place} cannot do this from the website yet. Use another wallet for it.`); };
   return chain === 'solana' ? { chain, ...same, address: s.solana, sign: no } : { chain, ...same, address: s.evm, provider: { request: no } as unknown as Provider };
 }
 /** What the test network's page sees as a wallet. Everything there is worth nothing, so the phone takes ordinary steps from it. */
-export function phoneProvider(p: Phone = phone()): Provider {
+export function phoneProvider(p: Asked = phone(), words: Words = PHONE): Provider {
   const fail = (code: number, message: string) => Object.assign(new Error(message), { code }), ended = new Map<() => void, () => void>();
   return { on: (event: string, fn: () => void) => { if (event === 'accountsChanged') ended.set(fn, p.ended(fn)); }, removeListener: (_event: string, fn: () => void) => { ended.get(fn)?.(); ended.delete(fn); },
     request: (async ({ method, params }: { method: string; params?: unknown }): Promise<unknown> => {
       const s = p.get(); if (s.at !== 'on') throw fail(4100, GONE); if (method === 'eth_chainId') return '0xdee1'; if (method === 'eth_accounts' || method === 'eth_requestAccounts') return [s.evm]; if (method === 'wallet_switchEthereumChain') return null;
-      if (method !== 'eth_sendTransaction') throw fail(4200, '402 on your phone cannot do this from the website yet.');
+      if (method !== 'eth_sendTransaction') throw fail(4200, `${words.place} cannot do this from the website yet.`);
       const t = (params as { from: string; to: string; data?: Hex; value?: Hex; gas?: Hex }[])[0]!; if (getAddress(t.from) !== s.evm || !t.gas) throw fail(-32602, 'This request does not fit this wallet.');
-      return new Promise((ok, no) => { p.request({ do: 'test', to: t.to, data: t.data ?? '0x', value: BigInt(t.value ?? 0).toString(), gas: BigInt(t.gas!).toString() }, id => { if (id) ok(id); }).then(r => r?.do === 'done' ? ok(r.id) : r?.sent && r.id ? ok(r.id) : no(!r || r.sent ? new Error(`Your phone did not say what became of it. ${LOOK}`) : fail(r.closed ? 4001 : 4200, r.say)), error => no(fail(4100, (error as Error).message))); });
+      return new Promise((ok, no) => { p.request({ do: 'test', to: t.to, data: t.data ?? '0x', value: BigInt(t.value ?? 0).toString(), gas: BigInt(t.gas!).toString() }, id => { if (id) ok(id); }).then(r => r?.do === 'done' ? ok(r.id) : r?.sent && r.id ? ok(r.id) : no(!r || r.sent ? new Error(`${words.silent} did not say what became of it. ${words.look}`) : fail(r.closed ? 4001 : 4200, r.say)), error => no(fail(4100, (error as Error).message))); });
     }) as Provider['request'] };
 }

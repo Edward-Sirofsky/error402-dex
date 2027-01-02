@@ -206,6 +206,8 @@
   #glass402 .k-tabs > [role=tablist] { flex: 1; }
   /* The light runs right behind this row, so every name brings its own bit of ground. */
   #glass402 .k-packs > .g-markets .market:not(.active, .chosen, [aria-pressed=true]) { background: color-mix(in srgb, var(--pane-solid) 62%, transparent); }
+  #glass402#glass402 .g-app .k-packs > .g-markets .market[aria-pressed=true] { background-color: color-mix(in srgb, var(--pane-solid) 46%, transparent); }
+  #glass402 .g-app .market small { color: var(--quiet); text-shadow: 0 0 2px var(--bg), 0 0 6px var(--bg), 0 0 12px var(--bg); }
   /* All four rarities fit on one line. Their chances are in the Rip box, right above. */
   #glass402 .k-tiers { order: 1; width: 100%; justify-content: space-between; }
   #glass402 .k-tabs .b-score { order: 1; width: 100%; padding: 0 12px; }

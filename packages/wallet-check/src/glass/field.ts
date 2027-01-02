@@ -12,12 +12,15 @@ export const RULES: [string, Kind][] = [
   ['.g-action, .a-copy', 'primary'],
   ['.f-dawn', 'dawn'],
 ];
-const ALL = RULES.map(([s]) => s).join(',');
 // Menus open above other content, so they carry CSS glass; so does the bar that stays put on a phone while the page scrolls.
 const NOT_IN = '.n-menu, .g-wallet-picker, .f-share, .m-veil, .g-looks, [hidden]';
 const TOUCHED = 'button, label, .g-nav, .g-theme-toggle';
 // These only exist while they are chosen or under the pointer; at rest there is nothing to see.
 const BARE = '.market, .g-pool-row, .g-periods button, .k-tabs button, .g-sides button, .g-mobile-switch button, .g-nav button, .k-count button';
+
+/** What counts as glass on a page. The wallet extension brings its own list. */
+export type Parts = { rules: [string, Kind][]; not: string; touched: string; bare: string; /** Drawn after everything else. */ last: string };
+const PAGE: Parts = { rules: RULES, not: NOT_IN, touched: TOUCHED, bare: BARE, last: '.g-downarrow' };
 
 type Item = Pane & { el: HTMLElement; bare: boolean; clips: Element[]; born: number; still: boolean; off: boolean };
 
@@ -30,7 +33,7 @@ export class GlassField {
   /** True while something is still moving and needs every frame. */
   busy = false;
 
-  constructor(private root: HTMLElement, private calm: boolean) {
+  constructor(private root: HTMLElement, private calm: boolean, private parts: Parts = PAGE) {
     this.watcher = new MutationObserver(() => { this.stale = true; });
     this.watcher.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-pressed', 'aria-selected', 'aria-checked', 'disabled', 'hidden', 'data-page', 'data-tall', 'data-up', 'open'] });
     this.sizes = new ResizeObserver(() => { this.moved = true; });
@@ -45,28 +48,28 @@ export class GlassField {
   private leave = () => { this.pointer.at = null; this.moved = true; };
 
   private scan(now: number) {
-    this.stale = false; const phone = innerWidth <= 700, next = new Map<HTMLElement, Item>(); this.sizes.disconnect();
-    for (const el of this.root.querySelectorAll<HTMLElement>(ALL)) {
-      if (el.closest(NOT_IN) || el.matches(SHUT) || (phone && el.closest('.g-nav'))) continue;
-      let kind: Kind = 'panel'; for (const [rule, k] of RULES) if (el.matches(rule)) kind = k;
+    this.stale = false; const phone = innerWidth <= 700, { rules, not, bare, last: top } = this.parts, next = new Map<HTMLElement, Item>(); this.sizes.disconnect();
+    for (const el of this.root.querySelectorAll<HTMLElement>(rules.map(([s]) => s).join(','))) {
+      if (el.closest(not) || el.matches(SHUT) || (phone && el.closest('.g-nav'))) continue;
+      let kind: Kind = 'panel'; for (const [rule, k] of rules) if (el.matches(rule)) kind = k;
       const css = getComputedStyle(el); if (css.visibility === 'hidden') continue;
       const old = this.items.get(el), tone = /rgb\((\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(el.style.getPropertyValue('--heat'));
       // The glass waits for a panel that comes in late, so it never stands there empty. What was on the page before the glass is there at once.
       let late = 0; if (!old) for (let up: Element | null = el; up && up !== this.root; up = up.parentElement) { const c = up === el ? css : getComputedStyle(up); if (c.animationName === 'k-in') late = Math.max(late, parseFloat(c.animationDelay) * 1000 || 0); }
       const clips: Element[] = []; for (let up = el.parentElement; up && up !== this.root; up = up.parentElement) if (getComputedStyle(up).overflow !== 'visible') clips.push(up);
       const item: Item = Object.assign(old ?? { el, x: 0, y: 0, w: 0, h: 0, hover: 0, press: 0, alpha: 0, cx: 0, cy: 0, clip: [0, 0, 0, 0] as Pane['clip'], born: this.begun || late ? now + late : -1e6, still: true }, {
-        kind, clips, bare: kind === 'tile' && el.matches(BARE), radius: css.borderTopLeftRadius.endsWith('%') ? 999 : parseFloat(css.borderTopLeftRadius) || 0,
+        kind, clips, bare: kind === 'tile' && el.matches(bare), radius: css.borderTopLeftRadius.endsWith('%') ? 999 : parseFloat(css.borderTopLeftRadius) || 0,
         off: (el as HTMLButtonElement).disabled === true || el.hasAttribute('data-soon'), tone: tone ? [1, 2, 3].map(i => (+tone[i] / 255) ** 2.2) as Pane['tone'] : null }) as Item;
       next.set(el, item); this.sizes.observe(el);
     }
     // Page order puts a button on top of its panel. The arrow between two fields is the one thing that overlaps what follows it.
-    const last = (g: Item) => g.el.matches('.g-downarrow'); this.begun = true; this.items = next; this.order = [...next.values()].sort((a, b) => +last(a) - +last(b)); this.moved = true;
+    const last = (g: Item) => g.el.matches(top); this.begun = true; this.items = next; this.order = [...next.values()].sort((a, b) => +last(a) - +last(b)); this.moved = true;
   }
 
   /** Where every pane is now, measured from the top left of the canvas. fade: how visible the page's own panes are. */
   panes(now: number, dt: number, left: number, top: number, fade = 1): Pane[] {
     if (this.stale) this.scan(now);
-    const p = this.pointer, target = p.at?.closest(TOUCHED), focus = document.activeElement?.matches(':focus-visible') ? document.activeElement : null, seen = new Map<Element, DOMRect>(); let busy = this.moved; this.moved = false;
+    const p = this.pointer, target = p.at?.closest(this.parts.touched), focus = document.activeElement?.matches(':focus-visible') ? document.activeElement : null, seen = new Map<Element, DOMRect>(); let busy = this.moved; this.moved = false;
     const list: Pane[] = [];
     for (const g of this.order) {
       const r = g.el.getBoundingClientRect(); g.x = r.left - left; g.y = r.top - top; g.w = r.width; g.h = r.height; if (r.width < 2 || r.height < 2) continue;

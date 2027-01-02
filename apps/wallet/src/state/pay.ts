@@ -23,6 +23,12 @@ export type Ready = EvmReady | SolReady | BtcReady;
 /** What came back to us from our own payments can be used before the network has confirmed it. */
 const ownIds = (): Set<string> => new Set(log.get().list.filter(e => e.chain === 'bitcoin' && e.state === 'waiting').map(e => e.id));
 export const prepare = (net: Net, coin: Coin, to: string, amount: bigint): Promise<Ready> => isEvm(net) ? evmPay[net].prepare({ from: owner().evm, to: to as Address, coin, amount }) : net === 'bitcoin' ? bitcoinPay.prepare({ from: owner().bitcoin, to, coin, amount }, ownIds()) : solanaPay.prepare({ from: owner().solana, to, coin, amount });
+/** Everything about a prepared payment that the owner should know, in one shape for all networks. */
+export function facts(r: Ready): { fee: bigint; most: boolean; opening: boolean; arrives: bigint; warn: 'program' | 'new' | null } {
+  if (r.chain === 'solana') return { fee: r.fee + r.opening, most: false, opening: r.opening > 0n, arrives: r.arrives, warn: r.fresh ? 'new' : null };
+  if (r.chain === 'bitcoin') return { fee: r.fee, most: false, opening: false, arrives: r.payment.amount, warn: r.fresh ? 'new' : null };
+  return { fee: r.fee, most: true, opening: false, arrives: r.payment.amount, warn: r.contract ? 'program' : r.fresh ? 'new' : null };
+}
 /** The most of a network's own coin that can go to this address. */
 export const most = (net: Net, to: string, held: bigint): Promise<bigint> => isEvm(net) ? evmPay[net].most(owner().evm, to as Address) : net === 'bitcoin' ? bitcoinPay.most(owner().bitcoin, to, ownIds()) : Promise.resolve(held > NETWORK_FEE ? held - NETWORK_FEE : 0n);
 /** Asks the owner, signs, writes it down, sends. `sending` is called as soon as the owner has approved. */

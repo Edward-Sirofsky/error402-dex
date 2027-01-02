@@ -22,8 +22,9 @@ runs on unmodified Uniswap V2 contracts and a wrapped native test token, with te
 | `packages/rumble` | Rumble: rooms for up to 32 players with a live chat, and its word filter |
 | `packages/gifts` | Gift links, shared pulls and their link previews |
 | `packages/agent-connector`, `packages/agent-wallet` | The tools for Claude and Codex; the practice wallet and its limits |
-| `packages/pair` | The sealed connection between the website and the 402 app |
+| `packages/pair` | The connection between the website and the 402 wallet, on a phone or in the browser |
 | `apps/wallet` | The 402 wallet for Android and iPhone |
+| `apps/extension` | The 402 wallet for Chrome |
 | `licenses/` | Licences of third-party components (see `THIRD_PARTY_NOTICES.md`) |
 
 The Factory, Pair and Router02 are the published Uniswap V2 build artifacts, loaded unchanged from
@@ -123,6 +124,9 @@ node apps/wallet/scripts/to-website.mjs apps/wallet/android/app/build/outputs/ap
 
 It writes the file and `android.json`, with its version and SHA-256, to `packages/wallet-check/public/app`. Git ignores that
 folder. Without it the page says "coming soon". The app reads `android.json` too, and tells its owner when there is a newer version.
+
+`apps/extension` is the same wallet for Chrome, without packs and agents. The website finds it by itself and offers it first under
+"Connect wallet". See its [README](apps/extension/README.md).
 
 ## Sponsored swaps
 
