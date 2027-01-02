@@ -13,8 +13,8 @@ export function useSheet(onClose: () => void) {
   const box = useRef<HTMLDivElement>(null), close = useRef(onClose); close.current = onClose;
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null, inside = () => [...box.current!.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href], [tabindex="0"]')].filter(e => e.offsetParent);
-    (box.current!.querySelector<HTMLElement>('[data-first]') ?? inside()[0] ?? box.current!).focus({ preventScroll: true });
-    const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close.current(); return; } if (e.key !== 'Tab') return; const all = inside(), first = all[0], last = all.at(-1); if (!first || !last) return; if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } };
+    (box.current!.querySelector<HTMLElement>('[data-first]') ?? box.current!).focus({ preventScroll: true });
+    const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close.current(); return; } if (e.key !== 'Tab') return; const all = inside(), first = all[0], last = all.at(-1); if (!first || !last) return; if (e.shiftKey && (document.activeElement === first || document.activeElement === box.current)) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } };
     document.addEventListener('keydown', keys); return () => { document.removeEventListener('keydown', keys); before?.focus({ preventScroll: true }); };
   }, []);
   return box;

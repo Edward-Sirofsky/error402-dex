@@ -24,7 +24,7 @@ const PAGES: Page[] = import.meta.env.DEV ? ['packs', 'trade', 'short', 'pools',
 const PacksPage = lazy(() => import('./packs/PacksPage'));
 const network = 'solana-devnet';
 export function SolanaApp({ onNetwork, start = 'packs' }: { onNetwork: (network: NetworkId) => void; start?: Page }) {
-  const [look, setLook] = useLook(), live = useLive(), wallets = useWallets('solana'), { wallet } = wallets, [sheet, setSheet] = useState(false);
+  const [look, setLook] = useLook(), live = useLive(), wallets = useWallets('solana', false), { wallet } = wallets, [sheet, setSheet] = useState(false);
   const [page, setPage] = useState<Page>(start);
   useAgentsLink(() => setPage('agents'));
   useEffect(() => { if (wallet) spent.seen(wallet.address); }, [wallet?.address]);
@@ -90,7 +90,7 @@ export function SolanaApp({ onNetwork, start = 'packs' }: { onNetwork: (network:
       {ledger}<p className="g-fine">This does not top up a ChatGPT or Claude subscription. Provider credits are funded separately from the token pool.</p></section>}
     {page !== 'packs' && <section className="g-transaction" aria-label="Solana status" aria-live="polite"><strong>Test network</strong><p>{status}</p></section>}
     <footer className="g-footer">{page === 'packs' ? <><span>Card data from Collector Crypt</span><span>{live.packs.devnet ? 'Test network, paid with test money' : 'Packs demo, nothing here can be bought yet'}</span></> : <><span>error402 · {networks[network].label}</span><span>Test money only, nothing here has any value</span></>}</footer>
-    {sheet && <WalletSheet chain="solana" wallets={wallets} onClose={() => { setSheet(false); wallets.clear(); }}/>}
+    {sheet && <WalletSheet chain="solana" own={false} wallets={wallets} onClose={() => { setSheet(false); wallets.clear(); }}/>}
   </div></div>;
 }
 

@@ -51,7 +51,9 @@ export const near = (): Near => own ??= createNear({ page: window, origin: locat
 const NONE: NearState = { at: 'none' };
 export const useNear = (): NearState => useSyncExternalStore(tell => near().listen(tell), () => near().get(), () => NONE);
 
-export const NEAR_NAME = '402 wallet', NEAR_ICON = PHONE_ICON;
+export const NEAR_NAME = '402 in your browser', NEAR_ICON = PHONE_ICON;
+/** Its page in the Chrome Web Store, once it has one. */
+export const NEAR_STORE: string | null = null;
 const WORDS: Words = { name: NEAR_NAME, icon: NEAR_ICON, place: '402', refused: 'You said no in 402, so nothing was sent.', silent: '402', look: 'Look at Activity in 402 before you try again.' };
 export const nearWallet = (chain: ChainId, p: Near = near()): Wallet | null => phoneWallet(chain, p, WORDS);
 /** What the test network's page sees as a wallet. */

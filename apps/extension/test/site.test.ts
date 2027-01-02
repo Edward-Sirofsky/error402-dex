@@ -1,4 +1,5 @@
 import { beforeEach, expect, it } from 'vitest';
+import { SITES as OURS } from '../../wallet/src/net/site';
 import { NEAR, readToPage, readToWallet, toPage, toWallet, type ToWallet } from '../../../packages/pair/src/near';
 import { fake, settle, wipeAll } from './browser';
 import '../src/background';
@@ -33,3 +34,11 @@ it('the website can take a question back, but not one that the owner already app
 });
 it('tells the page when it is not allowed any more', async () => { await connected(); await say(toWallet('l', { do: 'leave' })); await settle(); expect(fake.storage.local.data.get('402.sites')).toEqual({}); expect(fake.sent.at(-1)).toMatchObject({ tab: 7, m: { say: { do: 'gone' } } }); });
 it('locks in time, even when no window is open', async () => { await fake.storage.session.set({ open: { key: 'a'.repeat(64), me: { ...ME, bitcoin: 'bc1' }, until: Date.now() - 1 } }); for (const f of fake.alarms.onAlarm.list) f({ name: 'lock' }); await settle(); expect(fake.storage.session.data.has('open')).toBe(false); await fake.storage.session.set({ open: { key: null, me: { ...ME, bitcoin: 'bc1' }, until: Date.now() + 9000 } }); for (const f of fake.alarms.onAlarm.list) f({ name: 'lock' }); await settle(); expect(fake.storage.session.data.has('open')).toBe(true); });
+
+it('loads our website again when it was open before the wallet came, and leaves every other page alone', async () => {
+  const tell = (reason: string) => { for (const f of fake.runtime.onInstalled.list) f({ reason }); }; fake.tabs.reload.mockClear(); fake.tabs.create.mockClear();
+  fake.pages = [{ id: 3, url: `${OURS[0]}/#trade` }, { id: 4, url: 'https://elsewhere.example/' }, { id: 5, url: `${OURS[0]}.elsewhere.example/` }];
+  tell('update'); await settle(); expect(fake.tabs.reload).not.toHaveBeenCalled(); expect(fake.tabs.create).not.toHaveBeenCalled();
+  tell('install'); await settle(); expect(fake.tabs.reload).not.toHaveBeenCalled(); // That page already has the wallet in it.
+  fake.alive = false; tell('install'); await settle(); expect(fake.tabs.reload.mock.calls).toEqual([[3]]);
+});

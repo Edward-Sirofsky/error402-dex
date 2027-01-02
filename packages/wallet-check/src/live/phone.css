@@ -1,7 +1,4 @@
 /* Connecting the 402 app by scanning a code. */
-#glass402 .p-choice{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:10px 12px;border:1px solid var(--rim);border-radius:16px;background:color-mix(in srgb,var(--ink) 5%,transparent);box-shadow:none;color:var(--ink);font:inherit;text-align:left;}
-#glass402 .p-choice:hover:not(:disabled){background:color-mix(in srgb,var(--ink) 10%,transparent);}
-#glass402 .p-choice span{display:grid;}#glass402 .p-choice strong{font-size:15px;font-weight:650;}#glass402 .p-choice small{color:var(--quiet);font-size:12.5px;}
 #glass402 .p-code{display:grid;justify-items:center;gap:14px;text-align:center;}
 #glass402 .p-frame{position:relative;width:min(248px,68vw);aspect-ratio:1;border-radius:22px;background:#fff;}
 #glass402 .p-frame[aria-busy=true]{opacity:.35;}
@@ -12,4 +9,3 @@
 @media(pointer:coarse){#glass402 .p-app{display:grid;}}
 #glass402 .p-none{margin:0;color:var(--quiet);font-size:14px;}#glass402 .p-none a{color:var(--link);font-weight:650;}
 #glass402 .p-back{min-height:36px;padding:0 12px;border:0;background:none;box-shadow:none;color:var(--quiet);font:inherit;font-size:13.5px;text-decoration:underline;text-underline-offset:3px;}
-#glass402 .g-wallet-picker .p-choice{margin-top:10px;}

@@ -30,6 +30,12 @@ Full texts shipped with the site: `packages/wallet-check/public/DEPENDENCY_LICEN
 
 Its build writes all texts to `licenses.txt`, next to the font licences.
 
+## Wallet names and logos
+
+The logos in `packages/wallet-check/public/wallets` belong to the makers of those wallets: MetaMask, Phantom, Solflare, Backpack,
+Jupiter, Core, Rabby and Pali. They only show people which wallet they can connect and do not mean that the makers endorse error402.
+The drawings of MetaMask, Phantom, Solflare, Backpack and Rabby come from web3icons (MIT), https://github.com/0xa3k5/web3icons.
+
 ## Development and test tools (not distributed with the site)
 
 The local agent connector uses `@modelcontextprotocol/server` 2.6.0 (Apache-2.0) and Zod 4.6.7 (MIT).

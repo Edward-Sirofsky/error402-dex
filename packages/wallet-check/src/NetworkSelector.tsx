@@ -4,7 +4,7 @@ import { networks, type NetworkId } from './network';
 
 const all = Object.keys(networks) as NetworkId[];
 /** Plain one-colour signs, drawn here: linked rings for zkSYS, slanted bars for Solana, a split peak for Avalanche. */
-function ChainIcon({ family }: { family: string }) {
+export function ChainIcon({ family }: { family: string }) {
   return <svg className="n-icon" viewBox="0 0 24 24" aria-hidden="true">{family === 'solana'
     ? <path d="M7.4 5.5h11.2L16.3 8H5.1zM5.1 10.75h11.2L18.6 13.25H7.4zM7.4 16h11.2L16.3 18.5H5.1z" fill="currentColor"/>
     : family === 'avalanche' ? <path d="M11 4.6c.5-.9 1.5-.9 2 0l1.2 2.1c.3.6.3 1.2 0 1.8L9.3 17.4c-.4.7-.9 1-1.7 1H4.7c-1 0-1.5-.8-1-1.700zM15.300 12.500c.5-.9 1.400-.9 1.900 0l2.800 4.700c.5.9 0 1.700-1 1.700h-5.500c-1 0-1.500-.8-1-1.700z" fill="currentColor"/>
