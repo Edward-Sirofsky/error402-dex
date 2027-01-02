@@ -40,5 +40,6 @@ tile(48, .74, .225).save(EXT / '48.png', optimize=True); store = Image.new('RGBA
 for size in (16, 32, 48): tiny(size).save(SITE / f'public/favicon-{size}.png', optimize=True)
 tile(180, .68).convert('RGB').save(SITE / 'public/apple-touch-icon.png', optimize=True)
 tile(144, .7, .25).save(SITE / 'src/logo/tile.webp', quality=92, method=6)
+word = fit(GLASS, 240); alpha = word.split()[3]; word = ImageEnhance.Color(ImageEnhance.Brightness(word.convert('RGB')).enhance(1.14)).enhance(1.18).convert('RGBA'); word.putalpha(alpha); word.save(SITE / 'src/logo/word.webp', quality=93, method=6)  # the 0 in a large written error402
 for name in ('cold', 'hot'): half(name, 'dark').resize((208, 208), Image.LANCZOS).save(SITE / f'src/logo/{name}.webp', quality=92, method=6)
 print('The icons are ready.')

@@ -2,6 +2,7 @@
 // and where it came from. It becomes the preview of the pull's own page, and people can save it or share it as a file.
 import { money, nth, PICTURE, rivals, shortName, type Won } from '../../../gifts/src/gift';
 import type { Pack, Pull, Tier } from '../../../packs/src/types';
+import glass from '../logo/word.webp';
 import { WORDMARK } from '../mark';
 import { displayFont, fit, loadDisplayFont } from './art';
 import { heatColour, PAGE, TIER_HEAT, TIER_NAME } from './heat';
@@ -44,7 +45,7 @@ function game(ctx: CanvasRenderingContext2D, left: number, pack: Pick<Pack, 'pri
 }
 const fitTo = (ctx: CanvasRenderingContext2D, text: string, width: number, size: number) => { while (size > 24 && ctx.measureText(text).width > width) displayFont(ctx, --size, 700); };
 type Face = { front: string; tier: Tier };
-const load = async (front: string) => { const image = new Image(); image.src = `/api/packs/image/${front}`; await image.decode(); return image; };
+const picture = async (src: string) => { const image = new Image(); image.src = src; await image.decode(); return image; }, load = (front: string) => picture(`/api/packs/image/${front}`);
 /** One card in its case, with a rim in the colour of its rarity. */
 function slab(ctx: CanvasRenderingContext2D, front: HTMLImageElement, tier: Tier, at: { x: number; y: number; height: number; tilt: number; most?: number }) {
   const h = at.height, w = Math.min(at.most ?? 400, h * front.naturalWidth / front.naturalHeight), tall = w * front.naturalHeight / front.naturalWidth;
@@ -58,6 +59,7 @@ function slab(ctx: CanvasRenderingContext2D, front: HTMLImageElement, tier: Tier
 const FAN = [{ x: -98, y: 0, tilt: -0.17 }, { x: 98, y: 0, tilt: 0.17 }, { x: -148, y: 36, tilt: -0.31 }, { x: 148, y: 36, tilt: 0.31 }];
 /** `rumble` makes it the card of a whole game: `others` are the rest of their cards, the best first. */
 export async function drawShare(pack: Pick<Pack, 'price' | 'category'>, card: Pull, note = '', real = false, rumble?: Won, others: Face[] = []): Promise<string> {
+  const zero = await picture(glass);
   const [front, ...behind] = await Promise.all([load(card.front), ...(rumble ? others.slice(0, FAN.length) : []).map(c => load(c.front).then(image => ({ image, tier: c.tier })).catch(() => null)), loadDisplayFont().then(() => null)]) as [HTMLImageElement, ...({ image: HTMLImageElement; tier: Tier } | null)[]], hand = behind.filter(b => b !== null);
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d')!, won = rumble?.place === 1, warm = heatColour(won ? TIER_HEAT.epic : Math.max(0.42, TIER_HEAT[card.tier]));
@@ -82,8 +84,7 @@ export async function drawShare(pack: Pick<Pack, 'price' | 'category'>, card: Pu
 
   // The name of the site, as large as anything people have to remember.
   const scale = 252 / WORDMARK.width; ctx.save(); ctx.translate(left, 558 - 21.6 * scale); ctx.scale(scale, scale);
-  const half = (x0: number, y0: number, x1: number, y1: number, colours: readonly string[]) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); colours.forEach((c, i) => g.addColorStop([0, .42, 1][i]!, c)); return g; };
-  for (const [path, colour] of [[WORDMARK.letters, '#fff'], [WORDMARK.cold, half(143.7, 2.6, 155, 19.7, ['#a9d6ff', '#5ea6f3', '#2f74d6'])], [WORDMARK.hot, half(165.9, 20.7, 154, 3.6, ['#ffd98a', '#ffb13c', '#e08a17'])]] as const) { ctx.fillStyle = colour; ctx.fill(new Path2D(path)); }
+  ctx.fillStyle = '#fff'; ctx.fill(new Path2D(WORDMARK.letters)); ctx.drawImage(zero, 143.55, 2.45, 22.6, 18.9);
   ctx.restore(); displayFont(ctx, 27, 600); ctx.textAlign = 'right'; ctx.fillStyle = '#eef3f9'; ctx.fillText('error402.io', RIGHT, 557);
   for (const quality of [0.9, 0.8, 0.65]) { const made = canvas.toDataURL('image/jpeg', quality); if (made.length < 540_000) return made; }
   throw new Error('The picture could not be made.');
