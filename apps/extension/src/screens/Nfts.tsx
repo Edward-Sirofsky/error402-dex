@@ -17,13 +17,16 @@ import { Careful, Remember, To } from './Receiver';
 import { Stay } from './Send';
 
 /** Its picture, or its first letter where there is none. `quiet`: nothing is loaded for it. */
-export function Art({ nft, size, big, quiet }: { nft: Nft; size: number; big?: boolean; quiet?: boolean }) { const list = useMemo(() => quiet ? [] : pictures(nft.art, size), [nft, size, quiet]); return <Shown key={list.join(' ')} list={list} name={nft.name} big={!!big} quiet={!!quiet}/>; }
+/** The size on the shelf. Up close it stands in until the large picture is there, because the browser already has it. */
+const SMALL = 420;
+export function Art({ nft, size, big, quiet }: { nft: Nft; size: number; big?: boolean; quiet?: boolean }) { const list = useMemo(() => quiet ? [] : pictures(nft.art, size), [nft, size, quiet]), soon = useMemo(() => big && !quiet ? pictures(nft.art, SMALL)[0] : undefined, [nft, big, quiet]); return <Shown key={list.join(' ')} list={list} soon={soon} name={nft.name} big={!!big} quiet={!!quiet}/>; }
 // A new list starts over. The same one never does, so a picture that is there stays when the wallet looks again.
-function Shown({ list, name, big, quiet }: { list: string[]; name: string; big: boolean; quiet: boolean }) {
-  const [at, setAt] = useState(0), [there, setThere] = useState(false), src = list[at];
-  return <span className={`x-art${big ? ' big' : ''}`} data-there={there} data-none={!src}>{src ? <><img className="back" src={src} alt="" aria-hidden="true" draggable={false} decoding="async" loading={big ? 'eager' : 'lazy'}/><img src={src} alt="" draggable={false} decoding="async" loading={big ? 'eager' : 'lazy'} onLoad={() => setThere(true)} onError={() => { setThere(false); setAt(n => n + 1); }}/></> : <b className="wide" aria-hidden="true">{quiet ? <Icon name="warn" size={big ? 54 : 30} weight={1.4}/> : [...name][0]?.toUpperCase()}</b>}</span>;
+function Shown({ list, soon, name, big, quiet }: { list: string[]; soon: string | undefined; name: string; big: boolean; quiet: boolean }) {
+  const [at, setAt] = useState(0), [there, setThere] = useState(false), [full, setFull] = useState(!soon || soon === list[0]), large = list[at], src = full ? large : soon;
+  useEffect(() => { if (full || !large) return; const i = new Image(); i.onload = () => setFull(true); i.onerror = () => setAt(n => n + 1); i.src = large; return () => { i.onload = i.onerror = null; }; }, [full, large]);
+  return <span className={`x-art${big ? ' big' : ''}`} data-there={there} data-none={!src}>{src ? <><img className="back" src={src} alt="" aria-hidden="true" draggable={false} decoding="async" loading={big ? 'eager' : 'lazy'}/><img src={src} alt="" draggable={false} decoding="async" loading={big ? 'eager' : 'lazy'} onLoad={() => setThere(true)} onError={() => { setThere(false); if (full) setAt(n => n + 1); else setFull(true); }}/></> : <b className="wide" aria-hidden="true">{quiet ? <Icon name="warn" size={big ? 54 : 30} weight={1.4}/> : [...name][0]?.toUpperCase()}</b>}</span>;
 }
-const Piece = ({ nft, onClick, quiet }: { nft: Nft; onClick: () => void; quiet?: boolean }) => <button type="button" className="x-nft" onClick={onClick}><span className="x-stand"><Art nft={nft} size={420} quiet={!!quiet}/><NetIcon net={nft.net} size={22}/>{nft.amount !== '1' && <i className="num">{`\u00d7${many(nft.amount)}`}</i>}</span><span className="t"><strong>{nft.name}</strong><small>{nft.group ?? INFO[nft.net].name}</small></span></button>;
+const Piece = ({ nft, onClick, quiet }: { nft: Nft; onClick: () => void; quiet?: boolean }) => <button type="button" className="x-nft" onClick={onClick}><span className="x-stand"><Art nft={nft} size={SMALL} quiet={!!quiet}/><NetIcon net={nft.net} size={22}/>{nft.amount !== '1' && <i className="num">{`\u00d7${many(nft.amount)}`}</i>}</span><span className="t"><strong>{nft.name}</strong><small>{nft.group ?? INFO[nft.net].name}</small></span></button>;
 const PART = 30;
 function Wall({ list, onOpen, quiet }: { list: Nft[]; onOpen: (n: Nft) => void; quiet?: boolean }) { const [most, setMost] = useState(PART); return <><div className="x-grid">{list.slice(0, most).map(n => <Piece key={n.key} nft={n} quiet={!!quiet} onClick={() => onOpen(n)}/>)}</div>{list.length > most && <Btn title={`Show more (${list.length - most})`} onClick={() => setMost(most + PART * 2)}/>}</>; }
 
@@ -34,7 +37,7 @@ export function NftShelf({ onOpen, onHidden, onReceive }: { onOpen: (n: Nft) => 
     : failed.length < NFT_NETS.length && <div className="x-pane x-none"><Icon name="packs" size={40} weight={1.3}/><strong>No NFTs yet</strong><p className="quiet">Cards and NFTs somebody sends to this wallet show up here.</p><Btn title="Receive" icon="receive" onClick={() => onReceive('solana')}/></div>}
     {failed.length > 0 && <Note tone="warn"><span>{`Your NFTs on ${failed.map(n => INFO[n].name).join(' and ')} did not load.`}</span><button type="button" className="x-again" onClick={() => { for (const n of failed) void refreshNfts(n); }}>Try again</button></Note>}
     {cut.length > 0 && <p className="small quiet mid">{`You have more on ${cut.map(n => INFO[n].name).join(' and ')} than fits here.`}</p>}
-    {hidden.length > 0 && <List><Row low icon="warn" title="Hidden" sub="Sent by people you don’t know" end={<span className="muted">{hidden.length}</span>} onClick={onHidden}/></List>}</>;
+    {hidden.length > 0 && <List><Row low icon="warn" title="Hidden" sub="Sent by people you don’t know" right={<span className="muted num" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{hidden.length}<Icon name="next" size={16}/></span>} onClick={onHidden}/></List>}</>;
 }
 export function HiddenNfts({ onOpen, onBack }: { onOpen: (n: Nft) => void; onBack: () => void }) {
   const { hidden } = shelves(nfts.use());
@@ -66,7 +69,7 @@ export function GiveNft({ nft, onClose }: { nft: Nft; onClose: () => void }) {
     const before = step === 'review', done = step === 'done', risk = !met && ready.warn !== null, ask = before && (risk || !!fake), native = m[net].list.find(h => h.coin.native)?.coin ?? null, usd = native?.price ? worth(native, ready.fee) : null, fee = `${ready.most ? 'at most ' : ''}${nice(ready.fee, info.coin.decimals, 4)} ${info.coin.symbol}`;
     return <Page title={before ? 'Check before you send' : done ? 'Sent' : 'Sending'} onBack={before ? () => { setStep('to'); setReady(null); } : done ? onClose : undefined} foot={<>{ask && <Check on={sure} title="I compared the whole address" onClick={() => setSure(!sure)}/>}{step === 'sending' && <Stay/>}{done && <Remember r={r}/>}{done && result.id && <Btn title="See it on the network" icon="out" onClick={() => see(result.id!)}/>}
       <Main title={before ? 'Send it' : 'Sending\u2026'} busy={step === 'sending'} {...(done ? { done: 'Sent' } : {})} disabled={ask && !sure} onClick={() => { if (before) void go(); else onClose(); }}/></>}>
-      <div className="x-gift"><Art nft={nft} size={420}/><div className="x-title"><strong className="wide">{nft.name}</strong>{nft.group && <span className="muted">{nft.group}</span>}</div></div>
+      <div className="x-gift"><Art nft={nft} size={SMALL}/><div className="x-title"><strong className="wide">{nft.name}</strong>{nft.group && <span className="muted">{nft.group}</span>}</div></div>
       <div className="x-pane" style={{ padding: 14, display: 'grid', gap: 7 }}><p className="small muted mid">{name ? `To ${name}` : own ? 'To yourself' : 'To this address'}</p><Address address={ready.to}/></div>{before && <Careful r={r} warn={ready.warn}/>}
       <div className="x-pane"><NetFact net={net}/><Fact name="Network fee">{usd !== null ? `${fee} (${dollars(usd)})` : fee}</Fact>{ready.opening > 0n && <Fact name="Included">Makes room for it in their wallet</Fact>}<Fact name="Our fee" tone="up">None</Fact></div></Page>;
   }

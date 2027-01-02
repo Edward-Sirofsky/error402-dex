@@ -19,7 +19,9 @@ const left = (n: Nft): Nft[] => { const g = given.get(n.key); if (!g || g.until 
 export const doubtful = (n: Nft): boolean => n.bait || n.stranger;
 export const isHidden = (n: Nft, choice: Record<string, boolean>): boolean => !(choice[n.key] ?? !doubtful(n));
 export function shelves(s = nfts.get()): { shown: Nft[]; hidden: Nft[] } { const all = NFT_NETS.flatMap(n => s[n].list).flatMap(left), hide = (n: Nft) => isHidden(n, s.choice); return { shown: all.filter(n => !hide(n)), hidden: all.filter(hide) }; }
-export function choose(n: Nft, show: boolean): void { const { [n.key]: _, ...rest } = nfts.get().choice, choice = Object.fromEntries([...Object.entries(rest), ...(show === !doubtful(n) ? [] : [[n.key, show] as const])].slice(-MOST)); kept.write(HIDE, choice); nfts.set({ choice }); }
+export function choose(n: Nft, show: boolean): void { const { [n.key]: _, ...rest } = nfts.get().choice, choice = Object.fromEntries([...Object.entries(rest), ...(show === !doubtful(n) ? [] : [[n.key, show] as const])].slice(-MOST)); kept.write(HIDE, choice); nfts.set({ choice });
+  // The name and picture of a stranger's NFT were never asked for. Now the owner wants to see them.
+  if (show && n.stranger) void Promise.resolve(asked[n.net]).then(() => refreshNfts(n.net)); }
 export const gaveAway = (n: Nft): void => { given.set(n.key, { until: Date.now() + 240_000, was: n.amount }); nfts.set({}); };
 /** Who signed a transaction never changes, so it is asked only once. */
 const signers = (net: 'avalanche' | 'ethereum') => async (hashes: string[]): Promise<Map<string, string>> => {
@@ -32,7 +34,7 @@ export function refreshNfts(net: NftNet): Promise<void> {
     const me = session.get().me; if (!me) return; const owner = addressOn(me, net), still = () => { const now = session.get().me; return !!now && addressOn(now, net) === owner; }; nfts.set({ [net]: { ...nfts.get()[net], busy: true } });
     const put = ({ list, cut }: Look, at: number, busy: boolean) => { if (still()) nfts.set({ [net]: { list: [...new Map(list.map(n => [n.key, n])).values()], cut, at, error: null, busy } }); }, had = nfts.get()[net].at;
     // The first look shows what is known so far. Later ones only replace the list when it is whole, so pictures never blink.
-    try { const part = had ? undefined : (look: Look) => put(look, 1, true); put(net === 'solana' ? await solanaNfts(owner, fetch, SITE) : await (net === 'avalanche' ? avalancheNfts : ethereumNfts)(owner, { client: evmPay[net].client, site: SITE, part, signers: signers(net), friends: session.get().saved.filter(f => isEvm(f.chain)).map(f => f.address) }), Date.now(), false); }
+    try { const part = had ? undefined : (look: Look) => put(look, 1, true); put(net === 'solana' ? await solanaNfts(owner, fetch, SITE) : await (net === 'avalanche' ? avalancheNfts : ethereumNfts)(owner, { client: evmPay[net].client, site: SITE, part, signers: signers(net), wanted: key => nfts.get().choice[key] === true, friends: session.get().saved.filter(f => isEvm(f.chain)).map(f => f.address) }), Date.now(), false); }
     catch (error) { if (still()) nfts.set({ [net]: { ...nfts.get()[net], busy: false, error: error instanceof SwapError ? error.message : `Your NFTs on ${INFO[net].name} did not load.` } }); }
   })().finally(() => { delete asked[net]; });
 }

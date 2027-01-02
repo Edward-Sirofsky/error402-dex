@@ -21,7 +21,7 @@ type Get = typeof fetch;
 export type Look = { list: Nft[]; cut: boolean };
 /** Called with everything that is known so far, because some details take a while. */
 type Part = (look: Look) => void;
-export type Ask = { client: PublicClient; get?: Get; site?: string; part?: Part | undefined; /** Who signed these transactions. This cannot be faked, unlike everything an NFT says itself. */ signers?: (hashes: string[]) => Promise<Map<string, string>>; /** The owner, and the people in their saved addresses. */ friends?: string[] };
+export type Ask = { client: PublicClient; get?: Get; site?: string; part?: Part | undefined; /** Who signed these transactions. This cannot be faked, unlike everything an NFT says itself. */ signers?: (hashes: string[]) => Promise<Map<string, string>>; /** The owner, and the people in their saved addresses. */ friends?: string[]; /** The owner looked at this stranger's NFT and wants to see it, so its details are asked for after all. */ wanted?: (key: string) => boolean };
 const MOST = 200, PAGE = 100;
 export const keyOf = (net: NftNet, contract: string, id = ''): string => `${net}:${contract}${id && `:${id}`}`;
 
@@ -111,8 +111,8 @@ async function origins(raw: Raw[], owner: string, { signers, friends = [] }: Ask
 }
 const HASH = /^0x[0-9a-f]{64}$/i, arrival = (contract: unknown, id: unknown, to: unknown, hash: unknown): Came[] => typeof contract === 'string' && ADDRESS.test(contract) && NUMBER.test(String(id)) && typeof to === 'string' && typeof hash === 'string' && HASH.test(hash) ? [{ contract, id: String(id), to, hash }] : [];
 /** Shows what is known at once, and asks for the missing details a few at a time. Nothing is asked for junk. */
-async function fill(raw: Raw[], cut: boolean, { get = fetch, site, part }: Ask): Promise<Look> {
-  const look = (): Look => ({ list: raw.map(ready), cut }), open = raw.filter(n => n.uri && !n.stranger); if (open.length) part?.(look()); let next = 0, told = Date.now();
+async function fill(raw: Raw[], cut: boolean, { get = fetch, site, part, wanted }: Ask): Promise<Look> {
+  const look = (): Look => ({ list: raw.map(ready), cut }), open = raw.filter(n => n.uri && (!n.stranger || wanted?.(keyOf(n.net, n.contract, n.id)))); if (open.length) part?.(look()); let next = 0, told = Date.now();
   await Promise.all(Array.from({ length: 10 }, async () => { for (let n; (n = open[next++]);) { const more = await details(n.uri!.replace(/\{id\}/g, BigInt(n.id).toString(16).padStart(64, '0')), get, site); if (more) n.told = { ...more, name: more.name ?? n.told?.name }; if (more && Date.now() - told > 700) { told = Date.now(); part?.(look()); } } })); return look();
 }
 export async function avalancheNfts(owner: string, ask: Ask): Promise<Look> {

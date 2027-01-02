@@ -11,11 +11,14 @@ const real = globalThis.fetch;
 beforeEach(() => { vi.stubGlobal('fetch', real); vi.restoreAllMocks(); wipeAll(); });
 
 it('hides junk and strangers’ gifts, and follows what the owner says about single ones', async () => {
+  const asked: string[] = []; vi.stubGlobal('fetch', async (u: unknown) => { asked.push(String(u)); throw new Error('no network'); });
   const { n } = await open(), junk = nft({ key: 'solana:b', bait: true }), odd = nft({ key: 'avalanche:c', net: 'avalanche', stranger: true }), good = nft(); n.nfts.set({ solana: { list: [good, junk], cut: false, at: 1, error: null, busy: false }, avalanche: { list: [odd], cut: false, at: 1, error: null, busy: false } });
   const see = () => { const { shown, hidden } = n.shelves(); return [shown.map(x => x.key), hidden.map(x => x.key)]; }; expect(see()).toEqual([[good.key], ['solana:b', 'avalanche:c']]); n.choose(odd, true); n.choose(good, false); expect(see()).toEqual([['avalanche:c'], [good.key, 'solana:b']]);
+  // Showing a stranger's NFT asks for its details at once.
+  await vi.waitFor(() => expect(asked.some(u => u.includes('glacier'))).toBe(true));
   n.choose(good, true); n.choose(odd, false); expect(see()).toEqual([[good.key], ['solana:b', 'avalanche:c']]); expect(n.nfts.get().choice).toEqual({});
   n.gaveAway(good); expect(see()[0]).toEqual([]); const many = nft({ key: 'solana:m', amount: '3' }); n.nfts.set({ solana: { list: [many], cut: false, at: 1, error: null, busy: false } }); n.gaveAway(many); expect(n.shelves().shown[0]!.amount).toBe('2');
-});
+}, 20_000);
 it('leaves nothing about the NFTs behind when the wallet is removed', async () => { const { s, n } = await open(); n.choose(nft(), false); expect(localStorage.getItem('402.nfts')).toContain(MINT); n.forgetNfts(); expect(n.nfts.get().choice).not.toEqual({}); await s.remove(); await settle(); n.forgetNfts(true); expect(localStorage.getItem('402.nfts')).toBeNull(); expect(localStorage.getItem('402.nfts.from')).toBeNull(); expect(n.nfts.get().choice).toEqual({}); });
 it('never mixes up the lists of two wallets', async () => {
   const { s, n } = await open(); let answer: (r: Response) => void = () => {}; vi.stubGlobal('fetch', () => new Promise<Response>(ok => { answer = ok; })); const asked = n.refreshNfts('solana'); await settle(); s.session.set({ me: { ...s.session.get().me!, solana: TO } });
