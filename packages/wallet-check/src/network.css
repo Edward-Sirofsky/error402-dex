@@ -41,9 +41,9 @@
 @media(max-width:700px){#glass402 .g-short-heading{align-items:flex-start;flex-direction:column;gap:4px;}#glass402 .g-short-heading h2{font-size:23px;}#glass402 .g-short-layout .g-center{order:1;}#glass402 .g-short-layout .g-ticket{order:2;}#glass402 .g-short-layout .g-markets{overflow-x:auto;flex-wrap:nowrap;}#glass402 .g-short-layout .market{flex:0 0 auto;min-width:90px;}}
 
 #glass402 .g-logo{line-height:0;}#glass402 .g-wordmark{height:.84em;width:auto;display:block;}
-/* The cut zero as glass: each half runs from a lit top to a deeper foot, in the colours of the look. */
-#glass402 .g-cold-1{stop-color:color-mix(in oklab,var(--mark-cold) 52%,#fff);}#glass402 .g-cold-2{stop-color:color-mix(in oklab,var(--mark-cold) 88%,#9fd0ff);}#glass402 .g-cold-3{stop-color:color-mix(in oklab,var(--mark-cold) 82%,#0b3f9c);}
-#glass402 .g-hot-1{stop-color:color-mix(in oklab,var(--mark-hot) 52%,#fff3d4);}#glass402 .g-hot-2{stop-color:color-mix(in oklab,var(--mark-hot) 90%,#ffd27a);}#glass402 .g-hot-3{stop-color:color-mix(in oklab,var(--mark-hot) 84%,#a8480a);}
+/* The written name catches the same light as the glass zero in it. */
+#glass402 .g-ink-1,#glass402 .g-ink-2{stop-color:currentColor;}#glass402 .g-ink-3{stop-color:color-mix(in oklab,currentColor 76%,#6d8fbd);}
+#glass402 .daylight .g-ink-1{stop-color:color-mix(in oklab,currentColor 72%,#7ea4d4);}#glass402 .daylight .g-ink-3{stop-color:currentColor;}#glass402 .ember .g-ink-3{stop-color:color-mix(in oklab,currentColor 78%,#b98a62);}
 #glass402 .g-app.sapphire{--mark-cold:#4d92dc;--mark-hot:#eda93f;}#glass402 .g-app.sapphire.daylight{--mark-cold:#245a97;--mark-hot:#e6900f;}
 
 /* Heat: the third colour. Blue stays the working colour; gold only ever appears as light. The glow itself is Glow.tsx. */

@@ -5,7 +5,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CATCH_AT, HeatField } from '../src/packs/heat-field';
 import { DARK, EMBER, heatColour, LIGHT, priceHeat, TIER_HEAT } from '../src/packs/heat';
-import { MARK, SHORT, WORDMARK } from '../src/mark';
+import { MARK, SHORT, WORDMARK, WRITTEN, WRITTEN_402 } from '../src/mark';
 import page from '../src/packs/PacksPage.tsx?raw';
 import { PLATES, plateFor, SPORT_PLATES } from '../src/packs/relief';
 import { CATEGORY_ORDER } from '../../packs/src/normalize';
@@ -65,7 +65,7 @@ describe('wiring', () => {
     expect(plateFor({ category: 'Pokémon', edition: 'Soccer' })).toBe(PLATES['Pokémon']); expect(plateFor({ category: 'Something new', edition: '$50' })).toBeUndefined();
   });
   it('offers Packs on both networks and shows the name to screen readers', () => {
-    for (const initialNetwork of ['zksys-testnet', 'solana-devnet'] satisfies NetworkId[]) { const html = renderToStaticMarkup(createElement(App as (props: { initialNetwork: NetworkId }) => ReturnType<typeof App>, { initialNetwork })); expect(html).toMatch(/>Packs<\/button>/); expect(html).toMatch(/role="img" aria-label="error402"/); expect(html).toContain(WORDMARK.hot); }
+    for (const initialNetwork of ['zksys-testnet', 'solana-devnet'] satisfies NetworkId[]) { const html = renderToStaticMarkup(createElement(App as (props: { initialNetwork: NetworkId }) => ReturnType<typeof App>, { initialNetwork })); expect(html).toMatch(/>Packs<\/button>/); expect(html).toMatch(/role="img" aria-label="error402"/); expect(html).toContain(WRITTEN.letters); }
   });
   it('shows one network button with a name and a badge, and explains itself to screen readers', () => { const html = renderToStaticMarkup(createElement(App)); expect(html).toContain('aria-haspopup="listbox"'); expect(html).toContain('aria-label="Network: zkSYS, Testnet"'); expect(html).not.toContain('aria-label="Network" value'); });
   it('stamps only the 402 of the logo on the packs, and keeps the two halves of its zero apart', () => {
@@ -75,6 +75,11 @@ describe('wiring', () => {
     const [x0, y0, x1, y1] = SHORT.zero.cut, line = (x: number) => y0 + (x - x0) * (y1 - y0) / (x1 - x0), corner = (path: string) => /^M([\d.]+) ([\d.]+)/.exec(path)!.slice(1).map(Number);
     const [coldX, coldY] = corner(WORDMARK.cold), [hotX, hotY] = corner(WORDMARK.hot);
     expect(coldY).toBeLessThan(line(coldX) + 0.1); expect(hotY).toBeGreaterThan(line(hotX));
+  });
+  it('writes the name with the glass zero between the 4 and the 2', () => {
+    const starts = (path: string) => [...path.matchAll(/M([\d.]+)/g)].map(m => +m[1]!), { x, y, width, height } = WRITTEN.zero;
+    expect(starts(WRITTEN.letters).filter(at => at > x && at < x + width)).toEqual([]); expect(Math.max(...starts(WRITTEN.letters))).toBeGreaterThan(x + width - .5);
+    expect(starts(WRITTEN.letters).slice(0, -1)).toEqual(starts(WORDMARK.letters).slice(0, -1)); expect(y + height).toBeLessThan(WRITTEN.height); expect(WRITTEN.letters.endsWith(WRITTEN_402.letters)).toBe(true);
   });
   it('says how to open a pack, on the packs themselves', () => { expect(page).toContain("'Double-tap' : 'Double-click'"); });
   it('uses the same mark in the browser icon', () => { expect(icon).toContain(MARK.cold); expect(icon).toContain(MARK.hot); });

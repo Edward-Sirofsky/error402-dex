@@ -3,7 +3,7 @@
 import { money, nth, PICTURE, rivals, shortName, type Won } from '../../../gifts/src/gift';
 import type { Pack, Pull, Tier } from '../../../packs/src/types';
 import glass from '../logo/word.webp';
-import { WORDMARK } from '../mark';
+import { WRITTEN } from '../mark';
 import { displayFont, fit, loadDisplayFont } from './art';
 import { heatColour, PAGE, TIER_HEAT, TIER_NAME } from './heat';
 
@@ -83,8 +83,8 @@ export async function drawShare(pack: Pick<Pack, 'price' | 'category'>, card: Pu
   }
 
   // The name of the site, as large as anything people have to remember.
-  const scale = 252 / WORDMARK.width; ctx.save(); ctx.translate(left, 558 - 21.6 * scale); ctx.scale(scale, scale);
-  ctx.fillStyle = '#fff'; ctx.fill(new Path2D(WORDMARK.letters)); ctx.drawImage(zero, 143.55, 2.45, 22.6, 18.9);
+  const scale = 256 / WRITTEN.width, lit = WRITTEN.lit, shine = ctx.createLinearGradient(0, lit.from, 0, lit.to), at = WRITTEN.zero; for (const [stop, colour] of [[0, '#fff'], [.45, '#f6f9fe'], [1, '#bccbe0']] as const) shine.addColorStop(stop, colour); ctx.save(); ctx.translate(left, 558 - 21.6 * scale); ctx.scale(scale, scale);
+  ctx.fillStyle = shine; ctx.fill(new Path2D(WRITTEN.letters)); ctx.drawImage(zero, at.x, at.y, at.width, at.height);
   ctx.restore(); displayFont(ctx, 27, 600); ctx.textAlign = 'right'; ctx.fillStyle = '#eef3f9'; ctx.fillText('error402.io', RIGHT, 557);
   for (const quality of [0.9, 0.8, 0.65]) { const made = canvas.toDataURL('image/jpeg', quality); if (made.length < 540_000) return made; }
   throw new Error('The picture could not be made.');

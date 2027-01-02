@@ -19,3 +19,10 @@ export const SHORT = {
   /** The zero, and the diagonal it is cut along: everything above that line is the cold half. */
   zero: { left: 143.2, right: 166.4, cut: [144.52, 19.67, 162.2, 5.87] },
 } as const;
+/** The same path, moved sideways. */
+const aside = (path: string, by: number) => path.replace(/([MLQH])([^A-Z]*)/g, (_, step: string, at: string) => { let n = 0; return step + at.replace(/-?[\d.]+/g, x => step === 'H' || n++ % 2 === 0 ? String(+(+x + by).toFixed(2)) : x); });
+const LAST = WORDMARK.letters.split(/(?=M)/).map(part => parseFloat(part.slice(1)) > 160 ? aside(part, 3) : part);
+/** The written name with the glass zero in it: as tall as the 4 and the 2, which makes a little more room for it. */
+export const WRITTEN = { width: 192.9, height: 23.2, letters: LAST.join(''), zero: { x: 143.75, y: 1.05, width: 24.9, height: 20.83 }, lit: { from: 1.4, to: 21.6 } } as const;
+/** Only its "402". */
+export const WRITTEN_402 = { left: 121.4, top: .85, width: 70.1, height: 21.3, letters: LAST.filter(part => parseFloat(part.slice(1)) > 125).join('') } as const;

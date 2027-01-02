@@ -1,7 +1,8 @@
 // The icons of the phone wallet and the error402 mark, as plain SVG.
 import { useId, useState } from 'react';
 import type { Coin } from '../../../../packages/markets/src/types';
-import { SHORT, WORDMARK } from '../../../../packages/wallet-check/src/mark';
+import { WRITTEN, WRITTEN_402 } from '../../../../packages/wallet-check/src/mark';
+import zero from '../../../wallet/assets/logo/word.webp';
 import { LOGOS, type Net } from '../../../wallet/src/net/networks';
 import type { Look } from '../wallet/session';
 const LINES = {
@@ -30,4 +31,4 @@ export function CoinIcon({ coin, net, size = 40 }: { coin: Pick<Coin, 'id' | 'sy
 /** The cut zero in glass. Closed it is a plain 0; open, its two halves have slid past each other. */
 export const Mark = ({ size, open = true }: { size: number; open?: boolean }) => <span className="x-mark" data-open={open} style={{ width: size, height: size }} aria-hidden="true"><i className="hot"/><i className="cold"/></span>;
 /** The name of the wallet: 402 with the cut zero in the middle. */
-export function Name({ height }: { height: number }) { const id = useId().replace(/[^\w-]/g, ''), w = SHORT.right - SHORT.left + 1, h = SHORT.base - SHORT.top + 1.2; return <svg className="x-name" role="img" aria-label="402" height={height} width={height * w / h} viewBox={`${SHORT.left - .5} ${SHORT.top - .2} ${w} ${h}`}><path className="ink" d={SHORT.letters}/><defs><linearGradient id={`${id}c`} x1="0" y1="0" x2=".62" y2="1"><stop className="cold-1"/><stop className="cold-2" offset=".42"/><stop className="cold-3" offset="1"/></linearGradient><linearGradient id={`${id}h`} x1="1" y1="1" x2=".38" y2="0"><stop className="hot-1"/><stop className="hot-2" offset=".42"/><stop className="hot-3" offset="1"/></linearGradient></defs><path fill={`url(#${id}c)`} d={WORDMARK.cold}/><path fill={`url(#${id}h)`} d={WORDMARK.hot}/></svg>; }
+export function Name({ height }: { height: number }) { const id = useId().replace(/[^\w-]/g, ''), { left, top, width, height: tall, letters } = WRITTEN_402; return <svg className="x-name" height={height} width={height * width / tall} viewBox={`${left} ${top} ${width} ${tall}`} role="img" aria-label="402"><defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={WRITTEN.lit.from} y2={WRITTEN.lit.to}><stop className="ink-1"/><stop className="ink-2" offset=".45"/><stop className="ink-3" offset="1"/></linearGradient></defs><path fill={`url(#${id})`} d={letters}/><image href={zero} {...WRITTEN.zero}/></svg>; }

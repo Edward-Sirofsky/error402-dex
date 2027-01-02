@@ -7,7 +7,8 @@ import { Code, Copy, isLocal } from './AgentConnect';
 import { AgentDemo } from './AgentDemo';
 import { change, keepOwner, loadOwner, openWallet, readWallet, WalletError, type Owner, type Result } from './owner';
 import cold from './logo/cold.webp'; import hot from './logo/hot.webp';
-import { SHORT } from './mark';
+import { Ink } from './Brand';
+import { WRITTEN_402 } from './mark';
 import { heatColour, TIER_HEAT, TIER_NAME } from './packs/heat';
 import type { Connection } from './wallet';
 import './agent-wallet.css';
@@ -52,7 +53,7 @@ function CoinsPanel({ wallet }: { wallet: WalletView }) {
 }
 
 type Act = (key: string, wanted: Change) => Promise<Result | null>;
-const Code402 = () => <svg className="w-402" viewBox={`${SHORT.left - 3} ${SHORT.top - 3} ${SHORT.right - SHORT.left + 6} ${SHORT.base - SHORT.top + 6}`} role="img" aria-label="402"><path fill="currentColor" d={SHORT.letters}/>{([['hot', hot], ['cold', cold]] as const).map(([half, src]) => <image key={half} className={`w-402-${half}`} href={src} x="141.96" y="-.99" width="25.77" height="25.77"/>)}</svg>;
+const Code402 = () => <svg className="w-402" viewBox={`${WRITTEN_402.left - 2.5} ${WRITTEN_402.top - 2.5} ${WRITTEN_402.width + 5} ${WRITTEN_402.height + 5}`} role="img" aria-label="402"><Ink id="w-402-ink"/><path fill="url(#w-402-ink)" d={WRITTEN_402.letters}/>{([['hot', hot], ['cold', cold]] as const).map(([half, src]) => <image key={half} className={`w-402-${half}`} href={src} x="142" y="-2.73" width="28.4" height="28.4"/>)}</svg>;
 const RAISED = [['perPack', 'per pack'], ['perTrade', 'per swap'], ['perDay', 'a day on packs']] as const;
 /** 402 is the web's own code for "payment required". Here it stops an agent at a limit until its owner has answered. */
 function Gate({ ask, wallet, now, act, busy, onDone }: { ask: OpenAsk; wallet: WalletView; now: number; act: Act; busy: string; onDone: (ask: OpenAsk, yes: boolean) => void }) {

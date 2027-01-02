@@ -27,7 +27,6 @@ export default function AppPage() {
       <div className="d-words">
         <h1>402 on your phone</h1>
         <p className="d-line">Bring the DEX experience to your mobile</p>
-        <p className="d-lead">Your own wallet for error402. Swap, rip packs, send gifts and pay with a QR code. Only you hold the keys.</p>
         <div className="d-get-it">
           {release ? <a className="g-action d-main" href={release.file} download><PhoneIcon/><span>Download for Android<small>{`Version ${release.version}, ${megabytes(release.bytes)}`}</small></span></a> : <button className="g-action d-main" disabled><PhoneIcon/><span>{release === undefined ? 'Download for Android' : 'Android, coming soon'}</span></button>}
           <span className="g-secondary d-soon"><span>iPhone<small>Coming soon</small></span></span>
