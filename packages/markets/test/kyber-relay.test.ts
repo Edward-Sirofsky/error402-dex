@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLIENT_HEADER, KYBER_API } from '../src/kyber.js';
 import { createRelay, RELAY_API, viaRelay, withKey } from '../src/kyber-relay.js';
-import { parseLive, readLive } from '../src/live.js';
+import { isBarred, liveApi, parseLive, placeOf, readLive } from '../src/live.js';
 
 const KEY = 'partner-key-0001', ours = '0x233440C6155E0aD350Ebcf33013BC9b52aD37793', set = { KYBERSWAP_KEY: KEY, AVALANCHE_FEE: `${ours}:20` }, site = 'https://beta.error402.io';
 type Call = { url: string; headers: Headers; body?: unknown };
@@ -27,5 +27,15 @@ describe('KyberSwap with a partner key', () => {
   it('takes the public road when our server cannot help', async () => {
     for (const bad of [new Error('off'), new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } }), Response.json({}, { status: 502 }), Response.json({}, { status: 429 })]) { const n = net(url => url.startsWith(RELAY_API) ? bad : Response.json({ ok: 1 })); await viaRelay(() => true, n.get)(`${KYBER_API}/routes?a=1`, { headers: { [CLIENT_HEADER]: 'error402' } }); expect(n.calls.map(c => c.url)).toEqual([`${RELAY_API}/routes?a=1`, `${KYBER_API}/routes?a=1`]); expect(n.calls[0]!.headers.has(CLIENT_HEADER)).toBe(false); }
     const good = net(); await viaRelay(() => true, good.get)(`${KYBER_API}/routes`); expect(good.calls).toHaveLength(1); const off = net(); await viaRelay(() => false, off.get)(`${KYBER_API}/routes`); expect(off.calls[0]!.url).toBe(`${KYBER_API}/routes`);
+  });
+  it('stays closed where KyberSwap does not want to be used, and open everywhere else', async () => {
+    const from = (path: string, country: string, regionCode?: string) => Object.assign(new Request(site + path, { headers: { 'cf-ipcountry': country } }), regionCode ? { cf: { regionCode } } : {}), all = { ...set, LIVE_SWAPS: 'solana,avalanche' };
+    const n = net(), relay = createRelay({ settings: () => all, get: n.get }), live = liveApi(() => all), said = async (country: string, region?: string) => parseLive(await (await live(from('/api/live', country, region)))!.json());
+    for (const [country, region] of [['IR'], ['KP'], ['MM'], ['CU'], ['VE'], ['BY'], ['RU'], ['VN'], ['VG'], ['vn'], ['UA', '43'], ['UA', '40'], ['UA', '14'], ['UA', '09'], ['UA', '65'], ['UA', '23'], ['UA', 'UA-43']] as [string, string?][]) {
+      expect((await relay(from(`${RELAY_API}/routes?a=1`, country, region)))!.status).toBe(451); expect(await said(country, region)).toMatchObject({ swaps: { solana: true, avalanche: false }, barred: true });
+    }
+    expect(n.calls).toHaveLength(0);
+    for (const [country, region] of [['TH'], ['US'], ['UA'], ['UA', '30'], ['GB', '43'], ['XX']] as [string, string?][]) expect(await said(country, region)).toMatchObject({ swaps: { solana: true, avalanche: true }, barred: false });
+    expect(isBarred(placeOf(new Request(site)))).toBe(false); expect(parseLive(await (await liveApi(() => ({ LIVE_SWAPS: 'solana' }))(from('/api/live', 'IR')))!.json()).barred).toBe(false);
   });
 });

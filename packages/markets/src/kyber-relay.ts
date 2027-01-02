@@ -1,7 +1,7 @@
 // KyberSwap gives partners a key and a faster address for it. The key stays on our server: pages ask us, and we pass on the
 // two questions a swap needs. Without a key, or while this road is closed, pages ask KyberSwap's public address themselves.
 import { CLIENT_HEADER, KYBER_API } from './kyber.js';
-import { readLive, type LiveSettings } from './live.js';
+import { isBarred, placeOf, readLive, type LiveSettings } from './live.js';
 
 export const RELAY_API = '/api/kyber';
 const GATE = 'https://api.kyberswap.com/swap/avalanche/api/v1', MAX_BODY = 200_000, PATHS = { '/routes': 'GET', '/route/build': 'POST' } as Record<string, string>;
@@ -29,6 +29,7 @@ export function createRelay({ settings, get = (...a) => fetch(...a) }: { setting
     const url = new URL(request.url); if (!url.pathname.startsWith(`${RELAY_API}/`)) return null;
     const no = (status: number, message: string) => Response.json({ message }, { status, headers: { 'cache-control': 'no-store' } }), path = url.pathname.slice(RELAY_API.length);
     if (!Object.hasOwn(PATHS, path)) return no(404, 'Not found.'); if (request.method !== PATHS[path]) return no(405, 'Not allowed.'); if (!hasRelay(settings())) return no(503, 'Not switched on.');
+    if (isBarred(placeOf(request))) return no(451, 'KyberSwap does not offer swaps in your country.');
     // Our key works for our own pages only. A browser always says where a request comes from.
     const from = request.headers.get('origin'), site = request.headers.get('sec-fetch-site'); if (from && URL.parse(from)?.host !== url.host || site && site !== 'same-origin') return no(403, 'Not allowed from another website.');
     const ours = readLive(settings()).fees.avalanche?.receiver.toLowerCase(), query = new URLSearchParams(); let body: string | undefined;

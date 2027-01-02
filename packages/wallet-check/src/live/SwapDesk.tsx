@@ -35,15 +35,18 @@ export const loss = (q: Quote): number | null => q.inputUsd && q.outputUsd ? Mat
 const percent = (v: number) => v < 0.0001 ? 'Under 0.01%' : `${(v * 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
 const STEPS: Record<Step, string> = { checking: 'Checking this swap…', allowing: 'Allow this amount in your wallet…', signing: 'Confirm in your wallet…', sending: 'Sending…' };
 
+// A page that nobody touches for a while stops asking for prices. A swap always gets a fresh one before it is sent.
+const IDLE = 180_000; let touched = Date.now(); if (typeof window !== 'undefined') for (const sign of ['pointermove', 'pointerdown', 'keydown', 'scroll', 'focus']) window.addEventListener(sign, () => { touched = Date.now(); }, { passive: true, capture: true });
 function usePrice(engine: Engine, ask: { from: Coin; to: Coin; input: bigint | null; wallet?: string; slippageBps: number | null; fee: Fee | null }, paused: boolean) {
   const { from, to, input, wallet, slippageBps, fee } = ask, key = input ? [from.id, to.id, input, wallet ?? '', slippageBps ?? 'auto', fee?.bps ?? 0].join('|') : '', [state, setState] = useState<{ key: string; quote?: Quote; error?: string }>({ key: '' }), [loading, setLoading] = useState(false), [again, setAgain] = useState(0);
   const latest = useRef(ask); latest.current = ask; const stopped = useRef(paused); stopped.current = paused;
   useEffect(() => {
     if (!key) { setState({ key: '' }); setLoading(false); return; }
     let alive = true, timer: ReturnType<typeof setTimeout>;
+    const rests = () => stopped.current || document.hidden || Date.now() - touched > IDLE;
     const load = async () => {
       if (!alive) return;
-      if (!document.hidden && !stopped.current) {
+      if (!rests()) {
         setLoading(true);
         let final = false; const onRough = (quote: Quote) => { if (alive && !final && !stopped.current) setState(old => old.key === key && old.quote ? old : { key, quote }); };
         try { const quote = await engine.quote({ ...latest.current, input: latest.current.input!, onRough }); final = true; if (alive && !stopped.current) setState({ key, quote }); }
@@ -51,7 +54,7 @@ function usePrice(engine: Engine, ask: { from: Coin; to: Coin; input: bigint | n
         catch (error) { final = true; if (alive && !stopped.current) setState({ key, error: (error as Error).message }); }
         finally { if (alive) setLoading(false); }
       }
-      timer = setTimeout(load, stopped.current || document.hidden ? 1000 : engine.every);
+      timer = setTimeout(load, rests() ? 1000 : engine.every);
     };
     timer = setTimeout(load, 320); return () => { alive = false; clearTimeout(timer); };
   }, [key, engine, again, fee?.bps]);
@@ -83,7 +86,7 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
   const [coins, setCoins] = useState<Coin[]>(engine.first), [listError, setListError] = useState(''), [from, setFrom] = useState(engine.start[0]), [to, setTo] = useState(engine.start[1]), [text, setText] = useState('');
   const [slip, setSlip] = useState<number | null>(null), [custom, setCustom] = useState(''), [settings, setSettings] = useState(false), [picking, setPicking] = useState<'from' | 'to' | null>(null), [pane, setPane] = useState<'swap' | 'chart'>('swap'), [sure, setSure] = useState(false);
   const [step, setStep] = useState<Step | null>(null), [problem, setProblem] = useState(''), [news, setNews] = useState(''), [done, setDone] = useState<Moment | null>(null), [trip, setTrip] = useState<Trip | null>(null), [fresh, setFresh] = useState(false), [seen, setSeen] = useState(''), details = useRef<HTMLDivElement>(null), folding = useRef<{ timer?: ReturnType<typeof setTimeout>; fold?: Animation }>({});
-  const [told, setHeld] = useState<Balances | null>(null), [moved, setMoved] = useState<Moved | null>(null), held = told && counted(told, moved), [heldError, setHeldError] = useState(''), [tick, setTick] = useState(0), busy = step !== null, answered = useAnswered(), open = live.swaps[engine.chain], address = wallet?.address;
+  const [told, setHeld] = useState<Balances | null>(null), [moved, setMoved] = useState<Moved | null>(null), held = told && counted(told, moved), [heldError, setHeldError] = useState(''), [tick, setTick] = useState(0), busy = step !== null, answered = useAnswered(), open = live.swaps[engine.chain], barred = !open && live.barred && engine.chain === 'avalanche', address = wallet?.address;
   const [linked, setLinked] = useState(''), [sponsoring, setSponsoring] = useState(false), mounted = useRef(true); useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const { offer, load: loadOffer } = useOffer(engine.chain === 'avalanche', address), extra = useRef<Coin[]>([]); extra.current = offer.sponsors.map(s => s.coin); const sponsored = extra.current.map(c => c.id).join();
   const chosenNow = useRef<Coin[]>([]); chosenNow.current = [from, to];
@@ -109,7 +112,7 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
   const match = wallet?.phone ? null : sponsorFor(offer.sponsors, from.id, to.id), asked = `${from.id}|${to.id}|${entered.input}`, [worthOf, setWorthOf] = useState<{ asked: string; usd: number } | null>(null);
   const rates = live.fees[engine.chain], normal = feeFor(from.id, to.id, rates), house = !!rates && isFree(from.id, to.id) ? HOUSE : null, bps = bpsFor(from.id, to.id, offer);
   const over = !!match && worthOf?.asked === asked && worthOf.usd * DOLLAR > most(match, bps), sponsor = over ? null : match, payer = sponsor ?? house, fee = sponsor ? null : normal;
-  const { quote, error: noPrice, loading, retry } = usePrice(engine, { from, to, input: entered.input, wallet: address, slippageBps: slip, fee }, busy || fresh || picking !== null);
+  const { quote, error: noPrice, loading, retry } = usePrice(engine, { from, to, input: barred ? null : entered.input, wallet: address, slippageBps: slip, fee }, busy || fresh || picking !== null);
   useEffect(() => { if (!quote || !match) return; const usd = measured(from.id, to.id) === 'from' ? quote.inputUsd : quote.outputUsd && quote.outputUsd * 10_000 / (10_000 - quote.ourFeeBps); if (usd) setWorthOf({ asked, usd }); }, [quote]);
   const settled = useCallback((message: string) => { setNews(message); setTick(n => n + 1); }, []), earlier = useOpen(engine, address, busy, settled);
   const balance = held?.of(from), short = balance !== undefined && entered.input !== null && entered.input > balance, lost = quote ? loss(quote) : null, steep = lost !== null && lost > IMPACT.stop;
@@ -156,10 +159,10 @@ export function SwapDesk({ engine, live, wallet, look, onConnect, away = false }
     } catch (error) { if (hold && !(error instanceof SwapError && error.sent)) { releaseFee(hold); setTimeout(loadOffer, 600); } if (mounted.current) setProblem(error instanceof SwapError ? error.message : 'Something went wrong before anything was sent. Try again.'); }
     finally { if (mounted.current) { setStep(null); setTrip(null); setTick(n => n + 1); for (const ms of [4000, 12_000]) setTimeout(() => { if (mounted.current) setTick(n => n + 1); }, ms); earlier.look(); retry(); } }
   }
-  const main = !open ? { text: answered ? 'Swaps open soon' : wallet ? 'Enter an amount' : 'Connect wallet', off: true } : busy ? { text: STEPS[step!], off: true } : fresh ? { text: 'Done', off: true } : !wallet ? { text: 'Connect wallet', off: false, run: onConnect } : earlier.first ? { text: 'Checking your last swap…', off: true }
+  const main = !open ? { text: barred ? 'Not available in your country' : answered ? 'Swaps open soon' : wallet ? 'Enter an amount' : 'Connect wallet', off: true } : busy ? { text: STEPS[step!], off: true } : fresh ? { text: 'Done', off: true } : !wallet ? { text: 'Connect wallet', off: false, run: onConnect } : earlier.first ? { text: 'Checking your last swap…', off: true }
     : !text.trim() ? { text: 'Enter an amount', off: true } : entered.error ? { text: 'Check the amount', off: true } : short ? { text: `Not enough ${from.symbol}`, off: true } : noPrice ? { text: 'No price', off: true } : !quote || quote.rough ? { text: 'Getting the best price…', off: true }
     : quote.problem ? { text: 'Cannot swap yet', off: true } : noFee ? { text: 'Not enough AVAX for the fee', off: true } : steep && !sure ? { text: 'Confirm the loss first', off: true } : { text: `Swap ${from.symbol} for ${to.symbol}`, off: false, run: swap };
-  const hint = fresh ? '' : problem || news || entered.error || noPrice || (quote?.problem ?? '') || heldError || (!open && answered ? 'You can look at live prices already. Swapping is not switched on yet.' : '');
+  const hint = fresh ? '' : problem || news || entered.error || noPrice || (quote?.problem ?? '') || heldError || (barred ? `KyberSwap does not offer Avalanche swaps where you are.${live.swaps.solana ? ' You can swap on Solana.' : ''}` : !open && answered ? 'You can look at live prices already. Swapping is not switched on yet.' : '');
   const paid = !!payer && !!quote && !main.off;
   const tagged = new Set(offer.sponsors.filter(s => s.left > 0 && s.room > 0).map(s => s.coin.id)), boss = !!address && !!offer.receiver && address.toLowerCase() === offer.receiver.toLowerCase();
   const free = (s: Sponsor) => { reset(); setSeen(''); setFrom(s.coin.id === engine.start[0].id ? engine.start[1] : engine.start[0]); setTo(coins.find(c => c.id === s.coin.id) ?? s.coin); };

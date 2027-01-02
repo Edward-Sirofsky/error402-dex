@@ -18,7 +18,7 @@ export function NetworkSelector({ network, onChange, disabled = false }: {
   const live = useLive(), answered = useAnswered(), ids = all.filter(id => id !== 'solana-devnet' || id === network || live.packs.devnet || import.meta.env.DEV);
   const [open, setOpen] = useState(false), [at, setAt] = useState(ids.indexOf(network)), id = useId();
   const box = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null), list = useRef<HTMLUListElement>(null);
-  const current = networks[network], waits = (id: NetworkId) => !answered && 'chain' in networks[id], badge = (id: NetworkId) => { const n = networks[id]; return 'chain' in n && answered && !live.swaps[n.chain] ? 'Soon' : n.badge; };
+  const current = networks[network], waits = (id: NetworkId) => !answered && 'chain' in networks[id], badge = (id: NetworkId) => { const n = networks[id]; return 'chain' in n && answered && !live.swaps[n.chain] ? live.barred && n.chain === 'avalanche' ? 'Not here' : 'Soon' : n.badge; };
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   useEffect(() => {
     if (!open) return;

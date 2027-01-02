@@ -4,8 +4,8 @@ Your agentic DEX, in open beta at [beta.error402.io](https://beta.error402.io). 
 packs, battle, send gifts, and keep your coins in the 402 wallet for Android. Claude and Codex can prepare trades for you to
 approve, and trade by themselves with a practice wallet inside your limits.
 
-**Swaps on Solana use real money and have not been audited by an outside party.** Swaps on Avalanche, real card packs and
-sponsored swaps are built and stay switched off until the operator turns them on. The zkSYS testnet part (chain ID 57057)
+**Swaps on Solana and Avalanche use real money and have not been audited by an outside party.** Real card packs and sponsored
+swaps are built and stay switched off until the operator turns them on. The zkSYS testnet part (chain ID 57057)
 runs on unmodified Uniswap V2 contracts and a wrapped native test token, with test assets only.
 
 ## What is in this repository
@@ -78,6 +78,8 @@ Visitors sign in their own wallet, and before it opens the page checks the trans
 - **Packs:** the payment is exactly the price and can only reach the card shop. A paid pack that did not open, for example
   after a lost connection, stays on the page until it is opened or refunded.
 - **Sales:** the same trial run has to show the offered USDC arriving before the card may leave the wallet.
+
+KyberSwap does not offer its swaps in some countries, so Avalanche swaps stay closed there (`packages/markets/src/live.ts`).
 
 Nothing is on sale until the operator sets these. Without them the hosted website shows prices and demo packs only:
 
