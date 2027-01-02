@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import worker, { tooMany } from '../hosting/worker';
+import worker, { makesTooMany, tooMany, visitorOf } from '../hosting/worker';
 import routes from '../public/_routes.json?raw';
 
 const env = { ASSETS: { fetch: async () => new Response('page') } }, context = { waitUntil: () => {} };
@@ -57,4 +57,16 @@ it('tells agents what is switched on right now, with our fee', async () => {
 });
 it('tells Android which app may open gift links, without a detour', async () => {
   const answer = await ask('/.well-known/assetlinks.json'); expect(answer.status).toBe(200); expect(answer.headers.get('content-type')).toContain('application/json'); expect(await answer.json()).toEqual([expect.objectContaining({ target: expect.objectContaining({ package_name: 'io.error402.wallet' }) })]); expect(JSON.parse(routes).include).toContain('/.well-known/assetlinks.json');
+});
+it('counts one person with a whole block of addresses as one', () => {
+  const who = (ip: string) => visitorOf(new Request('https://beta.error402.io/', { headers: { 'cf-connecting-ip': ip } })); expect(who('203.0.113.9')).toBe('203.0.113.9');
+  expect(who('2001:db8:1:2::1')).toBe('2001:db8:1:2'); expect(who('2001:0db8:0001:0002:ffff:1:2:3')).toBe('2001:db8:1:2'); expect(who('2001:db8::5')).toBe('2001:db8:0:0'); expect(who('2001:db8:1:3::1')).not.toBe(who('2001:db8:1:2::1')); expect(visitorOf(new Request('https://beta.error402.io/'))).toBe('unknown');
+});
+it('lets nobody fill the database with rooms, battles or gifts, and never slows down the guests', async () => {
+  const post = (body: unknown) => new Request('https://beta.error402.io/api/rumble', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }), make = (at: number, who = 'm1') => makesTooMany(post({ do: 'make', pack: 'x' }), who, 'room', at);
+  for (let i = 0; i < 20; i++) expect(await make(5_000_000)).toBe(false); expect(await make(5_000_000)).toBe(true); expect(await make(5_000_000, 'm2')).toBe(false); expect(await make(5_070_000)).toBe(false); expect(await makesTooMany(post('{"do":"m\\u0061ke"}'), 'm3', 'room', 1)).toBe(false);
+  // Slowly, one every ten seconds: an hour holds no more than sixty.
+  let made = 0; for (let i = 0; i < 300; i++) if (!await make(20_000_000 + i * 10_000, 'm4')) made++; expect(made).toBeLessThanOrEqual(60);
+  for (let i = 0; i < 300; i++) expect(await makesTooMany(post({ do: 'join', id: 'x' }), 'm1', 'room', 5_000_000)).toBe(false); expect(await makesTooMany(post('not json'), 'm1', 'room')).toBe(false); expect(await makesTooMany(new Request('https://beta.error402.io/api/rumble'), 'm1', 'room')).toBe(false);
+  const hidden = '{"do":"m\\u0061ke"}'; for (let i = 0; i < 19; i++) await makesTooMany(post(hidden), 'm3', 'room', 1); expect(await makesTooMany(post(hidden), 'm3', 'room', 1)).toBe(true);
 });

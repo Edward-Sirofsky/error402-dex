@@ -9,9 +9,11 @@ import { isAmount, label, MAX_FEE_BPS, MAX_SLIPPAGE_BPS, number, readJson, BusyE
 
 const SWAP = 'https://api.jup.ag/swap/v2', DATA = 'https://lite-api.jup.ag', TIMEOUT = 12_000;
 export const ICON_HOST = 'https://static.datapi.jup.ag/';
-export const SOL: Coin = { id: WRAPPED_SOL, symbol: 'SOL', name: 'Solana', decimals: 9, icon: null, verified: true, native: true, price: null, change: null, liquidity: null, volume: null, program: PROGRAM.token };
-export const USDC: Coin = { id: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', symbol: 'USDC', name: 'USD Coin', decimals: 6, icon: null, verified: true, native: false, price: null, change: null, liquidity: null, volume: null, program: PROGRAM.token };
-export const USDT: Coin = { ...USDC, id: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', symbol: 'USDT', name: 'USDT' };
+/** The logos of the three coins everybody starts with, so they are there even when Jupiter's list is slow. */
+const logo = (file: string) => `${ICON_HOST}token-icons/${file}.webp`;
+export const SOL: Coin = { id: WRAPPED_SOL, symbol: 'SOL', name: 'Solana', decimals: 9, icon: logo('79a96c7b893fd899512411dd07a8adf6f9e26dd135989f51d46ddb50f0b8bb6c'), verified: true, native: true, price: null, change: null, liquidity: null, volume: null, program: PROGRAM.token };
+export const USDC: Coin = { id: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', symbol: 'USDC', name: 'USD Coin', decimals: 6, icon: logo('6c4e5669d2a438653105399865445682e4a6cb51e19e1e61dc97578cd27bb9b2'), verified: true, native: false, price: null, change: null, liquidity: null, volume: null, program: PROGRAM.token };
+export const USDT: Coin = { ...USDC, id: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', symbol: 'USDT', name: 'USDT', icon: logo('36574a5ee2cd469e059d070180985e59fbd57c82a54ea95763fab39973174100') };
 /** The coins in the list. Every other coin is found by searching for it. Prices come from Jupiter. */
 export const POPULAR = [SOL, USDC, USDT].map(c => c.id);
 

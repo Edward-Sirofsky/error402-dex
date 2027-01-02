@@ -45,17 +45,33 @@ function using(db: Env['DB']) {
   return parts = { db, wallets, battles: db && createBattles({ packs, open: () => d1(db) }), rooms, gifts: db && createGifts({ packs, open: () => d1(db), bought: till.bought, ended: rooms?.ended }), sponsors: db && createSponsors({ settings: () => settings, open: () => d1(db) }), spending: db && createSpending({ settings: () => settings, open: () => d1(db), sale: till.sale }), pairs: db && createPairs({ open: () => d1(db) }), agent: createAgentEndpoint({ hosts: HOSTS, packs, agent: wallets?.agent, live: () => readLive(settings), get: kyber }) };
 }
 
+/** Who is calling. With the newer kind of address one person has billions of them, which all start with the same four parts. */
+export function visitorOf(request: Request): string {
+  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown'; if (!ip.includes(':')) return ip;
+  const [start = '', end] = ip.toLowerCase().split('::'), parts = (t: string) => t ? t.split(':') : [], front = parts(start), back = parts(end ?? '');
+  return [...front, ...(end === undefined ? [] : Array<string>(Math.max(0, 8 - front.length - back.length)).fill('0')), ...back].slice(0, 4).map(x => x.replace(/^0+(?=.)/, '')).join(':');
+}
 /** Calls per visitor and minute, counted in this copy of the Worker. It slows a runaway agent; it is not a firewall. */
-const LIMIT = 90, seen = new Map<string, { from: number; calls: number }>();
-export function tooMany(visitor: string, now = Date.now(), limit = LIMIT): boolean {
+const LIMIT = 90, HOUR = 3_600_000, seen = new Map<string, { from: number; calls: number }>();
+export function tooMany(visitor: string, now = Date.now(), limit = LIMIT, span = 60_000): boolean {
   const last = seen.get(visitor);
-  if (!last || now - last.from > 60_000) { if (seen.size > 5000) seen.clear(); seen.set(visitor, { from: now, calls: 1 }); return false; }
+  if (!last || now - last.from > span) { if (seen.size > 5000) seen.clear(); seen.set(visitor, { from: now, calls: 1 }); return false; }
   return ++last.calls > limit;
+}
+
+/**
+ * Rooms, battles and gifts are written down with their whole deck, so a script that makes thousands of them would fill the
+ * database for everybody. Joining, opening and playing are not counted here.
+ */
+export async function makesTooMany(request: Request, visitor: string, kind: string, now = Date.now()): Promise<boolean> {
+  if (request.method !== 'POST') return false; const text = await request.clone().text(); if (text.length > 4000) return false;
+  let what: unknown; try { what = (JSON.parse(text) as { do?: unknown } | null)?.do; } catch { return false; }
+  return what === 'make' && (tooMany(`make ${kind} ${visitor}`, now, 20) || tooMany(`hour ${kind} ${visitor}`, now, 60, HOUR));
 }
 
 export default {
   async fetch(request: Request, env: Env, context: Context): Promise<Response> {
-    const url = new URL(request.url), visitor = request.headers.get('cf-connecting-ip') ?? 'unknown', slowDown = () => Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
+    const url = new URL(request.url), visitor = visitorOf(request), slowDown = () => Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
     settings = env;
     // The largest thing anybody sends here is the picture of a shared pull. Anything bigger is refused before it is read.
     if (Number(request.headers.get('content-length') ?? 0) > 700_000) return Response.json({ error: 'Too large.' }, { status: 413 });
@@ -69,25 +85,26 @@ export default {
     }
     if (url.pathname === ENDPOINT || url.pathname.startsWith(`${ENDPOINT}/`) || url.pathname === WALLET_API) {
       const { agent, wallets } = using(env.DB);
-      if (tooMany(request.headers.get('cf-connecting-ip') ?? 'unknown')) return Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
+      if (tooMany(visitor)) return Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
       if (url.pathname === WALLET_API) return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await wallets?.api(request) ?? Response.json({ error: 'Agent wallets are not switched on at this address yet.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
       return await agent(request) ?? new Response('Not found', { status: 404 });
     }
     if (url.pathname === BATTLE_API) {
       // Counted apart from the agents: a page that waits for a friend asks every second, and at an event a room shares one address.
-      if (tooMany(`battle ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`, Date.now(), 900)) return Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
+      if (tooMany(`battle ${visitor}`, Date.now(), 900) || await makesTooMany(request, visitor, 'battle')) return slowDown();
       return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await using(env.DB).battles?.(request) ?? Response.json({ error: 'Private battles are not switched on at this address yet. You can battle bots.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
     }
     if (url.pathname === ROOM_API) {
       // A whole room at an event shares one address, so this leaves room for a few hundred people.
-      if (tooMany(`room ${visitor}`, Date.now(), 6000)) return slowDown();
+      if (tooMany(`room ${visitor}`, Date.now(), 6000) || await makesTooMany(request, visitor, 'room')) return slowDown();
       return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await using(env.DB).rooms?.(request) ?? Response.json({ error: 'Rooms are not switched on at this address yet. You can battle bots.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
     }
     if (url.pathname === GIFT_API || url.pathname === RIP_API || url.pathname.startsWith(`${RIP_API}/`)) {
       // At an event a whole room shares one address, so opening gifts has a lot of room. Storing pictures has less.
       // A campaign site asks for all its people from one address, so its questions are counted apart from everybody's gifts.
       const [kind, most] = url.pathname === OPENED_API ? ['opened', 120] as const : url.pathname !== RIP_API ? ['gift', 900] as const : request.method === 'POST' ? ['share', 60] as const : url.searchParams.has('wallet') ? ['wallet', 900] as const : ['gift', 900] as const;
-      if (tooMany(`${kind} ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`, Date.now(), most)) return Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
+      // Only the newest shared pulls are kept, so nobody may push everybody else's out within an hour.
+      if (tooMany(`${kind} ${visitor}`, Date.now(), most) || kind === 'share' && tooMany(`hour share ${visitor}`, Date.now(), 250, HOUR) || url.pathname === GIFT_API && await makesTooMany(request, visitor, 'gift')) return slowDown();
       return !HOSTS.includes(url.host) ? new Response('Not found', { status: 404 }) : await using(env.DB).gifts?.api(request) ?? Response.json({ error: 'Gifts are not switched on at this address yet.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
     }
     if (url.pathname === SPONSOR_API || url.pathname === LOGO_API) {
@@ -114,14 +131,14 @@ export default {
       for (const name of ['etag', 'content-length', 'last-modified']) headers.delete(name); headers.set('cache-control', 'no-cache');
       const html = await page.text(); return new Response(about ? withPreview(html, about) : html, { status: page.status, headers });
     }
-    if (url.pathname === COIN_API) return tooMany(`coins ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`) ? Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } }) : (await coins(request))!;
+    if (url.pathname === COIN_API) return tooMany(`coins ${visitor}`) ? Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } }) : (await coins(request))!;
     if (url.pathname === CHARTS_API && tooMany(`charts ${visitor}`, Date.now(), 120)) return slowDown();
     if (url.pathname === NFT_API && tooMany(`nft ${visitor}`, Date.now(), 240)) return slowDown();
     if (url.pathname !== CHARTS_API && url.pathname !== NFT_API && !url.pathname.startsWith('/api/packs/')) return env.ASSETS.fetch(request);
     const store = request.method === 'GET' ? (globalThis.caches as unknown as { default?: Cache } | undefined)?.default : undefined;
     const kept = await store?.match(request); if (kept) return kept;
     const answer = await (url.pathname === CHARTS_API ? charts : url.pathname === NFT_API ? nft : packs)(request) ?? new Response('Not found', { status: 404 });
-    if (store && answer.status === 200) context.waitUntil(store.put(request, answer.clone()));
+    if (store && answer.status === 200 && !/no-store/.test(answer.headers.get('cache-control') ?? '')) context.waitUntil(store.put(request, answer.clone()).catch(() => {}));
     return answer;
   },
 };

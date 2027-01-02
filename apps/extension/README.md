@@ -28,6 +28,11 @@ the public addresses, a swap, or a step on the test network. Every question open
 only names the coins and the amount: the wallet gets its own price, makes its own checks and asks its owner. It never signs something
 the website made on a network with real money, and it never signs plain messages.
 
+The window opens by itself, so a yes only counts after a moment in which nobody clicked. Fast clicking on the website can never
+approve something that appears under the mouse.
+
+NFTs work as in the phone app, see [there](../wallet/README.md#nfts).
+
 ## Where things are
 
 The rules, networks and payments are those of the phone wallet (`apps/wallet/src/core`, `net` and `state`). `swap.mjs` puts the

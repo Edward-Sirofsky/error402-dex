@@ -15,7 +15,8 @@ const MANY = parseAbi(['function balanceOf(address owner, uint256 id) view retur
 export type Signer = (tx: EvmTransaction) => Promise<{ raw: Hex; hash: Hex }>;
 /** Nothing this app does needs more than this. A wrong answer from the network can never empty the wallet through fees. */
 const MOST_GAS = 3_000_000n, MOST_PAYMENT_GAS = 400_000n;
-export const evmClient = (net: EvmNet): PublicClient => createPublicClient({ chain: EVM[net].chain, transport: fallback(EVM[net].rpc.map(url => http(url, { timeout: 15_000 }))), batch: { multicall: true } }) as PublicClient;
+// `ccipRead` would let any contract make this app call a web address of its choice, and so learn where its user is.
+export const evmClient = (net: EvmNet): PublicClient => createPublicClient({ ccipRead: false, chain: EVM[net].chain, transport: fallback(EVM[net].rpc.map(url => http(url, { timeout: 15_000 }))), batch: { multicall: true } }) as PublicClient;
 const said = (error: unknown) => `${(error as { shortMessage?: string }).shortMessage ?? ''} ${(error as { details?: string }).details ?? ''} ${(error as Error).message ?? ''}`;
 export function evmPayments(net: EvmNet, client: PublicClient = evmClient(net)) {
   const { name, symbol, most: mostPrice, id: chainId } = EVM[net], quiet = `The ${name} network did not answer. Try again in a moment.`;

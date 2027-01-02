@@ -29,11 +29,21 @@ export function Asked() {
   return now.what.do === 'connect' ? <ConnectAsk key={now.key} ask={now} there={there} onClose={close}/> : now.what.do === 'swap' ? <SwapAsk key={now.key} ask={now as Of<'swap'>} there={there} onClose={close}/> : <TestAsk key={now.key} ask={now as Of<'test'>} there={there} onClose={close}/>;
 }
 const Gone = ({ onClose }: { onClose: () => void }) => <Page title="No longer needed" center foot={<Main title="Close" onClick={onClose}/>}><p className="quiet mid">{LATE}</p></Page>;
+/**
+ * This window opens by itself, so it can appear right under somebody who is clicking away on the website. A yes only counts
+ * after a short calm: the button was there for a moment, and nobody was clicking just before.
+ */
+const CALM = 650;
+function useCalm(ready: boolean): (run: () => void) => () => void {
+  const last = useRef(Infinity); useEffect(() => { last.current = ready ? performance.now() : Infinity; }, [ready]);
+  useEffect(() => { const again = () => { last.current = Math.max(last.current, performance.now()); }; window.addEventListener('focus', again); return () => window.removeEventListener('focus', again); }, []);
+  return run => () => { const now = performance.now(), calm = now - last.current >= CALM; if (last.current !== Infinity) last.current = now; if (calm) run(); };
+}
 const host = (origin: string) => origin.replace(/^https?:\/\//, '');
 function ConnectAsk({ ask, there, onClose }: { ask: Entry; there: boolean; onClose: () => void }) {
   const [done, setDone] = useState(false), [problem, setProblem] = useState<string | null>(null); useEffect(() => { if (!done) return; const t = setTimeout(onClose, 900); return () => clearTimeout(t); }, [done]);
-  if (!there && !done) return <Gone onClose={onClose}/>;
-  return <Page title="Connect" center foot={<><Main title="Connect" {...(done ? { done: 'Connected' } : {})} onClick={() => void allow(ask).then(() => setDone(true), e => setProblem((e as Error).message))}/><Btn title="Say no" disabled={done} onClick={onClose}/></>}><div className="x-hero" style={{ gap: 12 }}><Mark size={92} open={done}/><Big text={host(ask.origin)} size={27} room={330}/><p className="quiet">wants to use this wallet</p></div>
+  const calm = useCalm(!done); if (!there && !done) return <Gone onClose={onClose}/>;
+  return <Page title="Connect" center foot={<><Main title="Connect" {...(done ? { done: 'Connected' } : {})} onClick={calm(() => void allow(ask).then(() => setDone(true), e => setProblem((e as Error).message)))}/><Btn title="Say no" disabled={done} onClick={onClose}/></>}><div className="x-hero" style={{ gap: 12 }}><Mark size={92} open={done}/><Big text={host(ask.origin)} size={27} room={330}/><p className="quiet">wants to use this wallet</p></div>
     <div className="x-pane"><Fact name="It can see">Your public addresses</Fact><Fact name="It can ask for">Swaps</Fact><Fact name="Without your yes" tone="up">Nothing</Fact></div>{problem && <Note tone="down">{problem}</Note>}</Page>;
 }
 /** Runs what was approved and tells the website how it went. `run` gets the last check before anything is signed. */
@@ -60,6 +70,7 @@ function SwapAsk({ ask, there, onClose }: { ask: Of<'swap'>; there: boolean; onC
   const blind = !m[chain].at; useEffect(() => { if (!blind) return; const t = setInterval(() => void refresh(chain), 4000); return () => clearInterval(t); }, [blind, chain]);
   const [from, to] = (coins ?? ENGINES[chain].start).map(x => fresh(m, chain, x)) as [Coin, Coin], fee = feeFor(from.id, to.id, live.fees[chain]), free = !!live.fees[chain] && isFree(from.id, to.id), held = m[chain].of(from), { quote, error } = usePrice(chain, { from, to, input: coins ? input : null, wallet: chain === 'avalanche' ? me?.evm ?? '' : me?.solana ?? '', slippageBps: w.slippageBps, fee }, !!run.ended);
   const native = m[chain].list.find(h => h.coin.native)?.coin ?? m.coins[chain].find(x => x.native), lost = quote ? lossOf(quote) : null, steep = lost !== null && lost > IMPACT.stop, whole = quote ? totalFee(quote, native) : null, strange = !!coins && !to.verified, open = (SWAPS as readonly string[]).includes(chain) && live.swaps[chain];
+  const why = !open ? 'Swaps open soon' : problem || error ? 'No price' : !quote ? 'Getting the best price' : !m[chain].at ? 'Looking at your balance' : held < input ? `Not enough ${from.symbol}` : quote.problem ? 'Cannot swap yet' : (steep || strange) && !sure ? 'Confirm it first' : null, calm = useCalm(why === null);
   const end = run.ended, busy = end?.state === 'busy', done = end?.state === 'done'; if (end && !busy && !done) return <Lost end={end} title={end.state === 'open' ? 'Not confirmed yet' : 'Not swapped'} chain={chain} onClose={onClose}/>;
   if (!there && !end) return <Gone onClose={onClose}/>;
   const go = () => run.start(async yes => {
@@ -67,8 +78,7 @@ function SwapAsk({ ask, there, onClose }: { ask: Of<'swap'>; there: boolean; onC
     const big = `${nice(quote.output, to.decimals)} ${to.symbol}`, r = await swap(quote, fee, (s: Step) => { yes(); if (s === 'sending') answer(ask, { do: 'sent', n: w.n }); run.show({ state: 'busy', big, text: `${TOLD[s]}…` }); });
     return { state: 'done', big: r.received ? `${nice(r.received, to.decimals)} ${to.symbol}` : big, text: '', id: r.id, paid: r.paid ?? quote.input, received: r.received ?? null, free };
   });
-  const why = !open ? 'Swaps open soon' : problem || error ? 'No price' : !quote ? 'Getting the best price' : !m[chain].at ? 'Looking at your balance' : held < input ? `Not enough ${from.symbol}` : quote.problem ? 'Cannot swap yet' : (steep || strange) && !sure ? 'Confirm it first' : null;
-  return <Page title={busy ? 'Swapping' : done ? 'Swapped' : 'Your website asks'} foot={<><Main title={busy ? end?.text ?? 'Swapping…' : why ?? 'Swap'} busy={busy} {...(done ? { done: 'Swapped' } : {})} disabled={!end && why !== null} onClick={() => { if (done) onClose(); else void go(); }}/><Second end={end} chain={chain} onClose={onClose}/></>}>
+  return <Page title={busy ? 'Swapping' : done ? 'Swapped' : 'Your website asks'} foot={<><Main title={busy ? end?.text ?? 'Swapping…' : why ?? 'Swap'} busy={busy} {...(done ? { done: 'Swapped' } : {})} disabled={!end && why !== null} onClick={done ? onClose : calm(() => void go())}/><Second end={end} chain={chain} onClose={onClose}/></>}>
     <div className="x-hero" style={{ paddingTop: 20 }}><div style={{ display: 'flex', gap: 10, marginBottom: 6 }}><CoinIcon coin={from} size={50}/><CoinIcon coin={to} size={50}/></div><p className="quiet num">{coins ? `Swap ${nice(input, from.decimals)} ${from.symbol} for about` : 'Looking up the coins'}</p><Big size={32} text={done && end?.big ? end.big : quote && coins ? `${nice(quote.output, to.decimals)} ${to.symbol}` : '…'}/><p className="muted num">{quote?.outputUsd ? dollars(quote.outputUsd) : quote && to.price ? dollars(worth(to, quote.output)) : ' '}</p></div>
     {done && <Paid {...(end?.free ? { by: 'Paid by error402' } : {})}/>}{(problem ?? error) && <Note tone="down">{problem ?? error}</Note>}{quote?.problem && <Note tone="warn">{quote.problem}</Note>}
     {quote && lost !== null && lost > IMPACT.warn && <Note tone={steep ? 'down' : 'warn'}><strong>{`You lose ${(lost * 100).toFixed(1)}% on this swap`}</strong></Note>}{coins?.filter(x => !x.verified).map(x => <Note key={x.id} tone="warn">{`${x.symbol} is on no list of checked coins. Only swap it if you know it.`}</Note>)}
@@ -76,9 +86,9 @@ function SwapAsk({ ask, there, onClose }: { ask: Of<'swap'>; there: boolean; onC
     {quote && coins && <div className="x-pane"><Fact name="You pay">{`${nice(input, from.decimals)} ${from.symbol}`}</Fact><Fact name="You get at least">{`${nice(quote.minimum, to.decimals)} ${to.symbol}`}</Fact><Fact name="Total fee" tone={free ? 'up' : ''}>{whole !== null ? dollars(whole) : quote.feeBps ? `${quote.feeBps / 100}% + network` : 'Network fee only'}</Fact><NetFact net={chain}/><Fact name="Website">{host(ask.origin)}</Fact></div>}</Page>;
 }
 function TestAsk({ ask, there, onClose }: { ask: Of<'test'>; there: boolean; onClose: () => void }) {
-  const w = ask.what, run = useRun(ask), title = NAMES.get(w.data.slice(0, 10) as `0x${string}`) ?? 'Use a contract', coin = INFO.zksys.coin, value = BigInt(w.value);
+  const w = ask.what, run = useRun(ask), title = NAMES.get(w.data.slice(0, 10) as `0x${string}`) ?? 'Use a contract', coin = INFO.zksys.coin, value = BigInt(w.value), calm = useCalm(true);
   const end = run.ended, busy = end?.state === 'busy', done = end?.state === 'done'; if (end && !busy && !done) return <Lost end={{ ...end, big: title }} title={end.state === 'open' ? 'Not confirmed yet' : 'Not sent'} chain="zksys" onClose={onClose}/>;
   if (!there && !end) return <Gone onClose={onClose}/>;
   const go = () => run.start(async yes => { const id = await practice(w, title, () => { yes(); run.show({ state: 'busy' }); }, i => answer(ask, { do: 'sent', n: w.n, id: i })); return { state: 'done', id }; });
-  return <Page title={busy ? 'Sending' : done ? 'Done' : 'Your website asks'} center foot={<><Main title={busy ? 'Sending…' : 'Approve'} busy={busy} {...(done ? { done: 'Approved' } : {})} onClick={() => { if (done) onClose(); else void go(); }}/><Second end={end} chain="zksys" onClose={onClose}/></>}><div className="x-hero" style={{ gap: 11, padding: '12px 0' }}><NetIcon net="zksys" size={54}/><strong className="wide" style={{ fontSize: 24, lineHeight: 1.15 }}>{title}</strong><p className="warn">Test network. These coins are worth nothing.</p></div><div className="x-pane">{value > 0n && <Fact name="You pay">{`${nice(value, coin.decimals)} ${coin.symbol}`}</Fact>}<Fact name="Contract">{short(w.to)}</Fact><Fact name="From">{short(owner().evm)}</Fact><Fact name="Website">{host(ask.origin)}</Fact></div></Page>;
+  return <Page title={busy ? 'Sending' : done ? 'Done' : 'Your website asks'} center foot={<><Main title={busy ? 'Sending…' : 'Approve'} busy={busy} {...(done ? { done: 'Approved' } : {})} onClick={done ? onClose : calm(() => void go())}/><Second end={end} chain="zksys" onClose={onClose}/></>}><div className="x-hero" style={{ gap: 11, padding: '12px 0' }}><NetIcon net="zksys" size={54}/><strong className="wide" style={{ fontSize: 24, lineHeight: 1.15 }}>{title}</strong><p className="warn">Test network. These coins are worth nothing.</p></div><div className="x-pane">{value > 0n && <Fact name="You pay">{`${nice(value, coin.decimals)} ${coin.symbol}`}</Fact>}<Fact name="Contract">{short(w.to)}</Fact><Fact name="From">{short(owner().evm)}</Fact><Fact name="Website">{host(ask.origin)}</Fact></div></Page>;
 }

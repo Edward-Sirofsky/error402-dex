@@ -24,6 +24,17 @@ Packs, battles, gifts and agents are the pages of the website, shown inside the 
 - Payments and swaps are checked against what is on the screen before they are signed, and tried out first where the network
   allows it.
 
+## NFTs
+
+The wallet page shows the NFTs of Solana, Avalanche and Ethereum, and each of them can be sent to somebody. Anybody can send an
+NFT to anybody, so everything in one counts as written by a stranger:
+
+- Names and texts are cleaned, and links in them are never shown as links. Pictures come through a picture service and details
+  through an open archive or our own server, so its maker does not learn who looked at it.
+- What looks like bait, and on Avalanche and Ethereum whatever a stranger put there, waits under "Hidden" without its picture and text.
+- A gift is built here from what the network says about the NFT, read back, and tried out without sending. If more than this one
+  NFT and the network fee would leave, or it would not arrive, nothing is signed.
+
 ## QR codes
 
 The app makes and reads the links that other wallets use: BIP21 for Bitcoin, EIP-681 for Ethereum, Avalanche and zkSYS, and

@@ -128,7 +128,7 @@ export const worth = (coin: Coin, amount: bigint): number => (coin.price ?? 0) *
 
 /** With a partner key, prices come through our own server. */
 const kyber = viaRelay(() => liveNow().relay);
-const chain = createPublicClient({ chain: avalanche, transport: http(AVALANCHE.rpc, { timeout: 15_000 }), batch: { multicall: true } });
+const chain = createPublicClient({ ccipRead: false, chain: avalanche, transport: http(AVALANCHE.rpc, { timeout: 15_000 }), batch: { multicall: true } });
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 async function priced(coins: Coin[]): Promise<Coin[]> {
   const wrapped = AVALANCHE_COINS.find(c => c.symbol === 'WAVAX')!.id, id = (c: Coin) => (c.native ? wrapped : c.id).toLowerCase();
