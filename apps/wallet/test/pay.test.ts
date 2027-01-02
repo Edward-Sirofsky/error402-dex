@@ -12,7 +12,7 @@ import type { Coin } from '../../../packages/markets/src/types';
 import { bitcoinAddress, evmAddress, solanaAddress } from '../src/core/keys';
 import { signEvm, signSolana, type EvmTransaction } from '../src/core/sign';
 import { groups, isWallet, lookalike, readAddress, short } from '../src/net/address';
-import { dollars, nice, readAmount } from '../src/net/amount';
+import { dollars, have, nice, readAmount } from '../src/net/amount';
 import { bitcoinPayments, isBitcoin, mostOf, plan, signBitcoin, type Piece } from '../src/net/bitcoin';
 import { evmPayments } from '../src/net/evm';
 import { BTC, ETH, ETHEREUM_COINS } from '../src/net/networks';
@@ -136,6 +136,6 @@ describe('addresses and amounts', () => {
   it('splits and shortens addresses', () => { expect(groups(me).join('')).toBe(me); expect(groups(me)[0]).toBe('0x'); expect(groups(sol).join('')).toBe(sol); expect(short(me)).toBe(`${me.slice(0, 6)}…${me.slice(-4)}`); });
   it('never rounds what is sent, and only ever shows less', () => {
     expect(readAmount('0,5', 6)).toBe(500_000n); expect(readAmount('.5', 6)).toBe(500_000n); expect(readAmount('1.', 6)).toBe(1_000_000n); for (const t of ['', '0', '1.0000001', '1e5', '-1', '1,000.5', 'abc', ' 1']) expect(readAmount(t, 6), t).toBeNull(); expect(readAmount('0.123456789012345678', 18)).toBe(123456789012345678n);
-    expect(nice(1_999_999n, 6)).toBe('1.99999'); expect(nice(1_234_567_890_000n, 6)).toBe('1,234,567.89'); expect(nice(1n, 18)).toBe('0.000000000000000001'); expect(nice(0n, 6)).toBe('0'); expect(dollars(0.001)).toBe('< $0.01'); expect(dollars(0)).toBe('$0.00');
+    expect(nice(1_999_999n, 6)).toBe('1.99999'); expect(nice(1_234_567_890_000n, 6)).toBe('1,234,567.89'); expect(nice(1n, 18)).toBe('0.000000000000000001'); expect(nice(0n, 6)).toBe('0'); expect(have(12n, 18)).toBe('< 0.00000001'); expect(have(10n ** 10n, 18)).toBe('0.00000001'); expect(have(1n, 8)).toBe('0.00000001'); expect(have(0n, 18)).toBe('0'); expect(dollars(0.001)).toBe('< $0.01'); expect(dollars(0)).toBe('$0.00');
   });
 });
