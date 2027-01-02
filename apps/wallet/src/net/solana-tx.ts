@@ -4,8 +4,8 @@ import { decode58 } from '../../../../packages/markets/src/base58';
 import { littleEndian, PROGRAM, readTransaction, tokenAccount, writeTransaction } from '../../../../packages/markets/src/sol-message';
 import { SwapError, type Coin } from '../../../../packages/markets/src/types';
 
-type Key = { address: string; signer?: boolean; writable?: boolean };
-type Step = { program: string; keys: Key[]; data: Uint8Array };
+export type Key = { address: string; signer?: boolean; writable?: boolean };
+export type Step = { program: string; keys: Key[]; data: Uint8Array };
 const le = (n: bigint, size: number) => { const out = new Uint8Array(size); for (let i = 0; i < size; i++) out[i] = Number(n >> BigInt(8 * i) & 255n); return out; };
 const join = (...parts: (Uint8Array | number[])[]) => Uint8Array.from(parts.flatMap(p => [...p]));
 const length = (n: number): number[] => { const out: number[] = []; do { out.push(n & 127 | (n > 127 ? 128 : 0)); n >>= 7; } while (n); return out; };

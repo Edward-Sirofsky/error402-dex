@@ -29,13 +29,13 @@ export const unlockByBio = async (): Promise<void> => enter(await vault.keyByBio
 export function lock(): void { session.get().ask?.closed(); if (session.get().phase === 'open') session.set({ phase: 'locked', me: null, ask: null }); }
 /** Makes a new or restored wallet and opens it. The caller wipes the entropy. */
 export async function make(entropy: Uint8Array, pin: string, written: boolean, bio: boolean): Promise<void> {
-  const me = await vault.create(entropy, pin); kept.write('written', written); for (const old of ['saved', 'log', 'added']) kept.drop(old); setBioOn(false);
+  const me = await vault.create(entropy, pin); kept.write('written', written); for (const old of ['saved', 'log', 'added', 'nfts', 'nfts.from']) kept.drop(old); setBioOn(false);
   // Turning on the face or finger can be refused by the phone or its owner. The wallet is already safe then, and the PIN works.
   if (bio) await turnOnBio(() => vault.keyByPin(pin)).catch(() => {}); session.set({ me, written, fresh: !written, saved: [], phase: 'open' });
 }
 export async function turnOnBio(open: () => Promise<Uint8Array>): Promise<void> { const key = await open(); try { await vault.bio.on(key); setBioOn(true); } finally { wipe(key); } }
 export async function turnOffBio(): Promise<void> { await vault.bio.off(); setBioOn(false); }
-export async function remove(): Promise<void> { await vault.remove(); for (const old of ['saved', 'log', 'added', 'written', 'bioOn']) kept.drop(old); try { localStorage.removeItem('error402-open-swaps'); } catch { /* nothing there */ } session.set({ phase: 'welcome', me: null, saved: [], written: false, bioOn: false, ask: null }); }
+export async function remove(): Promise<void> { await vault.remove(); for (const old of ['saved', 'log', 'added', 'nfts', 'nfts.from', 'written', 'bioOn']) kept.drop(old); try { localStorage.removeItem('error402-open-swaps'); } catch { /* nothing there */ } session.set({ phase: 'welcome', me: null, saved: [], written: false, bioOn: false, ask: null }); }
 
 /** Asks for the owner's face, finger or PIN and gives the key to `use`. It is erased whatever happens. */
 export async function withOwner<T>(why: string, pay: boolean, use: (key: Uint8Array) => Promise<T>): Promise<T> {

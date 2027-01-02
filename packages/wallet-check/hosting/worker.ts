@@ -1,4 +1,4 @@
-// The hosted half of the website on Cloudflare Pages: the agent endpoint, the pack data, coin prices, private battles, live rooms, gifts, shared pulls and the
+// The hosted half of the website on Cloudflare Pages: the agent endpoint, the pack data, coin prices, what an NFT says about itself, private battles, live rooms, gifts, shared pulls and the
 // practice agent wallets, sponsored swaps, what wallets spent, the mailbox between the 402 app and this website, and the launch switch and card shop of the main networks.
 // Everything else is a static file and never reaches this code (see public/_routes.json). It never holds a wallet key:
 // visitors sign swaps and packs in their own wallet. Main networks are off until LIVE_SWAPS or LIVE_PACKS is set (see markets/src/live.ts). Agent wallets, private battles and gifts need a D1 database bound as DB; without one the rest works and the page says they are off.
@@ -16,6 +16,8 @@ import { createGifts, type Gifts } from '../../gifts/src/service.js';
 import { CHARTS_API, createCharts } from '../../markets/src/charts.js';
 import { createRelay, RELAY_API, withKey } from '../../markets/src/kyber-relay.js';
 import { LIVE_API, liveApi, readLive, type LiveSettings } from '../../markets/src/live.js';
+import { createNftInfo, NFT_API } from '../../markets/src/nft-info.js';
+import { SOLANA_FAST } from '../../markets/src/sol-rpc.js';
 import { createTill, TILL_API } from '../../markets/src/till.js';
 import { appLinks, LINKS_FILE } from '../../pair/src/app-link.js';
 import { PAIR_API } from '../../pair/src/pair.js';
@@ -34,7 +36,7 @@ const HOSTS = ['beta.error402.io', 'error402-testnet.pages.dev'];
 
 // A Worker may not wait for a network call that belongs to another visitor, so each request makes its own.
 const packs = createPacksService({ share: false }), prices = createPrices({ share: false }), coins = coinsApi(prices);
-let settings: LiveSettings = {}; const till = createTill({ settings: () => settings }), live = liveApi(() => settings), charts = createCharts(), relay = createRelay({ settings: () => settings }), kyber = withKey(() => settings);
+let settings: LiveSettings = {}; const till = createTill({ settings: () => settings }), live = liveApi(() => settings), charts = createCharts(), nft = createNftInfo({ lists: () => settings.SOLANA_NFTS?.trim() || SOLANA_FAST }), relay = createRelay({ settings: () => settings }), kyber = withKey(() => settings);
 let parts: { db: Env['DB']; wallets?: Wallets; battles?: ReturnType<typeof createBattles>; rooms?: ReturnType<typeof createRooms>; gifts?: Gifts; sponsors?: Sponsors; spending?: Spending; pairs?: ReturnType<typeof createPairs>; agent: ReturnType<typeof createAgentEndpoint> } | undefined;
 function using(db: Env['DB']) {
   if (parts && parts.db === db) return parts;
@@ -114,10 +116,11 @@ export default {
     }
     if (url.pathname === COIN_API) return tooMany(`coins ${request.headers.get('cf-connecting-ip') ?? 'unknown'}`) ? Response.json({ error: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } }) : (await coins(request))!;
     if (url.pathname === CHARTS_API && tooMany(`charts ${visitor}`, Date.now(), 120)) return slowDown();
-    if (url.pathname !== CHARTS_API && !url.pathname.startsWith('/api/packs/')) return env.ASSETS.fetch(request);
+    if (url.pathname === NFT_API && tooMany(`nft ${visitor}`, Date.now(), 240)) return slowDown();
+    if (url.pathname !== CHARTS_API && url.pathname !== NFT_API && !url.pathname.startsWith('/api/packs/')) return env.ASSETS.fetch(request);
     const store = request.method === 'GET' ? (globalThis.caches as unknown as { default?: Cache } | undefined)?.default : undefined;
     const kept = await store?.match(request); if (kept) return kept;
-    const answer = await (url.pathname === CHARTS_API ? charts : packs)(request) ?? new Response('Not found', { status: 404 });
+    const answer = await (url.pathname === CHARTS_API ? charts : url.pathname === NFT_API ? nft : packs)(request) ?? new Response('Not found', { status: 404 });
     if (store && answer.status === 200) context.waitUntil(store.put(request, answer.clone()));
     return answer;
   },

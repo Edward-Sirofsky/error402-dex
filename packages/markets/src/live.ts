@@ -19,6 +19,8 @@ export type LiveSettings = {
   LIVE_SPONSORS?: string;
   /** "on" shows the 402 app in the list of wallets. Only set it once people can really get the app. */
   LIVE_APP?: string;
+  /** Another server that lists the NFTs of a Solana wallet, in case Jupiter's stops answering. It may hold a key and never leaves the server. */
+  SOLANA_NFTS?: string;
   /** Dollars somebody has to spend with real money before the Ember look opens. 10000 when not set. */
   EMBER_GOAL?: string;
   /** Country codes in which packs cannot be bought, such as "GB,NL". */

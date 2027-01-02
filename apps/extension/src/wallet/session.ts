@@ -42,10 +42,10 @@ export function follow(): void { chrome.storage.session.onChanged.addListener(c 
 
 /** Makes a new or restored wallet and opens it. The caller wipes the entropy. */
 export async function make(entropy: Uint8Array, password: string, written: boolean): Promise<void> {
-  const me = await vault.create(entropy, password); kept.write('written', written); for (const old of ['saved', 'log', 'added']) kept.drop(old); await chrome.storage.local.remove(SITES_KEY);
+  const me = await vault.create(entropy, password); kept.write('written', written); for (const old of ['saved', 'log', 'added', 'nfts', 'nfts.from']) kept.drop(old); await chrome.storage.local.remove(SITES_KEY);
   const key = await vault.keyByPin(password); session.set({ written, fresh: !written, saved: [] }); await enter(key); if (session.get().me?.evm !== me.evm) throw new WalletError('The wallet was not stored correctly. Remove it and try again.');
 }
-export async function remove(): Promise<void> { await vault.remove(); await hold(null); await chrome.storage.local.remove(SITES_KEY); for (const old of ['saved', 'log', 'added', 'written']) kept.drop(old); try { localStorage.removeItem('error402-open-swaps'); } catch { /* nothing there */ } session.set({ phase: 'welcome', me: null, saved: [], written: false, fresh: false, ask: null }); }
+export async function remove(): Promise<void> { await vault.remove(); await hold(null); await chrome.storage.local.remove(SITES_KEY); for (const old of ['saved', 'log', 'added', 'nfts', 'nfts.from', 'written']) kept.drop(old); try { localStorage.removeItem('error402-open-swaps'); } catch { /* nothing there */ } session.set({ phase: 'welcome', me: null, saved: [], written: false, fresh: false, ask: null }); }
 
 const byPassword = (why: string, pay: boolean) => new Promise<Uint8Array>((ok, no) => session.set({ ask: { why, pay, done: k => { session.set({ ask: null }); ok(k); }, closed: () => { session.set({ ask: null }); no(new WalletError('You closed this, so nothing was signed.', 'closed')); } } }));
 /** Gives the key to `use` and erases it whatever happens. A payment was confirmed on the screen before this is called; everything that could give the wallet away asks for the password every time. */

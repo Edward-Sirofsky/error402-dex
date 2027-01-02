@@ -51,7 +51,8 @@ export async function pay(ready: Ready, name: string | null, sending: () => void
   note({ id, chain: 'solana', kind: 'send', title, detail, at: Date.now(), state: 'waiting', wallet: ready.payment.from, to, blockhash: signed.blockhash });
   return finish(id, 'solana', () => solanaPay.send(signed.base64, id, signed.blockhash));
 }
-async function finish(id: string, chain: Net, run: () => Promise<unknown>): Promise<string> {
+/** Follows something that was sent to its end, and writes down how it went. */
+export async function finish(id: string, chain: Net, run: () => Promise<unknown>): Promise<string> {
   try { await run(); update(id, { state: 'done' }); return id; } catch (error) { if (error instanceof SwapError && !error.sent) update(id, { state: 'failed' }); throw error; } finally { void refresh(chain); }
 }
 export const approval = (q: Quote): string => `Swap ${nice(q.input, q.from.decimals)} ${q.from.symbol} for ${q.to.symbol}`;

@@ -1,6 +1,6 @@
 // Payments on Ethereum, Avalanche and zkSYS, which all work the same way, and the small bridge that lets the website's swap
 // engine use this app's own keys.
-import { createPublicClient, decodeFunctionData, encodeFunctionData, erc20Abi, fallback, getAddress, http, type Address, type Hex, type PublicClient } from 'viem';
+import { createPublicClient, decodeFunctionData, encodeFunctionData, erc20Abi, erc721Abi, fallback, getAddress, http, parseAbi, type Address, type Hex, type PublicClient } from 'viem';
 import { AVALANCHE, KYBER_ROUTER } from '../../../../packages/markets/src/kyber';
 import { SwapError, type Coin } from '../../../../packages/markets/src/types';
 import type { EvmTransaction } from '../core/sign';
@@ -8,6 +8,10 @@ import { EVM, INFO, type EvmNet } from './networks';
 
 export type Payment = { from: Address; to: Address; coin: Coin; amount: bigint };
 export type Ready = { chain: EvmNet; payment: Payment; tx: EvmTransaction; /** The most the network can take, in the network's own coin. */ fee: bigint; /** The receiver is a contract, such as a shared wallet. */ contract: boolean; fresh: boolean };
+/** One NFT to one person. */
+export type Give = { from: Address; to: Address; contract: string; id: string; kind: 'erc721' | 'erc1155' };
+export type GiveReady = { chain: EvmNet; give: Give; tx: EvmTransaction; fee: bigint; contract: boolean; fresh: boolean };
+const MANY = parseAbi(['function balanceOf(address owner, uint256 id) view returns (uint256)', 'function safeTransferFrom(address from, address to, uint256 id, uint256 amount, bytes data)']);
 export type Signer = (tx: EvmTransaction) => Promise<{ raw: Hex; hash: Hex }>;
 /** Nothing this app does needs more than this. A wrong answer from the network can never empty the wallet through fees. */
 const MOST_GAS = 3_000_000n, MOST_PAYMENT_GAS = 400_000n;
@@ -45,6 +49,17 @@ export function evmPayments(net: EvmNet, client: PublicClient = evmClient(net)) 
       gas = coin.native && gas === 21_000n ? gas : gas * 5n / 4n; const fee = gas * fees.maxFeePerGas; if (gas > MOST_PAYMENT_GAS && net !== 'zksys' || gas > MOST_GAS) throw new SwapError('This payment would need far too much network fee, so it was stopped.');
       if (avax < call.value + fee) throw new SwapError(coin.native ? `That is more ${symbol} than you have after the network fee.` : `You need a little more ${symbol} for the network fee.`);
       return { chain: net, payment, tx: { chainId, ...call, gas, nonce, ...fees }, fee, contract: program, fresh: !used && !program };
+    },
+    /** Gives one NFT away. Who has it is asked at its own contract, and the handover is tried out first. */
+    async give(give: Give): Promise<GiveReady> {
+      const { from, to, kind } = give, contract = getAddress(give.contract), id = BigInt(give.id), one = kind === 'erc721'; if (to === contract) throw new SwapError('This is the address of the NFT itself. It would be lost there.'); if (to === from) throw new SwapError('This is your own address. It is already there.');
+      const data = one ? encodeFunctionData({ abi: erc721Abi, functionName: 'safeTransferFrom', args: [from, to, id] }) : encodeFunctionData({ abi: MANY, functionName: 'safeTransferFrom', args: [from, to, id, 1n, '0x'] }), call = { to: contract, data, value: 0n };
+      const mine = (one ? client.readContract({ address: contract, abi: erc721Abi, functionName: 'ownerOf', args: [id] }).then(o => o === from) : client.readContract({ address: contract, abi: MANY, functionName: 'balanceOf', args: [from, id] }).then(n => n > 0n)).catch(error => { if (/revert|returned no data/i.test(said(error))) return false; throw error; });
+      const [held, has, code, used, nonce, fees] = await Promise.all([client.getBalance({ address: from }), mine, client.getCode({ address: to }), client.getTransactionCount({ address: to }), client.getTransactionCount({ address: from, blockTag: 'pending' }), price()]).catch(error => { throw error instanceof SwapError ? error : new SwapError(quiet); });
+      if (!has) throw new SwapError('This NFT is no longer in this wallet.'); let gas: bigint;
+      try { await client.call({ account: from, ...call }); gas = await client.estimateGas({ account: from, ...call }); } catch (error) { throw new SwapError(/insufficient funds/i.test(said(error)) ? `You need a little ${symbol} for the network fee.` : 'A test run failed, so nothing was signed. This NFT or the receiver does not allow it.'); }
+      gas = gas * 5n / 4n; const fee = gas * fees.maxFeePerGas; if (gas > MOST_PAYMENT_GAS) throw new SwapError('This NFT would need far too much network fee, so it was stopped.'); if (held < fee) throw new SwapError(`You need a little more ${symbol} for the network fee.`);
+      const program = !!code && code !== '0x' && !code.startsWith('0xef0100'); return { chain: net, give, tx: { chainId, ...call, gas, nonce, ...fees }, fee, contract: program, fresh: !used && !program };
     },
     /** A call our website asks for on the test network, such as a practice swap. It is tried out first, and is never for a network with real money. */
     async call(from: Address, ask: { to: string; data: string; value: string; gas: string }): Promise<{ tx: EvmTransaction; fee: bigint }> {

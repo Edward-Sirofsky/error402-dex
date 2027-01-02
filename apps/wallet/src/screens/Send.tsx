@@ -1,24 +1,22 @@
 // Sending: coin, receiver, amount, one honest page with everything on it, and then the owner's yes.
-import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Coin } from '../../../../packages/markets/src/types';
 import { worth } from '../../../../packages/wallet-check/src/live/engines';
-import { partners } from '../state/log';
-import { money, owner } from '../state/money';
+import { money } from '../state/money';
 import { facts, most, pay, prepare, type Ready } from '../state/pay';
-import { save, session } from '../state/session';
-import { lookalike, short } from '../net/address';
+import { useReceiver } from '../state/receiver';
+import { short } from '../net/address';
 import { readReceiver } from '../net/request';
 import { dollars, nice, plain, readAmount } from '../net/amount';
-import { addressOn, INFO, isEvm, type Net } from '../net/networks';
-import { Block, Button, buzz, Chip, CoinIcon, Fact, Field, Flat, Keys, Notice, Page, Row, Sheet, Txt } from '../ui/kit';
-import { Icon, NetIcon } from '../ui/icons';
-import { useColours } from '../ui/theme';
+import { INFO, type Net } from '../net/networks';
+import { Block, Button, buzz, Chip, CoinIcon, Fact, Keys, Notice, Page, Sheet, Txt } from '../ui/kit';
+import { NetIcon } from '../ui/icons';
 import { PickMine } from './Coins';
 import { Outcome, Paid } from './Outcome';
 import { AddressText } from './Receive';
+import { Careful, Compared, Remember, Who } from './Receiver';
 import { Scan } from './Scan';
 
 type Step = 'to' | 'amount' | 'review' | 'sending' | 'done' | 'failed';
@@ -28,11 +26,9 @@ export function Send({ onClose, start }: { onClose: () => void; start?: Start })
   return what ? <Pay key={what.net + what.coin.id} {...what} onClose={onClose} {...(start ? {} : { onOther: () => setWhat(null) })}/> : <PickMine title="Send which coin?" onClose={onClose} onPick={(net, coin) => setWhat({ net, coin })}/>;
 }
 function Pay({ net, coin, to: asked, amount: wish, onClose, onOther }: Start & { onClose: () => void; onOther?: () => void }) {
-  const c = useColours(), m = money.use(), { saved } = session.use(), [step, setStep] = useState<Step>(asked ? 'amount' : 'to'), [text, setText] = useState(asked ?? ''), [scan, setScan] = useState(false), [typed, setTyped] = useState(wish ? plain(wish, coin.decimals) : ''), [ready, setReady] = useState<Ready | null>(null), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null), [sure, setSure] = useState(false), [result, setResult] = useState<{ id?: string; text?: string; sent?: boolean }>({}), [keep, setKeep] = useState<string | null>(null), alive = useRef(true), going = useRef(false);
+  const m = money.use(), [step, setStep] = useState<Step>(asked ? 'amount' : 'to'), [text, setText] = useState(asked ?? ''), [scan, setScan] = useState(false), [typed, setTyped] = useState(wish ? plain(wish, coin.decimals) : ''), [ready, setReady] = useState<Ready | null>(null), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null), [sure, setSure] = useState(false), [result, setResult] = useState<{ id?: string; text?: string; sent?: boolean }>({}), alive = useRef(true), going = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const info = INFO[net], read = text.trim() ? readReceiver(text, net, coin) : null, to = read?.address ?? null, me = addressOn(owner(), net);
-  // The three Ethereum-style networks share addresses, so a name saved on one of them is right on the others too.
-  const list = saved.filter(s => s.chain === net || isEvm(s.chain) && isEvm(net)), known = [...list.map(s => s.address), ...partners(), me], fake = to ? lookalike(to, known) : null, name = to ? list.find(s => s.address === to)?.name ?? null : null, own = to === me, met = to !== null && known.includes(to);
+  const info = INFO[net], r = useReceiver(text, net, coin), { to, fake, name, own, met } = r;
   const held = m[net].of(coin), amount = readAmount(typed, coin.decimals), value = amount && coin.price ? worth(coin, amount) : null, over = amount !== null && amount > held;
   /** A payment link can bring the amount along. */
   const put = (t: string) => { const clean = t.trim().slice(0, 700), more = readReceiver(clean, net, coin).amount; setText(clean); if (more) setTyped(plain(more, coin.decimals)); };
@@ -53,14 +49,13 @@ function Pay({ net, coin, to: asked, amount: wish, onClose, onOther }: Start & {
   }
   if ((step === 'review' || step === 'sending' || step === 'done') && ready) {
     // The page stays as it is while the money leaves: only the button moves on.
-    const before = step === 'review', done = step === 'done', store = () => { if (to && keep?.trim()) { save({ chain: net, address: to, name: keep.trim() }); setKeep('saved'); } };
+    const before = step === 'review', done = step === 'done';
     const p = ready.payment, f = facts(ready), risk = !met && f.warn !== null, coinOf = info.coin, feeText = `${f.most ? 'at most ' : ''}${nice(f.fee, coinOf.decimals, 4)} ${coinOf.symbol}`, own2 = m[net].list.find(h => h.coin.native)?.coin ?? (coin.native ? coin : null), feeUsd = own2?.price ? worth(own2, f.fee) : null;
-    return <Sheet title={before ? 'Check before you send' : done ? 'Sent' : 'Sending'} {...(before ? { onBack: () => { setStep('amount'); setProblem(null); } } : {})} onClose={onClose} fixed={<>{before && (risk || fake) && <Row last lead={<View style={{ width: 26, height: 26, borderRadius: 8, borderWidth: 2, borderColor: sure ? c.accent : c.muted, backgroundColor: sure ? c.on : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{sure && <Icon name="check" size={17} color="#fff" weight={2.6}/>}</View>} title="I compared the whole address" right={<View/>} onPress={() => setSure(!sure)}/>}{step === 'sending' && <Notice>You can close this. It carries on.</Notice>}{done && <Animated.View entering={FadeIn.delay(500).duration(260)} style={{ gap: 11 }}>{to && !name && !own ? keep === null ? <Button title="Save this address" icon="people" onPress={() => setKeep('')}/> : keep === 'saved' ? null : <Field autoFocus value={keep} onChange={setKeep} placeholder="Name, for example Savings" maxLength={24} autoCapitalize="sentences" onSubmitEditing={store} right={<Chip title="Save" disabled={!keep.trim()} onPress={store}/>}/> : null}{result.id && <Button title="See it on the network" icon="out" onPress={() => void Linking.openURL(info.tx(result.id!))}/>}</Animated.View>}
+    return <Sheet title={before ? 'Check before you send' : done ? 'Sent' : 'Sending'} {...(before ? { onBack: () => { setStep('amount'); setProblem(null); } } : {})} onClose={onClose} fixed={<>{before && (risk || fake) && <Compared on={sure} onPress={() => setSure(!sure)}/>}{step === 'sending' && <Notice>You can close this. It carries on.</Notice>}{done && <Animated.View entering={FadeIn.delay(500).duration(260)} style={{ gap: 11 }}><Remember r={r}/>{result.id && <Button title="See it on the network" icon="out" onPress={() => void Linking.openURL(info.tx(result.id!))}/>}</Animated.View>}
       <Button key="go" kind="main" title={before ? `Send ${nice(p.amount, coin.decimals)} ${coin.symbol}` : done ? 'Done' : 'Sending…'} busy={step === 'sending'} {...(done ? { done: 'Sent' } : {})} disabled={before && (risk || !!fake) && !sure} onPress={() => { if (before) void go(); else onClose(); }}/></>}>
       <Page><View style={{ alignItems: 'center', gap: 6, paddingVertical: 8 }}><CoinIcon coin={coin} net={net} size={54}/><Txt size={33} weight="wide" center adjustsFontSizeToFit lines={1} digits style={{ marginTop: 6 }}>{`${nice(p.amount, coin.decimals)} ${coin.symbol}`}</Txt>{value !== null && <Txt tone="muted" digits>{dollars(value)}</Txt>}{/* Its place is kept, so nothing moves when it comes. */}<View style={{ minHeight: 21 }}>{done && <Paid/>}</View></View>
         <Block style={{ padding: 16, gap: 10 }}><Txt size={14} tone="muted" center>{name ? `To ${name}` : own ? 'To yourself' : 'To this address'}</Txt><AddressText address={p.to} size={17}/></Block>
-        {!before ? null : fake ? <Notice tone="down">{`Careful: this address looks like ${list.find(s => s.address === fake)?.name ?? short(fake)}, but it is a different one. Thieves do this on purpose. Get the address again from the person you want to pay.`}</Notice>
-          : !met && f.warn === 'program' ? <Notice tone="warn">This address is a program, not an ordinary wallet. Only go on if you know it.</Notice> : !met && f.warn === 'new' ? <Notice tone="warn">This address has never been used on this network. That is normal for a new wallet, but check every part of it.</Notice> : null}
+        {before && <Careful r={r} warn={f.warn}/>}
         {done && net === 'bitcoin' && <Notice>Bitcoin needs about ten minutes to confirm it.</Notice>}{f.arrives < p.amount && <Notice tone="warn">{`${coin.symbol} keeps a part of every payment. ${nice(f.arrives, coin.decimals)} ${coin.symbol} will arrive.`}</Notice>}
         <Block><Fact name="Network"><View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><NetIcon net={net}/><Txt size={14} weight="semi">{info.name}</Txt></View></Fact><Fact name="Network fee">{feeUsd !== null ? `${feeText} (${dollars(feeUsd)})` : feeText}</Fact>{f.opening && <Fact name="Included">{`Opens their ${coin.symbol} account`}</Fact>}<Fact name="Our fee" last tone="up">None</Fact></Block></Page></Sheet>;
   }
@@ -68,7 +63,5 @@ function Pay({ net, coin, to: asked, amount: wish, onClose, onOther }: Start & {
     <View style={{ flex: 1, justifyContent: 'space-between', paddingHorizontal: 18 }}><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 7 }}><Txt size={52} weight="wide" center lines={1} adjustsFontSizeToFit digits accessibilityLabel={`${typed || '0'} ${coin.symbol}`} tone={over ? 'down' : typed ? 'ink' : 'muted'}>{typed || '0'}</Txt><Txt size={16} tone="muted" digits>{value !== null ? dollars(value) : coin.symbol}</Txt>{asked && <Txt size={14} tone="quiet">{`To ${name ?? short(to)}`}</Txt>}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}><Txt size={14} tone="quiet" digits>{`You have ${nice(held, coin.decimals)} ${coin.symbol}`}</Txt><Chip title="All of it" disabled={busy} onPress={() => void everything()}/></View>{problem && <View style={{ marginTop: 12, width: '100%' }}><Notice tone="down">{problem}</Notice></View>}</View><Keys dot onKey={press}/></View></Sheet>;
   return <Sheet title={`Send ${coin.symbol}`} onClose={onClose} {...(onOther ? { onBack: onOther } : {})} fixed={<Button kind="main" title="Continue" disabled={!to} onPress={() => setStep('amount')}/>}>
-    <Page><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><NetIcon net={net} size={20}/><Txt size={15} tone="quiet" style={{ flex: 1 }}>{`Who gets it? They need an address on ${info.name}.`}</Txt></View><Field value={text} onChange={put} placeholder={net === 'bitcoin' ? 'Bitcoin address, often starts with bc1' : net === 'solana' ? 'Solana address' : 'Address, starts with 0x'} multiline maxLength={700} right={<View style={{ flexDirection: 'row', gap: 6 }}>{text ? <Flat icon="close" label="Clear" onPress={() => setText('')}/> : <><Chip title="Paste" onPress={() => { void Clipboard.getStringAsync().then(put); }}/><Flat icon="scan" label="Scan a QR code" onPress={() => setScan(true)}/></>}</View>}/>
-      {read?.problem && <Notice tone="down">{read.problem}</Notice>}{to && <Block style={{ padding: 16, gap: 9 }}><Txt size={14} tone="muted" center>{name ?? (own ? 'This is your own address' : 'Compare it with the person you pay')}</Txt><AddressText address={to}/></Block>}
-      {!text && list.length > 0 && <><Txt size={14} weight="semi" tone="muted">Saved</Txt><Block>{list.map((s, i) => <Row key={s.chain + s.address} icon="people" title={s.name} sub={short(s.address)} last={i === list.length - 1} onPress={() => { setText(s.address); setStep('amount'); }}/>)}</Block></>}</Page></Sheet>;
+    <Page><Who r={r} text={text} put={put} onScan={() => setScan(true)} onPick={address => { setText(address); setStep('amount'); }}/></Page></Sheet>;
 }
