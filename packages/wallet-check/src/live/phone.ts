@@ -5,7 +5,7 @@ import { getAddress, type Hex } from 'viem';
 import { createLine, send, type Kept as LineKept, type Line, type Send } from '../../../pair/src/line';
 import { agree, appLink, newId, newKeys, PAIR_MS, pairLink, readReply, SCAN_MS, token, unseal, type Ask, type Random, type Reply } from '../../../pair/src/pair';
 import { SwapError, type ChainId, type Quote } from '../../../markets/src/types';
-import { MARK } from '../mark';
+import tile from '../logo/tile.webp?inline';
 import type { Provider } from '../wallet';
 import type { Result, Step, Wallet } from './engines';
 
@@ -68,7 +68,8 @@ const OFF: PhoneState = { at: 'off' };
 export const usePhone = (): PhoneState => useSyncExternalStore(tell => phone().listen(tell), () => phone().get(), () => OFF);
 
 export const PHONE_NAME = '402 on your phone';
-export const PHONE_ICON = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0b1220"/><path fill="#6fb2f7" d="${MARK.cold}"/><path fill="#f0b45c" d="${MARK.hot}"/></svg>`)}`;
+/** Inside the code itself: wallets hand their picture over as data. */
+export const PHONE_ICON: string = tile;
 /** Who is asked, and what this page calls it. The 402 extension in the same browser answers in the same way (near.ts). */
 export type Asked = Pick<Phone, 'request' | 'close' | 'ended'> & { get: () => PhoneState | { at: 'none' | 'here' } };
 export type Words = { name: string; icon: string; place: string; refused: string; silent: string; look: string };

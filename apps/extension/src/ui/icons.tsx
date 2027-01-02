@@ -1,7 +1,7 @@
 // The icons of the phone wallet and the error402 mark, as plain SVG.
 import { useId, useState } from 'react';
 import type { Coin } from '../../../../packages/markets/src/types';
-import { MARK, SHORT, WORDMARK } from '../../../../packages/wallet-check/src/mark';
+import { SHORT, WORDMARK } from '../../../../packages/wallet-check/src/mark';
 import { LOGOS, type Net } from '../../../wallet/src/net/networks';
 import type { Look } from '../wallet/session';
 const LINES = {
@@ -27,7 +27,7 @@ export function NetIcon({ net, size = 18 }: { net: Net; size?: number }) { const
 /** For the moments when the service that knows all logos is busy. */
 const SOLANA = 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/solana/', STILL: Record<string, string> = { So11111111111111111111111111111111111111112: `${SOLANA}info/logo.png`, ...Object.fromEntries(['EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'].map(id => [id, `${SOLANA}assets/${id}/logo.png`])) };
 export function CoinIcon({ coin, net, size = 40 }: { coin: Pick<Coin, 'id' | 'symbol' | 'icon'>; net?: Net; size?: number }) { const [, again] = useState(0), src = coin.icon ?? STILL[coin.id]; return <span className="x-coin" style={{ width: size, height: size, fontSize: size * .4 }} aria-hidden="true">{src && !lost.has(src) ? <img src={src} alt="" draggable={false} referrerPolicy="no-referrer" onError={() => { lost.add(src); again(n => n + 1); }}/> : <b>{coin.symbol[0]?.toUpperCase() ?? '?'}</b>}{net && <i><NetIcon net={net} size={Math.round(size * .42)}/></i>}</span>; }
-/** The cut zero. Closed it is a plain 0; open, its two halves have slid past each other. */
-export const Mark = ({ size, open = true }: { size: number; open?: boolean }) => <svg className="x-mark" data-open={open} width={size} height={size} viewBox="3 3 26 26" aria-hidden="true"><path className="cold" d={MARK.cold}/><path className="hot" d={MARK.hot}/></svg>;
+/** The cut zero in glass. Closed it is a plain 0; open, its two halves have slid past each other. */
+export const Mark = ({ size, open = true }: { size: number; open?: boolean }) => <span className="x-mark" data-open={open} style={{ width: size, height: size }} aria-hidden="true"><i className="hot"/><i className="cold"/></span>;
 /** The name of the wallet: 402 with the cut zero in the middle. */
-export function Name({ height }: { height: number }) { const w = SHORT.right - SHORT.left + 1, h = SHORT.base - SHORT.top + 1.2; return <svg className="x-name" role="img" aria-label="402" height={height} width={height * w / h} viewBox={`${SHORT.left - .5} ${SHORT.top - .2} ${w} ${h}`}><path className="ink" d={SHORT.letters}/><path className="cold" d={WORDMARK.cold}/><path className="hot" d={WORDMARK.hot}/></svg>; }
+export function Name({ height }: { height: number }) { const id = useId().replace(/[^\w-]/g, ''), w = SHORT.right - SHORT.left + 1, h = SHORT.base - SHORT.top + 1.2; return <svg className="x-name" role="img" aria-label="402" height={height} width={height * w / h} viewBox={`${SHORT.left - .5} ${SHORT.top - .2} ${w} ${h}`}><path className="ink" d={SHORT.letters}/><defs><linearGradient id={`${id}c`} x1="0" y1="0" x2=".62" y2="1"><stop className="cold-1"/><stop className="cold-2" offset=".42"/><stop className="cold-3" offset="1"/></linearGradient><linearGradient id={`${id}h`} x1="1" y1="1" x2=".38" y2="0"><stop className="hot-1"/><stop className="hot-2" offset=".42"/><stop className="hot-3" offset="1"/></linearGradient></defs><path fill={`url(#${id}c)`} d={WORDMARK.cold}/><path fill={`url(#${id}h)`} d={WORDMARK.hot}/></svg>; }

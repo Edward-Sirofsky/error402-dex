@@ -1,13 +1,13 @@
 // The small pieces that show a sponsor on the swap page. The word "Sponsored" is always there.
 import type { Sponsor } from '../../../sponsors/src/rules';
 import type { Quote } from '../../../markets/src/types';
-import { MARK } from '../mark';
+import { GlassMark } from '../Brand';
 import { CoinIcon } from './CoinPicker';
 
 export type Face = Pick<Sponsor, 'name' | 'logo' | 'coin'>;
 /** Swaps between two stablecoins: here error402 itself is the sponsor. */
 export const HOUSE: Face = { name: 'error402', logo: null, coin: { id: 'error402', symbol: 'error402', name: 'error402', decimals: 0, icon: null, verified: true, native: false, price: null, change: null, liquidity: null, volume: null } };
-export const SponsorLogo = ({ sponsor, size }: { sponsor: Face; size: number }) => sponsor === HOUSE ? <svg className="s-mark" viewBox="0 0 32 32" width={size} height={size} aria-hidden="true"><circle cx="16" cy="16" r="16"/><path className="g-mark-cold" d={MARK.cold}/><path className="g-mark-hot" d={MARK.hot}/></svg> : <CoinIcon coin={{ ...sponsor.coin, symbol: sponsor.name || sponsor.coin.symbol, icon: sponsor.logo }} size={size}/>;
+export const SponsorLogo = ({ sponsor, size }: { sponsor: Face; size: number }) => sponsor === HOUSE ? <span className="s-mark" style={{ width: size, height: size }} aria-hidden="true"><GlassMark/></span> : <CoinIcon coin={{ ...sponsor.coin, symbol: sponsor.name || sponsor.coin.symbol, icon: sponsor.logo }} size={size}/>;
 export const PaidButton = ({ sponsor, text }: { sponsor: Face; text: string }) => <span className="s-button"><SponsorLogo sponsor={sponsor} size={36}/><span><b>{text}</b><small>No fee. Sponsored by {sponsor.name || 'you'}</small></span></span>;
 
 export const cents = (v: number): string => v < 0.01 ? 'Under $0.01' : v.toLocaleString('en-US', { style: 'currency', currency: 'USD' });

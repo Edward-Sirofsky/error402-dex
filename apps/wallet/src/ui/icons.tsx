@@ -1,11 +1,11 @@
 // Line icons in one weight, and the error402 mark.
 import { useState } from 'react';
 import { Image, View } from 'react-native';
-import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import type { Look } from '../state/session';
-import Animated, { useAnimatedProps, type SharedValue } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { LOGOS, type Net } from '../net/networks';
-import { MARK, SHORT } from '../../../../packages/wallet-check/src/mark';
+import { SHORT } from '../../../../packages/wallet-check/src/mark';
 const LINES = {
   packs: 'M9 4h7.5A1.5 1.5 0 0 1 18 5.500v13a1.500 1.500 0 0 1-1.500 1.500H9a1.500 1.500 0 0 1-1.500-1.500v-13A1.500 1.500 0 0 1 9 4ZM7.500 7.200h10.500M4.500 6.800v10.400M12.750 11l1.900 2.500-1.900 2.500-1.900-2.500Z', agents: 'M7 8.500h10a2.500 2.500 0 0 1 2.500 2.500v5a2.500 2.500 0 0 1-2.500 2.500H7A2.500 2.500 0 0 1 4.500 16v-5A2.500 2.500 0 0 1 7 8.500ZM12 8.500V5M12 4.500h.01M9.500 12.800v1.400M14.500 12.800v1.400', link: 'M9.800 14.200l4.400-4.400M8.300 11.300l-2.200 2.200a3.100 3.100 0 0 0 4.400 4.400l2.200-2.200M15.700 12.700l2.200-2.200a3.100 3.100 0 0 0-4.400-4.400l-2.200 2.200',
   send: 'M7 17 17 7M8.5 7H17v8.5', receive: 'M17 7 7 17M15.5 17H7V8.5', swap: 'M7 20V5M3.5 8.5 7 5l3.5 3.5M17 4v15M13.5 15.5 17 19l3.5-3.5', close: 'M6 6l12 12M18 6 6 18', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', down: 'M6 9l6 6 6-6', check: 'M5 12.5 10 17.5 19.5 7', plus: 'M12 5v14M5 12h14',
@@ -28,14 +28,16 @@ const lost = new Set<Net>();
 /** The network's own logo, over a drawn one that is there at once and stays when the real one cannot load. */
 export function NetIcon({ net, size = 18, ring }: { net: Net; size?: number; ring?: string }) { const g = GLYPH[net], [, again] = useState(0), logo = lost.has(net) ? null : LOGOS[net]; return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: g.color, alignItems: 'center', justifyContent: 'center', ...(ring ? { borderWidth: 1.5, borderColor: ring } : {}) }}><Svg width={size * .68} height={size * .68} viewBox="0 0 24 24" fill="none">{g.fill ? <Path d={g.fill} fill="#ffffff"/> : <Path d={g.line} stroke="#ffffff" strokeWidth={2.4} strokeLinejoin="round" strokeLinecap="round"/>}</Svg>{logo && <Image source={{ uri: logo }} fadeDuration={120} style={{ position: 'absolute', left: ring ? -1 : 0, top: ring ? -1 : 0, width: ring ? size - 1 : size, height: ring ? size - 1 : size, borderRadius: size / 2 }} onError={() => { lost.add(net); again(n => n + 1); }}/>}</View>; }
 
-export const COLD = { dark: '#5b9fe8', light: '#1b6fe0' }, HOT = { dark: '#ffb040', light: '#dc8a12' };
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-/** The cut zero. `shift` slides its halves along the cut: 0 closes it to a plain 0, 1 is the mark as it is. */
+const GLASS = { dark: { cold: require('../../assets/logo/cold-dark.webp'), hot: require('../../assets/logo/hot-dark.webp') }, light: { cold: require('../../assets/logo/cold-light.webp'), hot: require('../../assets/logo/hot-light.webp') } };
+/** The cut zero in glass. `shift` slides its halves along the cut: 0 closes it to a plain 0, 1 is the mark as it is. */
 export function Mark({ size, dark, shift }: { size: number; dark: boolean; shift?: SharedValue<number> }) {
-  const look = dark ? 'dark' : 'light', cold = useAnimatedProps(() => { const t = 1 - (shift?.value ?? 1); return { transform: [{ translateX: 1.52 * t }, { translateY: -1.19 * t }] as never }; }), hot = useAnimatedProps(() => { const t = 1 - (shift?.value ?? 1); return { transform: [{ translateX: -1.52 * t }, { translateY: 1.19 * t }] as never }; });
-  return <View style={{ width: size, height: size }}><Svg width={size} height={size} viewBox="3 3 26 26">{shift ? <><AnimatedPath d={MARK.cold} fill={COLD[look]} animatedProps={cold}/><AnimatedPath d={MARK.hot} fill={HOT[look]} animatedProps={hot}/></> : <><Path d={MARK.cold} fill={COLD[look]}/><Path d={MARK.hot} fill={HOT[look]}/></>}</Svg></View>;
+  const art = GLASS[dark ? 'dark' : 'light'], all = { position: 'absolute', width: size, height: size } as const;
+  const cold = useAnimatedStyle(() => { const t = 1 - (shift?.value ?? 1); return { transform: [{ translateX: size * .0585 * t }, { translateY: -size * .0458 * t }] }; }), hot = useAnimatedStyle(() => { const t = 1 - (shift?.value ?? 1); return { transform: [{ translateX: -size * .0585 * t }, { translateY: size * .0458 * t }] }; });
+  return <View style={{ width: size, height: size }}><Animated.Image source={art.hot} fadeDuration={0} style={[all, hot]}/><Animated.Image source={art.cold} fadeDuration={0} style={[all, cold]}/></View>;
 }
 const ZERO = { cold: 'M162.2 5.87 157.09 9.85V9.34Q157.09 7.92 156.22 7.21Q155.35 6.5 153.37 6.5Q151.33 6.5 150.47 7.2Q149.61 7.9 149.61 9.34V15.7L144.52 19.67Q143.74 18.3 143.74 16.33V9.21Q143.74 5.77 146.12 4.17Q148.5 2.57 153.37 2.57Q158.23 2.57 160.61 4.17Q161.62 4.86 162.2 5.87Z', hot: 'M156.29 20.69Q151.4 20.69 149.03 19.09Q148.02 18.4 147.44 17.39L152.53 13.42V13.9Q152.53 15.34 153.39 16.05Q154.26 16.76 156.29 16.76Q158.25 16.76 159.13 16.05Q160.01 15.33 160.01 13.9V7.57L165.11 3.59Q165.9 4.96 165.9 6.93V14.05Q165.9 17.48 163.53 19.09Q161.16 20.69 156.29 20.69Z' };
+/** The small drawn glass: a lit top and a deeper foot for each half. */
+const TINT = { cold: { dark: ['#a9d6ff', '#62a8f3', '#2f74d6'], light: ['#84b8f5', '#2f7fe8', '#1555bd'] }, hot: { dark: ['#ffd98a', '#ffb13c', '#e08a17'], light: ['#f6c063', '#e4961d', '#c06d0c'] } } as const;
 /** The name of the app: 402 with the cut zero in the middle. */
-export function Name({ height, ink, dark }: { height: number; ink: string; dark: boolean }) { const w = SHORT.right - SHORT.left + 1, h = SHORT.base - SHORT.top + 1.2, look = dark ? 'dark' : 'light'; return <Svg height={height} width={height * w / h} viewBox={`${SHORT.left - .5} ${SHORT.top - .2} ${w} ${h}`}><Path d={SHORT.letters} fill={ink}/><Path d={ZERO.cold} fill={COLD[look]}/><Path d={ZERO.hot} fill={HOT[look]}/></Svg>; }
+export function Name({ height, ink, dark }: { height: number; ink: string; dark: boolean }) { const w = SHORT.right - SHORT.left + 1, h = SHORT.base - SHORT.top + 1.2, look = dark ? 'dark' : 'light'; return <Svg height={height} width={height * w / h} viewBox={`${SHORT.left - .5} ${SHORT.top - .2} ${w} ${h}`}><Path d={SHORT.letters} fill={ink}/><Defs><LinearGradient id="cold" x1="0" y1="0" x2="0.62" y2="1"><Stop offset="0" stopColor={TINT.cold[look][0]}/><Stop offset="0.42" stopColor={TINT.cold[look][1]}/><Stop offset="1" stopColor={TINT.cold[look][2]}/></LinearGradient><LinearGradient id="hot" x1="1" y1="1" x2="0.38" y2="0"><Stop offset="0" stopColor={TINT.hot[look][0]}/><Stop offset="0.42" stopColor={TINT.hot[look][1]}/><Stop offset="1" stopColor={TINT.hot[look][2]}/></LinearGradient></Defs><Path d={ZERO.cold} fill="url(#cold)"/><Path d={ZERO.hot} fill="url(#hot)"/></Svg>; }
 export function Qr({ cells, size }: { cells: boolean[][]; size: number }) { const n = cells.length; let d = ''; cells.forEach((row, y) => row.forEach((on, x) => { if (on) d += `M${x} ${y}h1v1h-1z`; })); return <Svg width={size} height={size} viewBox={`0 0 ${n} ${n}`}><Rect width={n} height={n} fill="#ffffff"/><Path d={d} fill="#071222"/></Svg>; }

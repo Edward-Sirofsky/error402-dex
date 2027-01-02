@@ -6,6 +6,7 @@ import { coinAmount } from '../../agent-wallet/src/coins';
 import { Code, Copy, isLocal } from './AgentConnect';
 import { AgentDemo } from './AgentDemo';
 import { change, keepOwner, loadOwner, openWallet, readWallet, WalletError, type Owner, type Result } from './owner';
+import { Halves } from './Brand';
 import { SHORT, WORDMARK } from './mark';
 import { heatColour, TIER_HEAT, TIER_NAME } from './packs/heat';
 import type { Connection } from './wallet';
@@ -51,7 +52,7 @@ function CoinsPanel({ wallet }: { wallet: WalletView }) {
 }
 
 type Act = (key: string, wanted: Change) => Promise<Result | null>;
-const Code402 = () => <svg className="w-402" viewBox={`${SHORT.left - 3} ${SHORT.top - 3} ${SHORT.right - SHORT.left + 6} ${SHORT.base - SHORT.top + 6}`} role="img" aria-label="402"><path fill="currentColor" d={SHORT.letters}/><path className="w-402-cold" d={WORDMARK.cold}/><path className="w-402-hot" d={WORDMARK.hot}/></svg>;
+const Code402 = () => <svg className="w-402" viewBox={`${SHORT.left - 3} ${SHORT.top - 3} ${SHORT.right - SHORT.left + 6} ${SHORT.base - SHORT.top + 6}`} role="img" aria-label="402"><path fill="currentColor" d={SHORT.letters}/><Halves paths={WORDMARK} as={['w-402-cold', 'w-402-hot']}/></svg>;
 const RAISED = [['perPack', 'per pack'], ['perTrade', 'per swap'], ['perDay', 'a day on packs']] as const;
 /** 402 is the web's own code for "payment required". Here it stops an agent at a limit until its owner has answered. */
 function Gate({ ask, wallet, now, act, busy, onDone }: { ask: OpenAsk; wallet: WalletView; now: number; act: Act; busy: string; onDone: (ask: OpenAsk, yes: boolean) => void }) {

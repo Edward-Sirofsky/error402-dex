@@ -82,7 +82,8 @@ export async function drawShare(pack: Pick<Pack, 'price' | 'category'>, card: Pu
 
   // The name of the site, as large as anything people have to remember.
   const scale = 252 / WORDMARK.width; ctx.save(); ctx.translate(left, 558 - 21.6 * scale); ctx.scale(scale, scale);
-  for (const [path, colour] of [[WORDMARK.letters, '#fff'], [WORDMARK.cold, '#5da4ee'], [WORDMARK.hot, '#e2a552']] as const) { ctx.fillStyle = colour; ctx.fill(new Path2D(path)); }
+  const half = (x0: number, y0: number, x1: number, y1: number, colours: readonly string[]) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); colours.forEach((c, i) => g.addColorStop([0, .42, 1][i]!, c)); return g; };
+  for (const [path, colour] of [[WORDMARK.letters, '#fff'], [WORDMARK.cold, half(143.7, 2.6, 155, 19.7, ['#a9d6ff', '#5ea6f3', '#2f74d6'])], [WORDMARK.hot, half(165.9, 20.7, 154, 3.6, ['#ffd98a', '#ffb13c', '#e08a17'])]] as const) { ctx.fillStyle = colour; ctx.fill(new Path2D(path)); }
   ctx.restore(); displayFont(ctx, 27, 600); ctx.textAlign = 'right'; ctx.fillStyle = '#eef3f9'; ctx.fillText('error402.io', RIGHT, 557);
   for (const quality of [0.9, 0.8, 0.65]) { const made = canvas.toDataURL('image/jpeg', quality); if (made.length < 540_000) return made; }
   throw new Error('The picture could not be made.');
